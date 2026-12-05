@@ -1,0 +1,68 @@
+package domain
+
+// DefaultPVCProfiles returns the curated Turkish/European PVC profile catalog.
+func DefaultPVCProfiles() []PVCProfile {
+	return []PVCProfile{
+		{
+			Code:             "rehau-euro-70",
+			Brand:            "Rehau",
+			Model:            "Euro-Design 70",
+			SystemDepthMM:    70,
+			Chambers:         5,
+			ColorHex:         "#f1f5f9",
+			WallClearanceMM:  12,
+			FrameWidthMM:     64,
+			SashWidthMM:      78,
+			SashOverlapMM:    8,
+			MullionWidthMM:   82,
+			GlassClearanceMM: 8,
+			GlassThickness:   "4+16+4 Isıcam",
+		},
+		{
+			Code:             "winsa-dorado-76",
+			Brand:            "Winsa",
+			Model:            "Dorado 76",
+			SystemDepthMM:    76,
+			Chambers:         5,
+			ColorHex:         "#e2e8f0",
+			WallClearanceMM:  15,
+			FrameWidthMM:     68,
+			SashWidthMM:      80,
+			SashOverlapMM:    8,
+			MullionWidthMM:   86,
+			GlassClearanceMM: 8,
+			GlassThickness:   "4+16+4 Konfor",
+		},
+		{
+			Code:             "egepen-legend",
+			Brand:            "Egepen Deceuninck",
+			Model:            "Legend 80",
+			SystemDepthMM:    80,
+			Chambers:         6,
+			ColorHex:         "#cbd5e1",
+			WallClearanceMM:  12,
+			FrameWidthMM:     70,
+			SashWidthMM:      82,
+			SashOverlapMM:    8,
+			MullionWidthMM:   88,
+			GlassClearanceMM: 8,
+			GlassThickness:   "4+14+4+14+4 Üçlü",
+		},
+		{
+			Code:             "firatpen-selenit-75",
+			Brand:            "Fıratpen",
+			Model:            "Selenit 75",
+			SystemDepthMM:    75,
+			Chambers:         6,
+			ColorHex:         "#f8fafc",
+			WallClearanceMM:  10,
+			FrameWidthMM:     66,
+			SashWidthMM:      76,
+			SashOverlapMM:    8,
+			MullionWidthMM:   84,
+			GlassClearanceMM: 8,
+			GlassThickness:   "4+16+4 Isıcam",
+		},
+	}
+}
+

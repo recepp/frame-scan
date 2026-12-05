@@ -1,0 +1,536 @@
+import React, { useEffect, useRef, useState } from 'react';
+import * as THREE from 'three';
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { RotateCw, Compass, Box } from 'lucide-react';
+import type { Facade, WindowWithCalc } from '../types';
+
+interface Building3DViewerProps {
+  floorCount: number;
+  windows: WindowWithCalc[];
+  selectedWindowId: number | null;
+  onSelectWindow: (win: WindowWithCalc) => void;
+}
+
+type CameraPreset = 'iso' | 'Güney' | 'Kuzey' | 'Doğu' | 'Batı';
+
+interface WindowVisualRefs {
+  win: WindowWithCalc;
+  frameMat: THREE.MeshStandardMaterial;
+  glassMat: THREE.MeshPhysicalMaterial;
+  outline: THREE.LineSegments;
+}
+
+export const Building3DViewer: React.FC<Building3DViewerProps> = ({
+  floorCount,
+  windows,
+  selectedWindowId,
+  onSelectWindow,
+}) => {
+  const mountRef = useRef<HTMLDivElement | null>(null);
+  const controlsRef = useRef<OrbitControls | null>(null);
+  const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
+  const autoRotateRef = useRef(false);
+  const onSelectRef = useRef(onSelectWindow);
+  const visualRefs = useRef<WindowVisualRefs[]>([]);
+  const savedCameraRef = useRef<{
+    pos: THREE.Vector3;
+    target: THREE.Vector3;
+  } | null>(null);
+
+  const [autoRotate, setAutoRotate] = useState(false);
+  const [activePreset, setActivePreset] = useState<CameraPreset>('iso');
+
+  onSelectRef.current = onSelectWindow;
+
+  const floors = Math.max(1, floorCount);
+  const floorHeight = 3.0; // meters
+  const maxAxis = Math.max(4, ...windows.map((w) => w.axis_index));
+  const bayWidth = 2.8; // meters per axis
+  const buildingW = maxAxis * bayWidth;
+  const buildingD = Math.max(8.4, Math.min(buildingW, 11.2));
+  const buildingH = floors * floorHeight;
+
+  const moveCameraTo = (preset: CameraPreset) => {
+    setActivePreset(preset);
+    const cam = cameraRef.current;
+    const ctrl = controlsRef.current;
+    if (!cam || !ctrl) return;
+
+    const midY = buildingH / 2;
+    const dist = Math.max(buildingW, buildingH, buildingD) * 1.05;
+    ctrl.target.set(0, midY, 0);
+
+    switch (preset) {
+      case 'Güney':
+        cam.position.set(0, midY + 1.5, dist);
+        break;
+      case 'Kuzey':
+        cam.position.set(0, midY + 1.5, -dist);
+        break;
+      case 'Doğu':
+        cam.position.set(dist, midY + 1.5, 0);
+        break;
+      case 'Batı':
+        cam.position.set(-dist, midY + 1.5, 0);
+        break;
+      case 'iso':
+      default:
+        cam.position.set(dist * 0.85, midY + dist * 0.45, dist * 0.85);
+        break;
+    }
+    ctrl.update();
+    savedCameraRef.current = {
+      pos: cam.position.clone(),
+      target: ctrl.target.clone(),
+    };
+  };
+
+  useEffect(() => {
+    autoRotateRef.current = autoRotate;
+    if (controlsRef.current) {
+      controlsRef.current.autoRotate = autoRotate;
+    }
+  }, [autoRotate]);
+
+  // Update selection highlight in-place WITHOUT rebuilding scene or resetting camera
+  useEffect(() => {
+    for (const ref of visualRefs.current) {
+      const isSelected = ref.win.id === selectedWindowId;
+      ref.frameMat.color.set(isSelected ? '#60a5fa' : ref.win.profile?.color_hex || '#e2e8f0');
+      ref.frameMat.emissive.set(isSelected ? '#1d4ed8' : '#000000');
+      ref.frameMat.emissiveIntensity = isSelected ? 0.35 : 0;
+
+      ref.glassMat.color.set(isSelected ? '#38bdf8' : '#0ea5e9');
+      ref.glassMat.emissive.set(isSelected ? '#0284c7' : '#0369a1');
+      ref.glassMat.emissiveIntensity = isSelected ? 0.48 : 0.18;
+      ref.glassMat.opacity = isSelected ? 0.88 : 0.72;
+
+      ref.outline.visible = isSelected;
+    }
+  }, [selectedWindowId]);
+
+  useEffect(() => {
+    const container = mountRef.current;
+    if (!container) return;
+
+    const width = container.clientWidth || 960;
+    const height = container.clientHeight || 540;
+
+    // Scene
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color('#070d19');
+    scene.fog = new THREE.Fog('#070d19', 35, 95);
+
+    // Camera (restore saved camera position if available!)
+    const camera = new THREE.PerspectiveCamera(42, width / height, 0.1, 200);
+    const midY = buildingH / 2;
+    const dist = Math.max(buildingW, buildingH, buildingD) * 1.05;
+    if (savedCameraRef.current) {
+      camera.position.copy(savedCameraRef.current.pos);
+    } else {
+      camera.position.set(dist * 0.85, midY + dist * 0.45, dist * 0.85);
+    }
+    cameraRef.current = camera;
+
+    // Renderer
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+    renderer.setSize(width, height);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    container.innerHTML = '';
+    container.appendChild(renderer.domElement);
+
+    // OrbitControls
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.07;
+    if (savedCameraRef.current) {
+      controls.target.copy(savedCameraRef.current.target);
+    } else {
+      controls.target.set(0, midY, 0);
+    }
+    controls.maxPolarAngle = Math.PI / 2 - 0.03;
+    controls.minDistance = 3;
+    controls.maxDistance = 65;
+    controls.autoRotate = autoRotateRef.current;
+    controls.autoRotateSpeed = 1.1;
+    controls.update();
+    controlsRef.current = controls;
+
+    // Persist camera angle whenever user orbits/zooms
+    const onControlChange = () => {
+      savedCameraRef.current = {
+        pos: camera.position.clone(),
+        target: controls.target.clone(),
+      };
+    };
+    controls.addEventListener('change', onControlChange);
+
+    // Lighting
+    const ambient = new THREE.AmbientLight('#dbeafe', 0.75);
+    scene.add(ambient);
+
+    const sun = new THREE.DirectionalLight('#ffffff', 1.45);
+    sun.position.set(18, 28, 20);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(1024, 1024);
+    scene.add(sun);
+
+    const fillLight = new THREE.DirectionalLight('#60a5fa', 0.55);
+    fillLight.position.set(-18, 12, -16);
+    scene.add(fillLight);
+
+    // Ground & Architectural Grid
+    const gridSize = Math.max(buildingW, buildingD) + 18;
+    const grid = new THREE.GridHelper(gridSize, Math.round(gridSize), '#334155', '#1e293b');
+    grid.position.y = 0.01;
+    scene.add(grid);
+
+    const groundGeo = new THREE.PlaneGeometry(gridSize + 20, gridSize + 20);
+    const groundMat = new THREE.MeshStandardMaterial({
+      color: '#0b1220',
+      roughness: 0.95,
+      metalness: 0.05,
+    });
+    const ground = new THREE.Mesh(groundGeo, groundMat);
+    ground.rotation.x = -Math.PI / 2;
+    ground.receiveShadow = true;
+    scene.add(ground);
+
+    // Compass direction badges on ground
+    const addCompassLabel = (text: string, x: number, z: number) => {
+      const canvas = document.createElement('canvas');
+      canvas.width = 256;
+      canvas.height = 64;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+      ctx.fillStyle = '#0f172a';
+      ctx.strokeStyle = '#3b82f6';
+      ctx.lineWidth = 4;
+      ctx.fillRect(6, 6, 244, 52);
+      ctx.strokeRect(6, 6, 244, 52);
+      ctx.fillStyle = '#93c5fd';
+      ctx.font = 'bold 28px Inter, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(text, 128, 34);
+
+      const tex = new THREE.CanvasTexture(canvas);
+      const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true });
+      const plane = new THREE.Mesh(new THREE.PlaneGeometry(2.8, 0.7), mat);
+      plane.rotation.x = -Math.PI / 2;
+      plane.position.set(x, 0.04, z);
+      scene.add(plane);
+    };
+
+    const labelOffsetZ = buildingD / 2 + 2.2;
+    const labelOffsetX = buildingW / 2 + 2.2;
+    addCompassLabel('GÜNEY (+Z)', 0, labelOffsetZ);
+    addCompassLabel('KUZEY (-Z)', 0, -labelOffsetZ);
+    addCompassLabel('DOĞU (+X)', labelOffsetX, 0);
+    addCompassLabel('BATI (-X)', -labelOffsetX, 0);
+
+    // Building Core
+    const wallMat = new THREE.MeshStandardMaterial({
+      color: '#1e293b',
+      roughness: 0.85,
+      metalness: 0.08,
+    });
+    const core = new THREE.Mesh(
+      new THREE.BoxGeometry(buildingW, buildingH, buildingD),
+      wallMat
+    );
+    core.position.y = buildingH / 2;
+    core.castShadow = true;
+    core.receiveShadow = true;
+    scene.add(core);
+
+    // Floor Slab Ledges
+    const slabMat = new THREE.MeshStandardMaterial({
+      color: '#334155',
+      roughness: 0.7,
+      metalness: 0.15,
+    });
+    for (let f = 0; f <= floors; f++) {
+      const slab = new THREE.Mesh(
+        new THREE.BoxGeometry(buildingW + 0.24, 0.18, buildingD + 0.24),
+        slabMat
+      );
+      slab.position.y = f * floorHeight;
+      slab.castShadow = true;
+      slab.receiveShadow = true;
+      scene.add(slab);
+    }
+
+    // Roof Parapet Walls
+    const parapetH = 0.55;
+    const parapetT = 0.22;
+    const parapetMat = new THREE.MeshStandardMaterial({ color: '#475569', roughness: 0.75 });
+    const frontBackGeo = new THREE.BoxGeometry(buildingW + 0.24, parapetH, parapetT);
+    const leftRightGeo = new THREE.BoxGeometry(parapetT, parapetH, buildingD + 0.24);
+
+    const pFront = new THREE.Mesh(frontBackGeo, parapetMat);
+    pFront.position.set(0, buildingH + parapetH / 2, buildingD / 2 + 0.02);
+    const pBack = new THREE.Mesh(frontBackGeo, parapetMat);
+    pBack.position.set(0, buildingH + parapetH / 2, -buildingD / 2 - 0.02);
+    const pRight = new THREE.Mesh(leftRightGeo, parapetMat);
+    pRight.position.set(buildingW / 2 + 0.02, buildingH + parapetH / 2, 0);
+    const pLeft = new THREE.Mesh(leftRightGeo, parapetMat);
+    pLeft.position.set(-buildingW / 2 - 0.02, buildingH + parapetH / 2, 0);
+    scene.add(pFront, pBack, pRight, pLeft);
+
+    // Build Interactive Window Meshes
+    const clickableMeshes: THREE.Object3D[] = [];
+    const windowMap = new Map<THREE.Object3D, WindowWithCalc>();
+    const newVisualRefs: WindowVisualRefs[] = [];
+
+    const build3DWindow = (win: WindowWithCalc) => {
+      const group = new THREE.Group();
+      const wM = Math.min(Math.max(win.opening_width_mm / 1000, 0.5), bayWidth - 0.35);
+      const hM = Math.min(Math.max(win.opening_height_mm / 1000, 0.5), floorHeight - 0.55);
+      const isSelected = win.id === selectedWindowId;
+
+      const frameMat = new THREE.MeshStandardMaterial({
+        color: isSelected ? '#60a5fa' : win.profile?.color_hex || '#e2e8f0',
+        roughness: 0.35,
+        metalness: 0.15,
+        emissive: new THREE.Color(isSelected ? '#1d4ed8' : '#000000'),
+        emissiveIntensity: isSelected ? 0.35 : 0,
+      });
+
+      const frameThick = 0.075;
+      const frameDepth = 0.12;
+
+      const topBar = new THREE.Mesh(new THREE.BoxGeometry(wM, frameThick, frameDepth), frameMat);
+      topBar.position.set(0, hM / 2 - frameThick / 2, 0);
+      const botBar = new THREE.Mesh(new THREE.BoxGeometry(wM, frameThick, frameDepth), frameMat);
+      botBar.position.set(0, -hM / 2 + frameThick / 2, 0);
+      const leftBar = new THREE.Mesh(new THREE.BoxGeometry(frameThick, hM, frameDepth), frameMat);
+      leftBar.position.set(-wM / 2 + frameThick / 2, 0, 0);
+      const rightBar = new THREE.Mesh(new THREE.BoxGeometry(frameThick, hM, frameDepth), frameMat);
+      rightBar.position.set(wM / 2 - frameThick / 2, 0, 0);
+      group.add(topBar, botBar, leftBar, rightBar);
+
+      if (win.calculation.has_mullion) {
+        const mullion = new THREE.Mesh(
+          new THREE.BoxGeometry(0.08, hM - frameThick * 2, frameDepth * 0.9),
+          frameMat
+        );
+        group.add(mullion);
+      }
+
+      const glassMat = new THREE.MeshPhysicalMaterial({
+        color: isSelected ? '#38bdf8' : '#0ea5e9',
+        emissive: new THREE.Color(isSelected ? '#0284c7' : '#0369a1'),
+        emissiveIntensity: isSelected ? 0.48 : 0.18,
+        roughness: 0.08,
+        metalness: 0.25,
+        transparent: true,
+        opacity: isSelected ? 0.88 : 0.72,
+        reflectivity: 0.9,
+      });
+
+      const innerW = wM - frameThick * 2;
+      const innerH = hM - frameThick * 2;
+      const glassMesh = new THREE.Mesh(
+        new THREE.BoxGeometry(innerW, innerH, 0.03),
+        glassMat
+      );
+      glassMesh.position.z = -0.01;
+      group.add(glassMesh);
+
+      const edges = new THREE.EdgesGeometry(
+        new THREE.BoxGeometry(wM + 0.06, hM + 0.06, frameDepth + 0.04)
+      );
+      const outline = new THREE.LineSegments(
+        edges,
+        new THREE.LineBasicMaterial({ color: '#38bdf8' })
+      );
+      outline.visible = isSelected;
+      group.add(outline);
+
+      newVisualRefs.push({ win, frameMat, glassMat, outline });
+
+      const clampedFloor = Math.min(Math.max(win.floor, 0), floors - 1);
+      const yPos = clampedFloor * floorHeight + floorHeight / 2 + 0.12;
+      const facadeSpan = win.facade === 'Güney' || win.facade === 'Kuzey' ? buildingW : buildingD;
+      const axisStep = facadeSpan / maxAxis;
+      const localOffset = -facadeSpan / 2 + (win.axis_index - 0.5) * axisStep;
+      const protrude = 0.04;
+
+      switch (win.facade as Facade) {
+        case 'Güney':
+          group.position.set(localOffset, yPos, buildingD / 2 + protrude);
+          break;
+        case 'Kuzey':
+          group.position.set(-localOffset, yPos, -buildingD / 2 - protrude);
+          group.rotation.y = Math.PI;
+          break;
+        case 'Doğu':
+          group.position.set(buildingW / 2 + protrude, yPos, -localOffset);
+          group.rotation.y = Math.PI / 2;
+          break;
+        case 'Batı':
+          group.position.set(-buildingW / 2 - protrude, yPos, localOffset);
+          group.rotation.y = -Math.PI / 2;
+          break;
+      }
+
+      group.traverse((obj) => {
+        if ((obj as THREE.Mesh).isMesh) {
+          clickableMeshes.push(obj);
+          windowMap.set(obj, win);
+        }
+      });
+
+      scene.add(group);
+    };
+
+    windows.forEach(build3DWindow);
+    visualRefs.current = newVisualRefs;
+
+    // Raycaster for clicking 3D windows
+    const raycaster = new THREE.Raycaster();
+    const pointer = new THREE.Vector2();
+    let pointerDownPos = { x: 0, y: 0 };
+
+    const onPointerDown = (e: PointerEvent) => {
+      pointerDownPos = { x: e.clientX, y: e.clientY };
+    };
+
+    const onPointerUp = (e: PointerEvent) => {
+      const moved = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
+      if (moved > 6) return;
+
+      const rect = renderer.domElement.getBoundingClientRect();
+      pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(pointer, camera);
+      const hits = raycaster.intersectObjects(clickableMeshes, false);
+      if (hits.length > 0) {
+        const hitWin = windowMap.get(hits[0].object);
+        if (hitWin) {
+          onSelectRef.current(hitWin);
+        }
+      }
+    };
+
+    renderer.domElement.addEventListener('pointerdown', onPointerDown);
+    renderer.domElement.addEventListener('pointerup', onPointerUp);
+
+    // Resize Observer
+    const onResize = () => {
+      if (!container) return;
+      const w = container.clientWidth || 960;
+      const h = container.clientHeight || 540;
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h);
+    };
+    const resizeObs = new ResizeObserver(onResize);
+    resizeObs.observe(container);
+
+    let animId = 0;
+    const animate = () => {
+      animId = requestAnimationFrame(animate);
+      controls.update();
+      renderer.render(scene, camera);
+    };
+    animate();
+
+    return () => {
+      cancelAnimationFrame(animId);
+      resizeObs.disconnect();
+      controls.removeEventListener('change', onControlChange);
+      renderer.domElement.removeEventListener('pointerdown', onPointerDown);
+      renderer.domElement.removeEventListener('pointerup', onPointerUp);
+      controls.dispose();
+      renderer.dispose();
+    };
+  }, [buildingW, buildingH, buildingD, floors, maxAxis, windows]);
+
+  const selectedWindow = windows.find((w) => w.id === selectedWindowId) || null;
+
+  return (
+    <div className="bg-slate-900 border border-slate-800 rounded-xl overflow-hidden flex flex-col w-full">
+      {/* 3D Controls Header */}
+      <div className="px-4 py-3 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2 bg-slate-900/90">
+        <div className="flex items-center gap-2">
+          <Box className="w-4 h-4 text-sky-400" />
+          <div>
+            <h2 className="text-sm font-semibold text-slate-100">
+              3D İnteraktif İnşaat Önizleme
+            </h2>
+            <p className="text-[11px] text-slate-400">
+              Sürükleyip 360° çevirin · Tekerlek ile yakınlaştırın · Detay için cama tıklayın
+            </p>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-1.5">
+          <div className="flex items-center gap-1 bg-slate-950 p-1 rounded-lg border border-slate-800">
+            {(['iso', 'Güney', 'Kuzey', 'Doğu', 'Batı'] as CameraPreset[]).map((preset) => (
+              <button
+                key={preset}
+                type="button"
+                onClick={() => moveCameraTo(preset)}
+                className={`px-2.5 py-1 rounded text-[11px] font-medium transition-colors cursor-pointer ${
+                  activePreset === preset
+                    ? 'bg-blue-600 text-white'
+                    : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800'
+                }`}
+              >
+                {preset === 'iso' ? 'İzometrik' : preset}
+              </button>
+            ))}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setAutoRotate((v) => !v)}
+            className={`px-2.5 py-1.5 rounded-lg text-[11px] font-medium border flex items-center gap-1 cursor-pointer transition-colors ${
+              autoRotate
+                ? 'bg-sky-500/20 border-sky-500/50 text-sky-300'
+                : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <RotateCw className={`w-3.5 h-3.5 ${autoRotate ? 'animate-spin' : ''}`} />
+            Döndür
+          </button>
+        </div>
+      </div>
+
+      {/* Wide WebGL Canvas Container */}
+      <div className="relative w-full h-[540px] bg-[#070d19]">
+        <div ref={mountRef} className="w-full h-full cursor-grab active:cursor-grabbing" />
+
+        {/* Selected Window Mini HUD */}
+        {selectedWindow && (
+          <div className="absolute bottom-3 left-3 bg-slate-950/85 backdrop-blur-xs border border-slate-700/80 rounded-lg px-3 py-2 text-xs pointer-events-none">
+            <div className="flex items-center gap-2">
+              <span className="px-1.5 py-0.5 rounded bg-blue-600 text-white font-bold text-[10px]">
+                {selectedWindow.label}
+              </span>
+              <span className="text-slate-200 font-medium">
+                {selectedWindow.floor === 0 ? 'Zemin' : `${selectedWindow.floor}. Kat`} · {selectedWindow.facade}
+              </span>
+            </div>
+            <div className="text-sky-300 font-mono text-[11px] mt-1">
+              Net Cam:{' '}
+              {selectedWindow.calculation.panes
+                .map((p) => `${p.width_mm}×${p.height_mm} mm`)
+                .join(' + ')}
+            </div>
+          </div>
+        )}
+
+        {/* Compass Legend */}
+        <div className="absolute top-3 right-3 bg-slate-950/75 backdrop-blur-xs border border-slate-800 rounded-lg px-2.5 py-1.5 text-[10px] text-slate-400 flex items-center gap-1.5 pointer-events-none">
+          <Compass className="w-3.5 h-3.5 text-sky-400" />
+          <span>{floors} Kat · {windows.length} Pencere Pozu</span>
+        </div>
+      </div>
+    </div>
+  );
+};

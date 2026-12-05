@@ -1,0 +1,151 @@
+import type {
+  AuthResponse,
+  Facade,
+  OpeningType,
+  Project,
+  ProjectSummary,
+  PVCProfile,
+  ShareResponse,
+  User,
+  WindowWithCalc,
+} from '../types';
+
+const TOKEN_KEY = 'framescan_token';
+
+export function getAuthToken(): string | null {
+  return localStorage.getItem(TOKEN_KEY);
+}
+
+export function setAuthToken(token: string | null): void {
+  if (token) {
+    localStorage.setItem(TOKEN_KEY, token);
+  } else {
+    localStorage.removeItem(TOKEN_KEY);
+  }
+}
+
+async function request<T>(
+  url: string,
+  options?: RequestInit,
+  includeAuth = true
+): Promise<T> {
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    ...((options?.headers as Record<string, string>) || {}),
+  };
+  if (includeAuth) {
+    const token = getAuthToken();
+    if (token) {
+      headers['Authorization'] = `Bearer ${token}`;
+    }
+  }
+
+  const res = await fetch(url, {
+    ...options,
+    headers,
+  });
+
+  if (res.status === 401 && includeAuth) {
+    setAuthToken(null);
+    window.dispatchEvent(new CustomEvent('framescan:unauthorized'));
+  }
+
+  if (!res.ok) {
+    let msg = `HTTP ${res.status}`;
+    try {
+      const data = await res.json();
+      if (data?.error) msg = data.error;
+    } catch {
+      // ignore
+    }
+    throw new Error(msg);
+  }
+  if (res.status === 204) {
+    return undefined as T;
+  }
+  return res.json() as Promise<T>;
+}
+
+export const api = {
+  // Auth
+  login: (payload: { email: string; password: string }) =>
+    request<AuthResponse>(
+      '/api/auth/login',
+      { method: 'POST', body: JSON.stringify(payload) },
+      false
+    ),
+
+  register: (payload: { name: string; email: string; password: string }) =>
+    request<AuthResponse>(
+      '/api/auth/register',
+      { method: 'POST', body: JSON.stringify(payload) },
+      false
+    ),
+
+  me: () => request<User>('/api/auth/me'),
+
+  // Catalog & Projects
+  listProfiles: () => request<PVCProfile[]>('/api/profiles'),
+
+  listProjects: () => request<Project[]>('/api/projects'),
+
+  createProject: (payload: {
+    name: string;
+    customer: string;
+    address: string;
+    floor_count: number;
+    notes?: string;
+  }) =>
+    request<Project>('/api/projects', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  getProject: (id: number) => request<ProjectSummary>(`/api/projects/${id}`),
+
+  deleteProject: (id: number) =>
+    request<void>(`/api/projects/${id}`, { method: 'DELETE' }),
+
+  addWindow: (
+    projectId: number,
+    payload: {
+      label: string;
+      floor: number;
+      facade: Facade;
+      axis_index: number;
+      opening_width_mm: number;
+      opening_height_mm: number;
+      profile_id: number;
+      opening_type: OpeningType;
+      hinge_side?: string;
+      quantity: number;
+    }
+  ) =>
+    request<WindowWithCalc>(`/api/projects/${projectId}/windows`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  deleteWindow: (projectId: number, windowId: number) =>
+    request<void>(`/api/projects/${projectId}/windows/${windowId}`, {
+      method: 'DELETE',
+    }),
+
+  shareProject: (projectId: number) =>
+    request<ShareResponse>(`/api/projects/${projectId}/share`, {
+      method: 'POST',
+    }),
+
+  // Public read-only endpoints (no auth)
+  getSharedReport: (token: string) =>
+    request<ProjectSummary>(`/api/share/${token}`, undefined, false),
+
+  getProjectPDFUrl: (projectId: number) => {
+    const token = getAuthToken();
+    return token
+      ? `/api/projects/${projectId}/pdf?token=${encodeURIComponent(token)}`
+      : `/api/projects/${projectId}/pdf`;
+  },
+
+  getSharedPDFUrl: (token: string) => `/api/share/${token}/pdf`,
+};

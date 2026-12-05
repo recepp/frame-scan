@@ -1,0 +1,196 @@
+package domain
+
+import "time"
+
+// Facade represents the cardinal direction of a building elevation.
+type Facade string
+
+const (
+	FacadeNorth Facade = "Kuzey"
+	FacadeSouth Facade = "Güney"
+	FacadeEast  Facade = "Doğu"
+	FacadeWest  Facade = "Batı"
+)
+
+func ValidFacade(f Facade) bool {
+	switch f {
+	case FacadeNorth, FacadeSouth, FacadeEast, FacadeWest:
+		return true
+	default:
+		return false
+	}
+}
+
+// OpeningType defines the window sash/frame configuration.
+type OpeningType string
+
+const (
+	OpeningFixed          OpeningType = "fixed"           // Sabit
+	OpeningSingleCasement OpeningType = "single_casement" // Tek Açılım
+	OpeningTiltTurn       OpeningType = "tilt_turn"       // Çift Açılım (Tek Kanat)
+	OpeningVasistas       OpeningType = "vasistas"        // Vasistas (Üstten Açılım)
+	OpeningDoubleCasement OpeningType = "double_casement" // Çift Kanat + Orta Kayıt
+	OpeningFixedPlusSash  OpeningType = "fixed_plus_sash" // Sabit + Açılır Kanat (Orta Kayıtlı)
+)
+
+func ValidOpeningType(o OpeningType) bool {
+	switch o {
+	case OpeningFixed, OpeningSingleCasement, OpeningTiltTurn, OpeningVasistas, OpeningDoubleCasement, OpeningFixedPlusSash:
+		return true
+	default:
+		return false
+	}
+}
+
+func OpeningTypeLabelTR(o OpeningType) string {
+	switch o {
+	case OpeningFixed:
+		return "Sabit"
+	case OpeningSingleCasement:
+		return "Tek Açılım"
+	case OpeningTiltTurn:
+		return "Çift Açılım"
+	case OpeningVasistas:
+		return "Vasistas"
+	case OpeningDoubleCasement:
+		return "Çift Kanat + Orta Kayıt"
+	case OpeningFixedPlusSash:
+		return "Sabit + Açılır Kanat"
+	default:
+		return string(o)
+	}
+}
+
+// PVCProfile stores brand/model deduction parameters in millimeters.
+type PVCProfile struct {
+	ID               uint      `gorm:"primaryKey" json:"id"`
+	Code             string    `gorm:"uniqueIndex;size:64;not null" json:"code"`
+	Brand            string    `gorm:"size:80;not null" json:"brand"`
+	Model            string    `gorm:"size:100;not null" json:"model"`
+	SystemDepthMM    int       `gorm:"not null" json:"system_depth_mm"`
+	Chambers         int       `gorm:"not null" json:"chambers"`
+	ColorHex         string    `gorm:"size:16;not null;default:'#e2e8f0'" json:"color_hex"`
+	WallClearanceMM  int       `gorm:"not null" json:"wall_clearance_mm"`  // Duvar montaj boşluğu (her yandan)
+	FrameWidthMM     int       `gorm:"not null" json:"frame_width_mm"`     // Kasa et kalınlığı
+	SashWidthMM      int       `gorm:"not null" json:"sash_width_mm"`      // Kanat profil kalınlığı
+	SashOverlapMM    int       `gorm:"not null" json:"sash_overlap_mm"`    // Kanat binme payı
+	MullionWidthMM   int       `gorm:"not null" json:"mullion_width_mm"`   // Orta kayıt kalınlığı
+	GlassClearanceMM int       `gorm:"not null" json:"glass_clearance_mm"` // Cam takoz/conta boşluğu (toplam)
+	GlassThickness   string    `gorm:"size:32;not null;default:'4+16+4 Isıcam'" json:"glass_thickness"`
+	CreatedAt        time.Time `json:"created_at"`
+}
+
+func (PVCProfile) TableName() string { return "fs_pvc_profiles" }
+
+// User represents an authenticated FrameScan user stored in fs_users.
+type User struct {
+	ID           uint      `gorm:"primaryKey" json:"id"`
+	Name         string    `gorm:"size:120;not null" json:"name"`
+	Email        string    `gorm:"uniqueIndex;size:160;not null" json:"email"`
+	PasswordHash string    `gorm:"size:255;not null" json:"-"`
+	Role         string    `gorm:"size:32;not null;default:'user'" json:"role"`
+	CreatedAt    time.Time `json:"created_at"`
+}
+
+func (User) TableName() string { return "fs_users" }
+
+// Project represents a construction site / building project.
+type Project struct {
+	ID          uint      `gorm:"primaryKey" json:"id"`
+	UserID      *uint     `gorm:"index" json:"user_id,omitempty"`
+	Name        string    `gorm:"size:160;not null" json:"name"`
+	Customer    string    `gorm:"size:160" json:"customer"`
+	Address     string    `gorm:"size:255" json:"address"`
+	FloorCount  int       `gorm:"not null;default:3" json:"floor_count"`
+	Notes       string    `gorm:"type:text" json:"notes"`
+	ShareToken  string    `gorm:"index;size:64" json:"share_token,omitempty"`
+	Windows     []Window  `gorm:"foreignKey:ProjectID;constraint:OnDelete:CASCADE;" json:"windows,omitempty"`
+	CreatedAt   time.Time `json:"created_at"`
+	UpdatedAt   time.Time `json:"updated_at"`
+}
+
+func (Project) TableName() string { return "fs_projects" }
+
+// Window represents a rough window opening on a specific floor and facade.
+type Window struct {
+	ID              uint        `gorm:"primaryKey" json:"id"`
+	ProjectID       uint        `gorm:"index;not null" json:"project_id"`
+	Label           string      `gorm:"size:64;not null" json:"label"` // e.g., P-01, Salon-1
+	Floor           int         `gorm:"not null" json:"floor"`         // 0 = Zemin, 1 = 1. Kat, ...
+	Facade          Facade      `gorm:"size:32;not null" json:"facade"`
+	AxisIndex       int         `gorm:"not null;default:1" json:"axis_index"` // Column/axis position on the facade
+	OpeningWidthMM  int         `gorm:"not null" json:"opening_width_mm"`
+	OpeningHeightMM int         `gorm:"not null" json:"opening_height_mm"`
+	ProfileID       uint        `gorm:"not null" json:"profile_id"`
+	Profile         *PVCProfile `gorm:"foreignKey:ProfileID" json:"profile,omitempty"`
+	OpeningType     OpeningType `gorm:"size:32;not null" json:"opening_type"`
+	HingeSide       string      `gorm:"size:16;not null;default:'left'" json:"hinge_side"` // left | right | bottom
+	Quantity        int         `gorm:"not null;default:1" json:"quantity"`
+	CreatedAt       time.Time   `json:"created_at"`
+	UpdatedAt       time.Time   `json:"updated_at"`
+}
+
+func (Window) TableName() string { return "fs_windows" }
+
+// GlassPane represents a single calculated net glass cutting piece.
+type GlassPane struct {
+	Index    int     `json:"index"`
+	Role     string  `json:"role"`      // "Sabit", "Açılır Kanat", "Sol Kanat", "Sağ Kanat"
+	WidthMM  int     `json:"width_mm"`  // Net cam eni
+	HeightMM int     `json:"height_mm"` // Net cam boyu
+	AreaM2   float64 `json:"area_m2"`   // Tek cam m²
+	Operable bool    `json:"operable"`
+}
+
+// FormulaStep explains a single engineering deduction step for transparency in UI.
+type FormulaStep struct {
+	Label      string `json:"label"`
+	Expression string `json:"expression"`
+	ResultMM   int    `json:"result_mm"`
+}
+
+// CalculationResult holds complete frame, sash, and net glass metrics for a window.
+type CalculationResult struct {
+	OpeningWidthMM   int           `json:"opening_width_mm"`
+	OpeningHeightMM  int           `json:"opening_height_mm"`
+	FrameOuterWMM    int           `json:"frame_outer_w_mm"`
+	FrameOuterHMM    int           `json:"frame_outer_h_mm"`
+	FrameInnerWMM    int           `json:"frame_inner_w_mm"`
+	FrameInnerHMM    int           `json:"frame_inner_h_mm"`
+	HasMullion       bool          `json:"has_mullion"`
+	MullionWidthMM   int           `json:"mullion_width_mm"`
+	Panes            []GlassPane   `json:"panes"`
+	SingleWindowM2   float64       `json:"single_window_m2"`
+	TotalGlassM2     float64       `json:"total_glass_m2"` // SingleWindowM2 * Quantity
+	TotalPaneCount   int           `json:"total_pane_count"`
+	FormulaSteps     []FormulaStep `json:"formula_steps"`
+	OpeningTypeLabel string        `json:"opening_type_label"`
+}
+
+// WindowWithCalc combines a Window with its live calculation.
+type WindowWithCalc struct {
+	Window
+	Calculation CalculationResult `json:"calculation"`
+}
+
+// GlassCuttingGroup groups identical net glass sizes for factory cutting lists.
+type GlassCuttingGroup struct {
+	WidthMM     int     `json:"width_mm"`
+	HeightMM    int     `json:"height_mm"`
+	Count       int     `json:"count"`
+	UnitAreaM2  float64 `json:"unit_area_m2"`
+	TotalAreaM2 float64 `json:"total_area_m2"`
+	ProfileName string  `json:"profile_name"`
+}
+
+// ProjectSummary aggregates the full project with calculated windows and cutting list.
+type ProjectSummary struct {
+	Project            Project             `json:"project"`
+	Windows            []WindowWithCalc    `json:"windows"`
+	CuttingList        []GlassCuttingGroup `json:"cutting_list"`
+	TotalWindowUnits   int                 `json:"total_window_units"`
+	TotalGlassPanes    int                 `json:"total_glass_panes"`
+	TotalGlassAreaM2   float64             `json:"total_glass_area_m2"`
+	TotalOpeningAreaM2 float64             `json:"total_opening_area_m2"`
+}
+

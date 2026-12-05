@@ -1,0 +1,388 @@
+package http
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+
+	"frame-scan/backend/internal/service"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/go-chi/chi/v5/middleware"
+	"github.com/go-chi/cors"
+)
+
+type ctxKey string
+
+const ctxKeyClaims ctxKey = "auth_claims"
+
+type Handler struct {
+	auth      *service.AuthService
+	projects  *service.ProjectService
+	pdf       *service.PDFService
+	staticDir string
+}
+
+func NewHandler(auth *service.AuthService, projects *service.ProjectService, pdf *service.PDFService, staticDir string) *Handler {
+	return &Handler{
+		auth:      auth,
+		projects:  projects,
+		pdf:       pdf,
+		staticDir: staticDir,
+	}
+}
+
+func (h *Handler) Router() http.Handler {
+	r := chi.NewRouter()
+	r.Use(middleware.RequestID)
+	r.Use(middleware.RealIP)
+	r.Use(middleware.Logger)
+	r.Use(middleware.Recoverer)
+	r.Use(cors.Handler(cors.Options{
+		AllowedOrigins:   []string{"*"},
+		AllowedMethods:   []string{"GET", "POST", "PUT", "DELETE", "OPTIONS"},
+		AllowedHeaders:   []string{"Accept", "Authorization", "Content-Type"},
+		ExposedHeaders:   []string{"Content-Disposition"},
+		AllowCredentials: false,
+		MaxAge:           300,
+	}))
+
+	// Health check for Railway
+	r.Get("/api/health", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+	})
+
+	// Auth endpoints (public)
+	r.Route("/api/auth", func(r chi.Router) {
+		r.Post("/register", h.register)
+		r.Post("/login", h.login)
+		r.With(h.requireAuth).Get("/me", h.me)
+	})
+
+	// Protected API routes
+	r.Group(func(r chi.Router) {
+		r.Use(h.requireAuth)
+
+		// PVC Profile catalog
+		r.Get("/api/profiles", h.listProfiles)
+
+		// Projects & Windows
+		r.Route("/api/projects", func(r chi.Router) {
+			r.Get("/", h.listProjects)
+			r.Post("/", h.createProject)
+			r.Route("/{id}", func(r chi.Router) {
+				r.Get("/", h.getProject)
+				r.Delete("/", h.deleteProject)
+				r.Post("/windows", h.addWindow)
+				r.Delete("/windows/{windowId}", h.deleteWindow)
+				r.Get("/pdf", h.getProjectPDF)
+				r.Post("/share", h.shareProject)
+			})
+		})
+	})
+
+	// Public read-only share API & short redirect route
+	r.Get("/api/share/{token}", h.getSharedReportJSON)
+	r.Get("/api/share/{token}/pdf", h.getSharedReportPDF)
+	r.Get("/r/{token}", h.handlePublicReportRoute)
+
+	// Serve built React SPA when staticDir exists (Railway single-service deployment)
+	if h.staticDir != "" {
+		if info, err := os.Stat(h.staticDir); err == nil && info.IsDir() {
+			r.NotFound(h.serveSPA)
+		}
+	}
+
+	return r
+}
+
+func (h *Handler) requireAuth(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		token := ""
+		authHeader := strings.TrimSpace(r.Header.Get("Authorization"))
+		if strings.HasPrefix(strings.ToLower(authHeader), "bearer ") {
+			token = strings.TrimSpace(authHeader[7:])
+		} else if q := strings.TrimSpace(r.URL.Query().Get("token")); q != "" {
+			token = q
+		}
+		if token == "" {
+			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "giriş yapmanız gerekiyor"})
+			return
+		}
+		claims, err := h.auth.VerifyToken(token)
+		if err != nil {
+			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": err.Error()})
+			return
+		}
+		ctx := context.WithValue(r.Context(), ctxKeyClaims, claims)
+		next.ServeHTTP(w, r.WithContext(ctx))
+	})
+}
+
+func (h *Handler) register(w http.ResponseWriter, r *http.Request) {
+	var in service.RegisterInput
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "geçersiz JSON gövdesi"})
+		return
+	}
+	res, err := h.auth.Register(in)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, res)
+}
+
+func (h *Handler) login(w http.ResponseWriter, r *http.Request) {
+	var in service.LoginInput
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "geçersiz JSON gövdesi"})
+		return
+	}
+	res, err := h.auth.Login(in)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
+}
+
+func (h *Handler) me(w http.ResponseWriter, r *http.Request) {
+	claims, ok := r.Context().Value(ctxKeyClaims).(service.AuthClaims)
+	if !ok {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "oturum bulunamadı"})
+		return
+	}
+	user, err := h.auth.GetUserByID(claims.UserID)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, user)
+}
+
+func (h *Handler) listProfiles(w http.ResponseWriter, r *http.Request) {
+	profiles, err := h.projects.ListProfiles()
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, profiles)
+}
+
+func (h *Handler) listProjects(w http.ResponseWriter, r *http.Request) {
+	projects, err := h.projects.ListProjects()
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, projects)
+}
+
+func (h *Handler) createProject(w http.ResponseWriter, r *http.Request) {
+	var in service.CreateProjectInput
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "geçersiz JSON gövdesi"})
+		return
+	}
+	project, err := h.projects.CreateProject(in)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, project)
+}
+
+func (h *Handler) getProject(w http.ResponseWriter, r *http.Request) {
+	id, err := parseUintParam(r, "id")
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "geçersiz proje ID"})
+		return
+	}
+	summary, err := h.projects.GetProjectSummary(id)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, summary)
+}
+
+func (h *Handler) deleteProject(w http.ResponseWriter, r *http.Request) {
+	id, err := parseUintParam(r, "id")
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "geçersiz proje ID"})
+		return
+	}
+	if err := h.projects.DeleteProject(id); err != nil {
+		writeErr(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (h *Handler) addWindow(w http.ResponseWriter, r *http.Request) {
+	projectID, err := parseUintParam(r, "id")
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "geçersiz proje ID"})
+		return
+	}
+	var in service.UpsertWindowInput
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "geçersiz JSON gövdesi"})
+		return
+	}
+	win, err := h.projects.AddWindow(projectID, in)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, win)
+}
+
+func (h *Handler) deleteWindow(w http.ResponseWriter, r *http.Request) {
+	projectID, err := parseUintParam(r, "id")
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "geçersiz proje ID"})
+		return
+	}
+	windowID, err := parseUintParam(r, "windowId")
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "geçersiz pencere ID"})
+		return
+	}
+	if err := h.projects.DeleteWindow(projectID, windowID); err != nil {
+		writeErr(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (h *Handler) getProjectPDF(w http.ResponseWriter, r *http.Request) {
+	id, err := parseUintParam(r, "id")
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "geçersiz proje ID"})
+		return
+	}
+	summary, err := h.projects.GetProjectSummary(id)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	pdfBytes, err := h.pdf.GenerateProjectPDF(summary)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	w.Header().Set("Content-Type", "application/pdf")
+	w.Header().Set("Content-Disposition", fmt.Sprintf(`inline; filename="framescan-proje-%d.pdf"`, id))
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(pdfBytes)
+}
+
+func (h *Handler) shareProject(w http.ResponseWriter, r *http.Request) {
+	id, err := parseUintParam(r, "id")
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "geçersiz proje ID"})
+		return
+	}
+	token, err := h.projects.GenerateShareToken(id)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{
+		"token":     token,
+		"share_url": fmt.Sprintf("/share/%s", token),
+		"short_url": fmt.Sprintf("/r/%s", token),
+	})
+}
+
+func (h *Handler) getSharedReportJSON(w http.ResponseWriter, r *http.Request) {
+	token := chi.URLParam(r, "token")
+	summary, err := h.projects.GetProjectSummaryByToken(token)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, summary)
+}
+
+func (h *Handler) getSharedReportPDF(w http.ResponseWriter, r *http.Request) {
+	token := chi.URLParam(r, "token")
+	summary, err := h.projects.GetProjectSummaryByToken(token)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	pdfBytes, err := h.pdf.GenerateProjectPDF(summary)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	w.Header().Set("Content-Type", "application/pdf")
+	w.Header().Set("Content-Disposition", fmt.Sprintf(`inline; filename="framescan-rapor-%s.pdf"`, token[:8]))
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(pdfBytes)
+}
+
+// handlePublicReportRoute serves JSON if requested via Accept: application/json,
+// otherwise redirects cleanly to the React /share/{token} view.
+func (h *Handler) handlePublicReportRoute(w http.ResponseWriter, r *http.Request) {
+	token := chi.URLParam(r, "token")
+	if strings.Contains(r.Header.Get("Accept"), "application/json") {
+		h.getSharedReportJSON(w, r)
+		return
+	}
+	http.Redirect(w, r, fmt.Sprintf("/share/%s", token), http.StatusFound)
+}
+
+func (h *Handler) serveSPA(w http.ResponseWriter, r *http.Request) {
+	if strings.HasPrefix(r.URL.Path, "/api/") {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "endpoint bulunamadı"})
+		return
+	}
+	cleanPath := filepath.Clean(r.URL.Path)
+	fullPath := filepath.Join(h.staticDir, cleanPath)
+	if info, err := os.Stat(fullPath); err == nil && !info.IsDir() {
+		http.ServeFile(w, r, fullPath)
+		return
+	}
+	http.ServeFile(w, r, filepath.Join(h.staticDir, "index.html"))
+}
+
+func parseUintParam(r *http.Request, name string) (uint, error) {
+	raw := chi.URLParam(r, name)
+	v, err := strconv.ParseUint(raw, 10, 64)
+	if err != nil {
+		return 0, err
+	}
+	return uint(v), nil
+}
+
+func writeJSON(w http.ResponseWriter, status int, payload any) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(payload)
+}
+
+func writeErr(w http.ResponseWriter, err error) {
+	switch {
+	case errors.Is(err, service.ErrUnauthorized), errors.Is(err, service.ErrInvalidCreds):
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": err.Error()})
+	case errors.Is(err, service.ErrEmailTaken):
+		writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})
+	case errors.Is(err, service.ErrNotFound):
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": err.Error()})
+	case errors.Is(err, service.ErrBadRequest):
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+	default:
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+	}
+}
+

@@ -86,10 +86,11 @@ func OpeningTypeLabelTR(o OpeningType) string {
 	}
 }
 
-// PVCProfile stores brand/model deduction parameters in millimeters.
+// PVCProfile stores brand/model deduction parameters in millimeters (supports both PVC and Aluminum series).
 type PVCProfile struct {
 	ID               uint      `gorm:"primaryKey" json:"id"`
 	Code             string    `gorm:"uniqueIndex;size:64;not null" json:"code"`
+	Material         string    `gorm:"size:24;not null;default:'PVC'" json:"material"` // "PVC" | "Alüminyum"
 	Brand            string    `gorm:"size:80;not null" json:"brand"`
 	Model            string    `gorm:"size:100;not null" json:"model"`
 	SystemDepthMM    int       `gorm:"not null" json:"system_depth_mm"`

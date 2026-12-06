@@ -1,10 +1,12 @@
 package domain
 
-// DefaultPVCProfiles returns the curated Turkish/European PVC profile catalog.
+// DefaultPVCProfiles returns the curated Turkish/European PVC & Aluminum profile catalog.
 func DefaultPVCProfiles() []PVCProfile {
 	return []PVCProfile{
+		// PVC Series
 		{
 			Code:             "rehau-euro-70",
+			Material:         "PVC",
 			Brand:            "Rehau",
 			Model:            "Euro-Design 70",
 			SystemDepthMM:    70,
@@ -20,6 +22,7 @@ func DefaultPVCProfiles() []PVCProfile {
 		},
 		{
 			Code:             "winsa-dorado-76",
+			Material:         "PVC",
 			Brand:            "Winsa",
 			Model:            "Dorado 76",
 			SystemDepthMM:    76,
@@ -35,6 +38,7 @@ func DefaultPVCProfiles() []PVCProfile {
 		},
 		{
 			Code:             "egepen-legend",
+			Material:         "PVC",
 			Brand:            "Egepen Deceuninck",
 			Model:            "Legend 80",
 			SystemDepthMM:    80,
@@ -50,6 +54,7 @@ func DefaultPVCProfiles() []PVCProfile {
 		},
 		{
 			Code:             "firatpen-selenit-75",
+			Material:         "PVC",
 			Brand:            "Fıratpen",
 			Model:            "Selenit 75",
 			SystemDepthMM:    75,
@@ -63,6 +68,54 @@ func DefaultPVCProfiles() []PVCProfile {
 			GlassClearanceMM: 8,
 			GlassThickness:   "4+16+4 Isıcam",
 		},
+		// Aluminum Series (Shopfront / Vitrin & Thermal Break)
+		{
+			Code:             "cuhadaroglu-st60",
+			Material:         "Alüminyum",
+			Brand:            "Çuhadaroğlu",
+			Model:            "ST 60 Isı Yalıtımlı",
+			SystemDepthMM:    60,
+			Chambers:         3,
+			ColorHex:         "#334155",
+			WallClearanceMM:  10,
+			FrameWidthMM:     52,
+			SashWidthMM:      64,
+			SashOverlapMM:    8,
+			MullionWidthMM:   66,
+			GlassClearanceMM: 8,
+			GlassThickness:   "4+16+4 Temperli",
+		},
+		{
+			Code:             "asas-rw70",
+			Material:         "Alüminyum",
+			Brand:            "Asaş",
+			Model:            "RW 70 Isı Yalıtımlı",
+			SystemDepthMM:    70,
+			Chambers:         3,
+			ColorHex:         "#1e293b",
+			WallClearanceMM:  10,
+			FrameWidthMM:     55,
+			SashWidthMM:      68,
+			SashOverlapMM:    8,
+			MullionWidthMM:   70,
+			GlassClearanceMM: 8,
+			GlassThickness:   "4+16+4 Konfor",
+		},
+		{
+			Code:             "saray-c60-vitrin",
+			Material:         "Alüminyum",
+			Brand:            "Saray",
+			Model:            "C60 Dükkan / Vitrin",
+			SystemDepthMM:    60,
+			Chambers:         2,
+			ColorHex:         "#64748b",
+			WallClearanceMM:  10,
+			FrameWidthMM:     48,
+			SashWidthMM:      60,
+			SashOverlapMM:    8,
+			MullionWidthMM:   62,
+			GlassClearanceMM: 8,
+			GlassThickness:   "6+12+6 Lamine/Temperli",
+		},
 	}
 }
-

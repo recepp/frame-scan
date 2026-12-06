@@ -501,22 +501,36 @@ const WorkspacePage: React.FC = () => {
           {/* Profile Catalog Mini Reference */}
           <div className="bg-slate-900 border border-slate-800 rounded-xl p-3">
             <h3 className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-2">
-              Kayıtlı PVC Serileri
+              Kayıtlı Profil Serileri
             </h3>
             <div className="space-y-1.5">
-              {profiles.map((prof) => (
-                <div
-                  key={prof.id}
-                  className="bg-slate-950/70 border border-slate-800/80 rounded-lg px-2.5 py-1.5"
-                >
-                  <div className="text-[11px] font-semibold text-slate-200">
-                    {prof.brand} {prof.model}
+              {profiles.map((prof) => {
+                const isAlu = prof.material === 'Alüminyum';
+                return (
+                  <div
+                    key={prof.id}
+                    className="bg-slate-950/70 border border-slate-800/80 rounded-lg px-2.5 py-1.5"
+                  >
+                    <div className="flex items-center justify-between gap-1.5">
+                      <span className="text-[11px] font-semibold text-slate-200 truncate">
+                        {prof.brand} {prof.model}
+                      </span>
+                      <span
+                        className={`px-1.5 py-0.5 rounded text-[9px] font-semibold shrink-0 ${
+                          isAlu
+                            ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
+                            : 'bg-slate-800 text-slate-300'
+                        }`}
+                      >
+                        {isAlu ? 'ALU' : 'PVC'}
+                      </span>
+                    </div>
+                    <div className="text-[10px] text-slate-400">
+                      {prof.system_depth_mm}mm · Kasa {prof.frame_width_mm} · Kanat {prof.sash_width_mm}
+                    </div>
                   </div>
-                  <div className="text-[10px] text-slate-400">
-                    {prof.system_depth_mm}mm · Kasa {prof.frame_width_mm} · Kanat {prof.sash_width_mm}
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </div>
         </aside>

@@ -176,17 +176,32 @@ export const WindowFormModal: React.FC<WindowFormModalProps> = ({
           </div>
 
           <div>
-            <label className="block text-xs text-slate-400 mb-1">PVC Profil Marka / Seri</label>
+            <label className="block text-xs text-slate-400 mb-1">
+              Profil Marka / Seri (PVC &amp; Alüminyum)
+            </label>
             <select
               value={profileId}
               onChange={(e) => setProfileId(Number(e.target.value))}
               className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-100 focus:outline-none focus:border-blue-500"
             >
-              {profiles.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.brand} {p.model} ({p.system_depth_mm}mm · {p.chambers} odacık · {p.glass_thickness})
-                </option>
-              ))}
+              <optgroup label="PVC Profil Serileri">
+                {profiles
+                  .filter((p) => p.material !== 'Alüminyum')
+                  .map((p) => (
+                    <option key={p.id} value={p.id}>
+                      [PVC] {p.brand} {p.model} ({p.system_depth_mm}mm · {p.glass_thickness})
+                    </option>
+                  ))}
+              </optgroup>
+              <optgroup label="Alüminyum Profil Serileri (Dükkan / Vitrin / Isı Yalıtımlı)">
+                {profiles
+                  .filter((p) => p.material === 'Alüminyum')
+                  .map((p) => (
+                    <option key={p.id} value={p.id}>
+                      [Alüminyum] {p.brand} {p.model} ({p.system_depth_mm}mm · {p.glass_thickness})
+                    </option>
+                  ))}
+              </optgroup>
             </select>
           </div>
 

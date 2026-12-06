@@ -291,10 +291,11 @@ export const Building3DViewer: React.FC<Building3DViewerProps> = ({
       const hM = Math.min(Math.max(win.opening_height_mm / 1000, 0.5), floorHeight - 0.55);
       const isSelected = win.id === selectedWindowId;
 
+      const isAlu = win.profile?.material === 'Alüminyum';
       const frameMat = new THREE.MeshStandardMaterial({
         color: isSelected ? '#60a5fa' : win.profile?.color_hex || '#e2e8f0',
-        roughness: 0.35,
-        metalness: 0.15,
+        roughness: isAlu ? 0.25 : 0.35,
+        metalness: isAlu ? 0.72 : 0.15,
         emissive: new THREE.Color(isSelected ? '#1d4ed8' : '#000000'),
         emissiveIntensity: isSelected ? 0.35 : 0,
       });

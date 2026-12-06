@@ -29,6 +29,7 @@ export type OpeningType =
 export interface PVCProfile {
   id: number;
   code: string;
+  material: 'PVC' | 'Alüminyum' | string;
   brand: string;
   model: string;
   system_depth_mm: number;

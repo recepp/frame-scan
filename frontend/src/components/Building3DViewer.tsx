@@ -584,7 +584,7 @@ export const Building3DViewer: React.FC<Building3DViewerProps> = ({
         {/* Compass Legend */}
         <div className="absolute top-3 right-3 bg-slate-950/75 backdrop-blur-xs border border-slate-800 rounded-lg px-2.5 py-1.5 text-[10px] text-slate-400 flex items-center gap-1.5 pointer-events-none">
           <Compass className="w-3.5 h-3.5 text-sky-400" />
-          <span>{floors} Kat · {windows.length} Pencere Pozu</span>
+          <span>{floors} Kat · {windows.length} Pencere · {new Set(windows.map((w) => w.label)).size} Poz</span>
         </div>
       </div>
     </div>

@@ -67,8 +67,8 @@ export const FacadeVisualizer: React.FC<FacadeVisualizerProps> = ({
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-1.5 bg-slate-950 p-1 rounded-lg border border-slate-800">
+        <div className="flex flex-col sm:flex-row sm:items-center gap-2 w-full sm:w-auto">
+          <div className="grid grid-cols-4 sm:flex items-center gap-1 bg-slate-950 p-1 rounded-lg border border-slate-800 w-full sm:w-auto">
             {FACADES.map((f) => {
               const active = f === activeFacade;
               return (
@@ -76,7 +76,7 @@ export const FacadeVisualizer: React.FC<FacadeVisualizerProps> = ({
                   key={f}
                   type="button"
                   onClick={() => onFacadeChange(f)}
-                  className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors flex items-center gap-1.5 cursor-pointer ${
+                  className={`px-2 sm:px-3 py-1.5 rounded-md text-xs font-medium transition-colors flex items-center justify-center gap-1 cursor-pointer ${
                     active
                       ? 'bg-blue-600 text-white shadow-sm'
                       : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800'
@@ -101,7 +101,7 @@ export const FacadeVisualizer: React.FC<FacadeVisualizerProps> = ({
             <button
               type="button"
               onClick={onAddWindow}
-              className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold flex items-center gap-1 cursor-pointer shadow-sm"
+              className="w-full sm:w-auto px-3 py-2 sm:py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer shadow-sm"
             >
               <Plus className="w-3.5 h-3.5" /> Pencere Ekle
             </button>

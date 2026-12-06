@@ -15,6 +15,7 @@ import {
   Shield,
   ChevronLeft,
   ChevronRight,
+  ChevronDown,
 } from 'lucide-react';
 import { api, getAuthToken, setAuthToken } from './api/client';
 import type {
@@ -48,7 +49,11 @@ const WorkspacePage: React.FC = () => {
   const [activeFacade, setActiveFacade] = useState<Facade>('Güney');
   const [viewMode, setViewMode] = useState<'3d' | '2d'>('3d');
   const [activeTab, setActiveTab] = useState<'workspace' | 'admin'>('workspace');
-  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [sidebarOpen, setSidebarOpen] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 1024 : true
+  );
+  const [projectsSectionOpen, setProjectsSectionOpen] = useState(true);
+  const [profilesSectionOpen, setProfilesSectionOpen] = useState(true);
   const [selectedWindow, setSelectedWindow] = useState<WindowWithCalc | null>(null);
 
   const [showNewProject, setShowNewProject] = useState(false);
@@ -406,19 +411,31 @@ const WorkspacePage: React.FC = () => {
         <aside className="lg:col-span-3 xl:col-span-2 flex flex-col gap-3">
           <div className="bg-slate-900 border border-slate-800 rounded-xl p-3 flex flex-col gap-2">
             <div className="flex items-center justify-between px-1">
-              <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-                Şantiyeler
-              </h2>
               <button
                 type="button"
-                onClick={() => setShowNewProject((v) => !v)}
+                onClick={() => setProjectsSectionOpen((v) => !v)}
+                className="flex items-center gap-1 text-xs font-semibold uppercase tracking-wider text-slate-300 hover:text-white cursor-pointer"
+              >
+                {projectsSectionOpen ? (
+                  <ChevronDown className="w-3.5 h-3.5 text-sky-400" />
+                ) : (
+                  <ChevronRight className="w-3.5 h-3.5 text-sky-400" />
+                )}
+                <span>Şantiyeler ({projects.length})</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setProjectsSectionOpen(true);
+                  setShowNewProject((v) => !v);
+                }}
                 className="px-2 py-1 rounded-md bg-blue-600/20 hover:bg-blue-600/30 text-blue-300 text-xs font-medium flex items-center gap-1 cursor-pointer"
               >
                 <FolderPlus className="w-3.5 h-3.5" /> Yeni
               </button>
             </div>
 
-            {showNewProject && (
+            {projectsSectionOpen && showNewProject && (
               <form
                 onSubmit={handleCreateProject}
                 className="bg-slate-950 border border-slate-800 rounded-lg p-3 space-y-2.5"
@@ -493,6 +510,7 @@ const WorkspacePage: React.FC = () => {
               </form>
             )}
 
+            {projectsSectionOpen && (
             <div className="space-y-1 max-h-[420px] overflow-y-auto">
               {projects.length === 0 ? (
                 <p className="text-xs text-slate-500 text-center py-6">
@@ -533,14 +551,27 @@ const WorkspacePage: React.FC = () => {
                 })
               )}
             </div>
+            )}
           </div>
 
           {/* Profile Catalog Mini Reference */}
           <div className="bg-slate-900 border border-slate-800 rounded-xl p-3">
-            <h3 className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-2">
-              Kayıtlı Profil Serileri
-            </h3>
-            <div className="space-y-1.5">
+            <button
+              type="button"
+              onClick={() => setProfilesSectionOpen((v) => !v)}
+              className="w-full flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-slate-300 hover:text-white cursor-pointer"
+            >
+              <span className="flex items-center gap-1">
+                {profilesSectionOpen ? (
+                  <ChevronDown className="w-3.5 h-3.5 text-sky-400" />
+                ) : (
+                  <ChevronRight className="w-3.5 h-3.5 text-sky-400" />
+                )}
+                Kayıtlı Profil Serileri ({profiles.length})
+              </span>
+            </button>
+            {profilesSectionOpen && (
+            <div className="space-y-1.5 mt-2">
               {profiles.map((prof) => {
                 const isAlu = prof.material === 'Alüminyum';
                 return (
@@ -569,6 +600,7 @@ const WorkspacePage: React.FC = () => {
                 );
               })}
             </div>
+            )}
           </div>
         </aside>
         )}

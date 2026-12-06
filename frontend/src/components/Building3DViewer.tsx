@@ -493,14 +493,14 @@ export const Building3DViewer: React.FC<Building3DViewerProps> = ({
           </div>
         </div>
 
-        <div className="flex items-center gap-1.5 w-full sm:w-auto">
-          <div className="flex items-center gap-0.5 sm:gap-1 bg-slate-950 p-0.5 sm:p-1 rounded-lg border border-slate-800 overflow-x-auto flex-1 sm:flex-initial">
+        <div className="flex flex-col sm:flex-row sm:items-center gap-2 w-full sm:w-auto">
+          <div className="grid grid-cols-5 sm:flex items-center gap-1 bg-slate-950 p-1 rounded-lg border border-slate-800 w-full sm:w-auto">
             {(['iso', 'Güney', 'Kuzey', 'Doğu', 'Batı'] as CameraPreset[]).map((preset) => (
               <button
                 key={preset}
                 type="button"
                 onClick={() => moveCameraTo(preset)}
-                className={`px-2 sm:px-2.5 py-1 rounded text-[10px] sm:text-[11px] font-medium transition-colors cursor-pointer shrink-0 ${
+                className={`px-2 sm:px-2.5 py-1.5 sm:py-1 rounded text-[11px] font-medium transition-colors cursor-pointer text-center truncate ${
                   activePreset === preset
                     ? 'bg-blue-600 text-white'
                     : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800'
@@ -518,29 +518,31 @@ export const Building3DViewer: React.FC<Building3DViewerProps> = ({
             ))}
           </div>
 
-          <button
-            type="button"
-            onClick={() => setAutoRotate((v) => !v)}
-            className={`px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-lg text-[10px] sm:text-[11px] font-medium border flex items-center gap-1 cursor-pointer transition-colors shrink-0 ${
-              autoRotate
-                ? 'bg-sky-500/20 border-sky-500/50 text-sky-300'
-                : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-slate-200'
-            }`}
-          >
-            <RotateCw className={`w-3 h-3 sm:w-3.5 sm:h-3.5 ${autoRotate ? 'animate-spin' : ''}`} />
-            <span>Döndür</span>
-          </button>
-
-          {onAddWindow && (
+          <div className={`grid ${onAddWindow ? 'grid-cols-2' : 'grid-cols-1'} sm:flex items-center gap-2 w-full sm:w-auto`}>
             <button
               type="button"
-              onClick={onAddWindow}
-              className="px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-[10px] sm:text-xs font-semibold flex items-center gap-1 cursor-pointer shrink-0 shadow-sm"
+              onClick={() => setAutoRotate((v) => !v)}
+              className={`px-3 py-2 sm:py-1.5 rounded-lg text-xs sm:text-[11px] font-medium border flex items-center justify-center gap-1.5 cursor-pointer transition-colors shrink-0 ${
+                autoRotate
+                  ? 'bg-sky-500/20 border-sky-500/50 text-sky-300'
+                  : 'bg-slate-950 border-slate-800 text-slate-300 hover:text-slate-100'
+              }`}
             >
-              <Plus className="w-3.5 h-3.5" />
-              <span>Pencere Ekle</span>
+              <RotateCw className={`w-3.5 h-3.5 ${autoRotate ? 'animate-spin' : ''}`} />
+              <span>Döndür</span>
             </button>
-          )}
+
+            {onAddWindow && (
+              <button
+                type="button"
+                onClick={onAddWindow}
+                className="px-3 py-2 sm:py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer shrink-0 shadow-sm"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Pencere Ekle</span>
+              </button>
+            )}
+          </div>
         </div>
       </div>
 

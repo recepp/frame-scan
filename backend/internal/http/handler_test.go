@@ -168,4 +168,35 @@ func TestEndToEnd_AuthProjectWindowsPDFAndShare(t *testing.T) {
 	if pubRec.Code != http.StatusOK {
 		t.Fatalf("GET /api/share/{token} without auth: expected 200, got %d", pubRec.Code)
 	}
+
+	// 7. Add a parametric 4-bay French balcony window (custom_grid)
+	customWin := `{"label":"FR-04","floor":1,"facade":"Güney","axis_index":3,"opening_width_mm":2800,"opening_height_mm":2200,"profile_id":1,"opening_type":"custom_grid","column_count":4,"lower_transom_mm":800,"bay_config":"fixed,tilt_turn,tilt_turn,fixed","quantity":1}`
+	cRec := doReq(router, http.MethodPost, fmt.Sprintf("/api/projects/%d/windows", created.ID), strings.NewReader(customWin), token)
+	if cRec.Code != http.StatusCreated {
+		t.Fatalf("POST parametric 4-bay French window failed: %d (%s)", cRec.Code, cRec.Body.String())
+	}
+
+	// 8. Verify User Isolation & Admin Dashboard
+	regRec := doReq(router, http.MethodPost, "/api/auth/register", strings.NewReader(`{"name":"Normal User","email":"user@test.local","password":"password123"}`), "")
+	if regRec.Code != http.StatusCreated {
+		t.Fatalf("register normal user failed: %d", regRec.Code)
+	}
+	var userAuth service.AuthResponse
+	_ = json.Unmarshal(regRec.Body.Bytes(), &userAuth)
+
+	// Normal user cannot view admin's project (403)
+	forbidProj := doReq(router, http.MethodGet, fmt.Sprintf("/api/projects/%d", created.ID), nil, userAuth.Token)
+	if forbidProj.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 for other user's project, got %d", forbidProj.Code)
+	}
+	// Normal user cannot access /api/admin/overview (403)
+	forbidAdmin := doReq(router, http.MethodGet, "/api/admin/overview", nil, userAuth.Token)
+	if forbidAdmin.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 for non-admin overview, got %d", forbidAdmin.Code)
+	}
+	// Admin CAN access /api/admin/overview (200)
+	adminRec := doReq(router, http.MethodGet, "/api/admin/overview", nil, token)
+	if adminRec.Code != http.StatusOK {
+		t.Fatalf("expected 200 for admin overview, got %d", adminRec.Code)
+	}
 }

@@ -1,4 +1,5 @@
 import type {
+  AdminOverview,
   AuthResponse,
   Facade,
   OpeningType,
@@ -133,6 +134,9 @@ export const api = {
       opening_height_mm: number;
       profile_id: number;
       opening_type: OpeningType;
+      column_count?: number;
+      lower_transom_mm?: number;
+      bay_config?: string;
       hinge_side?: string;
       quantity: number;
     }
@@ -151,6 +155,29 @@ export const api = {
     request<ShareResponse>(`/api/projects/${projectId}/share`, {
       method: 'POST',
     }),
+
+  // Admin Dashboard & User Management
+  adminOverview: () => request<AdminOverview>('/api/admin/overview'),
+
+  adminCreateUser: (payload: {
+    name: string;
+    email: string;
+    password: string;
+    role: 'user' | 'admin';
+  }) =>
+    request<User>('/api/admin/users', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  adminUpdateUser: (id: number, payload: { name?: string; role?: 'user' | 'admin' }) =>
+    request<User>(`/api/admin/users/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
+
+  adminDeleteUser: (id: number) =>
+    request<void>(`/api/admin/users/${id}`, { method: 'DELETE' }),
 
   // Public read-only endpoints (no auth)
   getSharedReport: (token: string) =>

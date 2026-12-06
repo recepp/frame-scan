@@ -20,6 +20,7 @@ import (
 
 var (
 	ErrUnauthorized   = errors.New("oturum geçersiz veya süresi dolmuş")
+	ErrForbidden      = errors.New("bu işlem için yetkiniz yok")
 	ErrInvalidCreds   = errors.New("e-posta veya şifre hatalı")
 	ErrEmailTaken     = errors.New("bu e-posta adresi zaten kayıtlı")
 )
@@ -28,6 +29,7 @@ type AuthClaims struct {
 	UserID uint   `json:"uid"`
 	Email  string `json:"email"`
 	Name   string `json:"name"`
+	Role   string `json:"role"`
 	Exp    int64  `json:"exp"`
 }
 
@@ -157,10 +159,15 @@ func (a *AuthService) GetUserByID(id uint) (domain.User, error) {
 // SignToken creates a compact HS256 JWT token valid for 7 days.
 func (a *AuthService) SignToken(user domain.User) (string, error) {
 	header := base64.RawURLEncoding.EncodeToString([]byte(`{"alg":"HS256","typ":"JWT"}`))
+	role := user.Role
+	if role == "" {
+		role = "user"
+	}
 	claims := AuthClaims{
 		UserID: user.ID,
 		Email:  user.Email,
 		Name:   user.Name,
+		Role:   role,
 		Exp:    time.Now().Add(7 * 24 * time.Hour).Unix(),
 	}
 	payloadBytes, err := json.Marshal(claims)
@@ -202,5 +209,86 @@ func (a *AuthService) hmacSign(input string) string {
 	mac := hmac.New(sha256.New, a.secret)
 	mac.Write([]byte(input))
 	return base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
+}
+
+type AdminCreateUserInput struct {
+	Name     string `json:"name"`
+	Email    string `json:"email"`
+	Password string `json:"password"`
+	Role     string `json:"role"`
+}
+
+type AdminUpdateUserInput struct {
+	Name string `json:"name"`
+	Role string `json:"role"`
+}
+
+func (a *AuthService) CreateUserByAdmin(in AdminCreateUserInput) (domain.User, error) {
+	name := strings.TrimSpace(in.Name)
+	email := strings.ToLower(strings.TrimSpace(in.Email))
+	role := strings.TrimSpace(in.Role)
+	if role != "admin" {
+		role = "user"
+	}
+	if name == "" || email == "" || len(in.Password) < 6 {
+		return domain.User{}, fmt.Errorf("%w: ad, e-posta ve en az 6 karakter şifre zorunludur", ErrBadRequest)
+	}
+	var existing domain.User
+	if err := a.store.DB.Where("email = ?", email).First(&existing).Error; err == nil {
+		return domain.User{}, ErrEmailTaken
+	}
+	hash, err := bcrypt.GenerateFromPassword([]byte(in.Password), bcrypt.DefaultCost)
+	if err != nil {
+		return domain.User{}, err
+	}
+	user := domain.User{
+		Name:         name,
+		Email:        email,
+		PasswordHash: string(hash),
+		Role:         role,
+	}
+	if err := a.store.DB.Create(&user).Error; err != nil {
+		return domain.User{}, err
+	}
+	return user, nil
+}
+
+func (a *AuthService) UpdateUserByAdmin(targetID uint, in AdminUpdateUserInput) (domain.User, error) {
+	var user domain.User
+	if err := a.store.DB.First(&user, targetID).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return domain.User{}, ErrNotFound
+		}
+		return domain.User{}, err
+	}
+	updates := map[string]any{}
+	if n := strings.TrimSpace(in.Name); n != "" {
+		updates["name"] = n
+		user.Name = n
+	}
+	if in.Role == "admin" || in.Role == "user" {
+		updates["role"] = in.Role
+		user.Role = in.Role
+	}
+	if len(updates) > 0 {
+		if err := a.store.DB.Model(&user).Updates(updates).Error; err != nil {
+			return domain.User{}, err
+		}
+	}
+	return user, nil
+}
+
+func (a *AuthService) DeleteUserByAdmin(actingAdminID, targetID uint) error {
+	if actingAdminID == targetID {
+		return fmt.Errorf("%w: kendi admin hesabınızı silemezsiniz", ErrBadRequest)
+	}
+	res := a.store.DB.Delete(&domain.User{}, targetID)
+	if res.Error != nil {
+		return res.Error
+	}
+	if res.RowsAffected == 0 {
+		return ErrNotFound
+	}
+	return nil
 }
 

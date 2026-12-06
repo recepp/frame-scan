@@ -36,6 +36,7 @@ const (
 	OpeningFrenchTriple     OpeningType = "french_triple"      // Fransız Balkon (3 Göz + Alt Sabit)
 	OpeningTripleCenterSash OpeningType = "triple_center_sash" // Üç Gözlü (Sabit + Açılır + Sabit)
 	OpeningSlidingDouble    OpeningType = "sliding_double"     // Sürme Sistem (Çift Kanat)
+	OpeningCustomGrid       OpeningType = "custom_grid"        // Özel Çok Bölmeli / Fransız Sistem
 )
 
 func ValidOpeningType(o OpeningType) bool {
@@ -50,7 +51,8 @@ func ValidOpeningType(o OpeningType) bool {
 		OpeningFrenchDouble,
 		OpeningFrenchTriple,
 		OpeningTripleCenterSash,
-		OpeningSlidingDouble:
+		OpeningSlidingDouble,
+		OpeningCustomGrid:
 		return true
 	default:
 		return false
@@ -81,6 +83,8 @@ func OpeningTypeLabelTR(o OpeningType) string {
 		return "Üç Gözlü (Sabit + Açılır + Sabit)"
 	case OpeningSlidingDouble:
 		return "Sürme Sistem (Çift Kanat)"
+	case OpeningCustomGrid:
+		return "Özel Çok Bölmeli / Fransız"
 	default:
 		return string(o)
 	}
@@ -153,6 +157,9 @@ type Window struct {
 	ProfileID       uint        `gorm:"not null" json:"profile_id"`
 	Profile         *PVCProfile `gorm:"foreignKey:ProfileID" json:"profile,omitempty"`
 	OpeningType     OpeningType `gorm:"size:32;not null" json:"opening_type"`
+	ColumnCount     int         `gorm:"not null;default:0" json:"column_count"`     // Custom 1..6 columns (0 = use preset)
+	LowerTransomMM  int         `gorm:"not null;default:0" json:"lower_transom_mm"` // Custom bottom fixed parapet height mm
+	BayConfig       string      `gorm:"size:255" json:"bay_config"`                 // CSV per-bay types, e.g. "fixed,tilt_turn,tilt_turn,fixed"
 	HingeSide       string      `gorm:"size:16;not null;default:'left'" json:"hinge_side"` // left | right | bottom
 	Quantity        int         `gorm:"not null;default:1" json:"quantity"`
 	CreatedAt       time.Time   `json:"created_at"`
@@ -165,6 +172,7 @@ func (Window) TableName() string { return "fs_windows" }
 type GlassPane struct {
 	Index    int     `json:"index"`
 	Role     string  `json:"role"`      // "Sabit", "Açılır Kanat", "Sol Kanat", "Sağ Kanat"
+	BayType  string  `json:"bay_type,omitempty"` // "fixed" | "single_casement" | "tilt_turn" | "vasistas"
 	WidthMM  int     `json:"width_mm"`  // Net cam eni
 	HeightMM int     `json:"height_mm"` // Net cam boyu
 	AreaM2   float64 `json:"area_m2"`   // Tek cam m²

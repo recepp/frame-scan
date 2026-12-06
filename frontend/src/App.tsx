@@ -12,6 +12,7 @@ import {
   LogOut,
   Box,
   Layers,
+  Shield,
 } from 'lucide-react';
 import { api, getAuthToken, setAuthToken } from './api/client';
 import type {
@@ -31,6 +32,7 @@ import { GlassSummaryTable } from './components/GlassSummaryTable';
 import { PricingSummaryCard } from './components/PricingSummaryCard';
 import { ShareReportView } from './components/ShareReportView';
 import { LoginView } from './components/LoginView';
+import { AdminDashboard } from './components/AdminDashboard';
 import { Footer } from './components/Footer';
 
 const WorkspacePage: React.FC = () => {
@@ -43,6 +45,7 @@ const WorkspacePage: React.FC = () => {
   const [summary, setSummary] = useState<ProjectSummary | null>(null);
   const [activeFacade, setActiveFacade] = useState<Facade>('Güney');
   const [viewMode, setViewMode] = useState<'3d' | '2d'>('3d');
+  const [activeTab, setActiveTab] = useState<'workspace' | 'admin'>('workspace');
   const [selectedWindow, setSelectedWindow] = useState<WindowWithCalc | null>(null);
 
   const [showNewProject, setShowNewProject] = useState(false);
@@ -180,6 +183,9 @@ const WorkspacePage: React.FC = () => {
     opening_height_mm: number;
     profile_id: number;
     opening_type: OpeningType;
+    column_count?: number;
+    lower_transom_mm?: number;
+    bay_config?: string;
     hinge_side: string;
     quantity: number;
   }) => {
@@ -265,8 +271,26 @@ const WorkspacePage: React.FC = () => {
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
+            {/* Admin Dashboard Toggle (admin role only) */}
+            {user.role === 'admin' && (
+              <button
+                type="button"
+                onClick={() =>
+                  setActiveTab((t) => (t === 'admin' ? 'workspace' : 'admin'))
+                }
+                className={`px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer border transition-colors ${
+                  activeTab === 'admin'
+                    ? 'bg-amber-500 text-slate-950 border-amber-400'
+                    : 'bg-amber-500/15 hover:bg-amber-500/25 border-amber-500/40 text-amber-300'
+                }`}
+              >
+                <Shield className="w-3.5 h-3.5" />
+                <span>{activeTab === 'admin' ? 'Şantiyeler' : 'Admin Panel'}</span>
+              </button>
+            )}
+
             {/* Desktop Action Buttons */}
-            {summary && (
+            {activeTab === 'workspace' && summary && (
               <div className="hidden sm:flex items-center gap-2">
                 <button
                   type="button"
@@ -321,7 +345,7 @@ const WorkspacePage: React.FC = () => {
         </div>
 
         {/* Mobile Action Bar */}
-        {summary && (
+        {activeTab === 'workspace' && summary && (
           <div className="sm:hidden border-t border-slate-800/80 px-3 py-2 grid grid-cols-3 gap-2 bg-slate-900/95">
             <button
               type="button"
@@ -364,6 +388,18 @@ const WorkspacePage: React.FC = () => {
       </header>
 
       {/* Main Layout */}
+      {activeTab === 'admin' && user.role === 'admin' ? (
+        <div className="max-w-[1600px] w-full mx-auto flex-1 p-4 sm:p-6">
+          <AdminDashboard
+            currentUser={user}
+            onOpenProject={(projId) => {
+              setActiveProjectId(projId);
+              setActiveTab('workspace');
+              loadInitial();
+            }}
+          />
+        </div>
+      ) : (
       <div className="max-w-[1600px] w-full mx-auto flex-1 grid grid-cols-1 lg:grid-cols-12 gap-5 p-4 sm:p-6">
         {/* Left Sidebar: Projects */}
         <aside className="lg:col-span-3 xl:col-span-2 flex flex-col gap-3">
@@ -719,6 +755,7 @@ const WorkspacePage: React.FC = () => {
           )}
         </main>
       </div>
+      )}
 
       {showWindowModal && summary && (
         <WindowFormModal

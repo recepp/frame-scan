@@ -36,12 +36,28 @@ func (s *ProjectService) ListProfiles() ([]domain.PVCProfile, error) {
 	return profiles, nil
 }
 
-func (s *ProjectService) ListProjects() ([]domain.Project, error) {
+func (s *ProjectService) ListProjects(userID uint, isAdmin bool, filterUserID *uint) ([]domain.Project, error) {
 	var projects []domain.Project
-	if err := s.store.DB.Preload("Windows").Order("created_at desc").Find(&projects).Error; err != nil {
+	q := s.store.DB.Preload("Windows").Order("created_at desc")
+	if !isAdmin {
+		q = q.Where("user_id = ?", userID)
+	} else if filterUserID != nil && *filterUserID > 0 {
+		q = q.Where("user_id = ?", *filterUserID)
+	}
+	if err := q.Find(&projects).Error; err != nil {
 		return nil, err
 	}
 	return projects, nil
+}
+
+func (s *ProjectService) checkAccess(project domain.Project, userID uint, isAdmin bool) error {
+	if isAdmin {
+		return nil
+	}
+	if project.UserID == nil || *project.UserID != userID {
+		return ErrForbidden
+	}
+	return nil
 }
 
 type CreateProjectInput struct {
@@ -61,7 +77,7 @@ type UpdateProjectPricingInput struct {
 	VATRate             float64 `json:"vat_rate"`
 }
 
-func (s *ProjectService) CreateProject(in CreateProjectInput) (domain.Project, error) {
+func (s *ProjectService) CreateProject(ownerID uint, in CreateProjectInput) (domain.Project, error) {
 	name := strings.TrimSpace(in.Name)
 	if name == "" {
 		return domain.Project{}, fmt.Errorf("%w: proje adı zorunludur", ErrBadRequest)
@@ -87,7 +103,9 @@ func (s *ProjectService) CreateProject(in CreateProjectInput) (domain.Project, e
 		vatRate = *in.VATRate
 	}
 
+	uid := ownerID
 	p := domain.Project{
+		UserID:              &uid,
 		Name:                name,
 		Customer:            strings.TrimSpace(in.Customer),
 		Address:             strings.TrimSpace(in.Address),
@@ -103,7 +121,7 @@ func (s *ProjectService) CreateProject(in CreateProjectInput) (domain.Project, e
 	return p, nil
 }
 
-func (s *ProjectService) UpdateProjectPricing(id uint, in UpdateProjectPricingInput) (domain.Project, error) {
+func (s *ProjectService) UpdateProjectPricing(id, userID uint, isAdmin bool, in UpdateProjectPricingInput) (domain.Project, error) {
 	if in.GlassPricePerM2 < 0 || in.ProfilePricePerMtul < 0 || in.VATRate < 0 || in.VATRate > 100 {
 		return domain.Project{}, fmt.Errorf("%w: geçersiz fiyat veya KDV oranı", ErrBadRequest)
 	}
@@ -112,6 +130,9 @@ func (s *ProjectService) UpdateProjectPricing(id uint, in UpdateProjectPricingIn
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return domain.Project{}, ErrNotFound
 		}
+		return domain.Project{}, err
+	}
+	if err := s.checkAccess(project, userID, isAdmin); err != nil {
 		return domain.Project{}, err
 	}
 	if err := s.store.DB.Model(&project).Updates(map[string]any{
@@ -127,15 +148,18 @@ func (s *ProjectService) UpdateProjectPricing(id uint, in UpdateProjectPricingIn
 	return project, nil
 }
 
-func (s *ProjectService) DeleteProject(id uint) error {
-	res := s.store.DB.Delete(&domain.Project{}, id)
-	if res.Error != nil {
-		return res.Error
+func (s *ProjectService) DeleteProject(id, userID uint, isAdmin bool) error {
+	var project domain.Project
+	if err := s.store.DB.First(&project, id).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return ErrNotFound
+		}
+		return err
 	}
-	if res.RowsAffected == 0 {
-		return ErrNotFound
+	if err := s.checkAccess(project, userID, isAdmin); err != nil {
+		return err
 	}
-	return nil
+	return s.store.DB.Delete(&domain.Project{}, id).Error
 }
 
 type UpsertWindowInput struct {
@@ -147,16 +171,22 @@ type UpsertWindowInput struct {
 	OpeningHeightMM int                `json:"opening_height_mm"`
 	ProfileID       uint               `json:"profile_id"`
 	OpeningType     domain.OpeningType `json:"opening_type"`
+	ColumnCount     int                `json:"column_count"`
+	LowerTransomMM  int                `json:"lower_transom_mm"`
+	BayConfig       string             `json:"bay_config"`
 	HingeSide       string             `json:"hinge_side"`
 	Quantity        int                `json:"quantity"`
 }
 
-func (s *ProjectService) AddWindow(projectID uint, in UpsertWindowInput) (domain.WindowWithCalc, error) {
+func (s *ProjectService) AddWindow(projectID, userID uint, isAdmin bool, in UpsertWindowInput) (domain.WindowWithCalc, error) {
 	var project domain.Project
 	if err := s.store.DB.First(&project, projectID).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return domain.WindowWithCalc{}, ErrNotFound
 		}
+		return domain.WindowWithCalc{}, err
+	}
+	if err := s.checkAccess(project, userID, isAdmin); err != nil {
 		return domain.WindowWithCalc{}, err
 	}
 
@@ -187,12 +217,6 @@ func (s *ProjectService) AddWindow(projectID uint, in UpsertWindowInput) (domain
 		label = fmt.Sprintf("P-%02d", count+1)
 	}
 
-	// Validate calculation before saving
-	calc, err := domain.CalculateWindowGlass(in.OpeningWidthMM, in.OpeningHeightMM, profile, in.OpeningType, in.Quantity)
-	if err != nil {
-		return domain.WindowWithCalc{}, fmt.Errorf("%w: %v", ErrBadRequest, err)
-	}
-
 	win := domain.Window{
 		ProjectID:       projectID,
 		Label:           label,
@@ -203,8 +227,17 @@ func (s *ProjectService) AddWindow(projectID uint, in UpsertWindowInput) (domain
 		OpeningHeightMM: in.OpeningHeightMM,
 		ProfileID:       profile.ID,
 		OpeningType:     in.OpeningType,
+		ColumnCount:     in.ColumnCount,
+		LowerTransomMM:  in.LowerTransomMM,
+		BayConfig:       strings.TrimSpace(in.BayConfig),
 		HingeSide:       in.HingeSide,
 		Quantity:        in.Quantity,
+	}
+
+	// Validate calculation before saving
+	calc, err := domain.CalculateWindowGlassWithConfig(win, profile)
+	if err != nil {
+		return domain.WindowWithCalc{}, fmt.Errorf("%w: %v", ErrBadRequest, err)
 	}
 
 	if err := s.store.DB.Create(&win).Error; err != nil {
@@ -214,7 +247,17 @@ func (s *ProjectService) AddWindow(projectID uint, in UpsertWindowInput) (domain
 	return domain.WindowWithCalc{Window: win, Calculation: calc}, nil
 }
 
-func (s *ProjectService) DeleteWindow(projectID, windowID uint) error {
+func (s *ProjectService) DeleteWindow(projectID, windowID, userID uint, isAdmin bool) error {
+	var project domain.Project
+	if err := s.store.DB.First(&project, projectID).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return ErrNotFound
+		}
+		return err
+	}
+	if err := s.checkAccess(project, userID, isAdmin); err != nil {
+		return err
+	}
 	res := s.store.DB.Where("id = ? AND project_id = ?", windowID, projectID).Delete(&domain.Window{})
 	if res.Error != nil {
 		return res.Error
@@ -225,7 +268,7 @@ func (s *ProjectService) DeleteWindow(projectID, windowID uint) error {
 	return nil
 }
 
-func (s *ProjectService) GetProjectSummary(projectID uint) (domain.ProjectSummary, error) {
+func (s *ProjectService) GetProjectSummary(projectID, userID uint, isAdmin bool) (domain.ProjectSummary, error) {
 	var project domain.Project
 	if err := s.store.DB.
 		Preload("Windows", func(db *gorm.DB) *gorm.DB {
@@ -236,6 +279,9 @@ func (s *ProjectService) GetProjectSummary(projectID uint) (domain.ProjectSummar
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return domain.ProjectSummary{}, ErrNotFound
 		}
+		return domain.ProjectSummary{}, err
+	}
+	if err := s.checkAccess(project, userID, isAdmin); err != nil {
 		return domain.ProjectSummary{}, err
 	}
 	return s.buildSummary(project)
@@ -262,12 +308,15 @@ func (s *ProjectService) GetProjectSummaryByToken(token string) (domain.ProjectS
 	return s.buildSummary(project)
 }
 
-func (s *ProjectService) GenerateShareToken(projectID uint) (string, error) {
+func (s *ProjectService) GenerateShareToken(projectID, userID uint, isAdmin bool) (string, error) {
 	var project domain.Project
 	if err := s.store.DB.First(&project, projectID).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return "", ErrNotFound
 		}
+		return "", err
+	}
+	if err := s.checkAccess(project, userID, isAdmin); err != nil {
 		return "", err
 	}
 	if project.ShareToken != "" {
@@ -283,6 +332,118 @@ func (s *ProjectService) GenerateShareToken(projectID uint) (string, error) {
 		return "", err
 	}
 	return token, nil
+}
+
+// Admin Dashboard DTOs
+type AdminUserRow struct {
+	domain.User
+	ProjectCount int `json:"project_count"`
+}
+
+type AdminProjectRow struct {
+	ID               uint    `json:"id"`
+	Name             string  `json:"name"`
+	Customer         string  `json:"customer"`
+	Address          string  `json:"address"`
+	FloorCount       int     `json:"floor_count"`
+	UserID           *uint   `json:"user_id,omitempty"`
+	OwnerName        string  `json:"owner_name"`
+	OwnerEmail       string  `json:"owner_email"`
+	WindowCount      int     `json:"window_count"`
+	TotalWindowUnits int     `json:"total_window_units"`
+	TotalGlassM2     float64 `json:"total_glass_m2"`
+	TotalProfileMtul float64 `json:"total_profile_mtul"`
+	GrandTotalTL     float64 `json:"grand_total_tl"`
+	CreatedAt        string  `json:"created_at"`
+}
+
+type AdminOverview struct {
+	TotalUsers       int               `json:"total_users"`
+	TotalProjects    int               `json:"total_projects"`
+	TotalWindows     int               `json:"total_windows"`
+	TotalGlassM2     float64           `json:"total_glass_m2"`
+	TotalRevenueTL   float64           `json:"total_revenue_tl"`
+	Users            []AdminUserRow    `json:"users"`
+	Projects         []AdminProjectRow `json:"projects"`
+}
+
+func (s *ProjectService) GetAdminOverview() (AdminOverview, error) {
+	var users []domain.User
+	if err := s.store.DB.Order("created_at desc").Find(&users).Error; err != nil {
+		return AdminOverview{}, err
+	}
+
+	var projects []domain.Project
+	if err := s.store.DB.
+		Preload("Windows").
+		Preload("Windows.Profile").
+		Order("created_at desc").
+		Find(&projects).Error; err != nil {
+		return AdminOverview{}, err
+	}
+
+	userMap := make(map[uint]domain.User, len(users))
+	projCounts := make(map[uint]int, len(users))
+	for _, u := range users {
+		userMap[u.ID] = u
+	}
+
+	overview := AdminOverview{
+		TotalUsers:    len(users),
+		TotalProjects: len(projects),
+		Projects:      make([]AdminProjectRow, 0, len(projects)),
+	}
+
+	var sumGlassM2, sumRevenue float64
+	for _, p := range projects {
+		if p.UserID != nil {
+			projCounts[*p.UserID]++
+		}
+		sum, err := s.buildSummary(p)
+		if err != nil {
+			continue
+		}
+		ownerName := "Atanmamış"
+		ownerEmail := "-"
+		if p.UserID != nil {
+			if u, ok := userMap[*p.UserID]; ok {
+				ownerName = u.Name
+				ownerEmail = u.Email
+			}
+		}
+
+		overview.TotalWindows += sum.TotalWindowUnits
+		sumGlassM2 += sum.TotalGlassAreaM2
+		sumRevenue += sum.Pricing.GrandTotalTL
+
+		overview.Projects = append(overview.Projects, AdminProjectRow{
+			ID:               p.ID,
+			Name:             p.Name,
+			Customer:         p.Customer,
+			Address:          p.Address,
+			FloorCount:       p.FloorCount,
+			UserID:           p.UserID,
+			OwnerName:        ownerName,
+			OwnerEmail:       ownerEmail,
+			WindowCount:      len(sum.Windows),
+			TotalWindowUnits: sum.TotalWindowUnits,
+			TotalGlassM2:     sum.TotalGlassAreaM2,
+			TotalProfileMtul: sum.Pricing.TotalProfileMtul,
+			GrandTotalTL:     sum.Pricing.GrandTotalTL,
+			CreatedAt:        p.CreatedAt.Format("02.01.2006"),
+		})
+	}
+
+	overview.Users = make([]AdminUserRow, 0, len(users))
+	for _, u := range users {
+		overview.Users = append(overview.Users, AdminUserRow{
+			User:         u,
+			ProjectCount: projCounts[u.ID],
+		})
+	}
+	overview.TotalGlassM2 = math.Round(sumGlassM2*100) / 100
+	overview.TotalRevenueTL = math.Round(sumRevenue*100) / 100
+	return overview, nil
 }
 
 func (s *ProjectService) buildSummary(project domain.Project) (domain.ProjectSummary, error) {
@@ -304,7 +465,7 @@ func (s *ProjectService) buildSummary(project domain.Project) (domain.ProjectSum
 		if w.Profile == nil {
 			continue
 		}
-		calc, err := domain.CalculateWindowGlass(w.OpeningWidthMM, w.OpeningHeightMM, *w.Profile, w.OpeningType, w.Quantity)
+		calc, err := domain.CalculateWindowGlassWithConfig(w, *w.Profile)
 		if err != nil {
 			return domain.ProjectSummary{}, err
 		}

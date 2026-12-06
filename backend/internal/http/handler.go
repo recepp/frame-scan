@@ -86,6 +86,15 @@ func (h *Handler) Router() http.Handler {
 				r.Post("/share", h.shareProject)
 			})
 		})
+
+		// Admin Dashboard & User Management (admin role only)
+		r.Route("/api/admin", func(r chi.Router) {
+			r.Use(h.requireAdmin)
+			r.Get("/overview", h.adminOverview)
+			r.Post("/users", h.adminCreateUser)
+			r.Put("/users/{id}", h.adminUpdateUser)
+			r.Delete("/users/{id}", h.adminDeleteUser)
+		})
 	})
 
 	// Public read-only share API & short redirect route
@@ -177,8 +186,88 @@ func (h *Handler) listProfiles(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, profiles)
 }
 
+func (h *Handler) callerClaims(r *http.Request) (service.AuthClaims, bool) {
+	claims, ok := r.Context().Value(ctxKeyClaims).(service.AuthClaims)
+	return claims, ok
+}
+
+func (h *Handler) requireAdmin(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		claims, ok := h.callerClaims(r)
+		if !ok || claims.Role != "admin" {
+			writeJSON(w, http.StatusForbidden, map[string]string{"error": "yalnızca admin kullanıcılar erişebilir"})
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func (h *Handler) adminOverview(w http.ResponseWriter, r *http.Request) {
+	overview, err := h.projects.GetAdminOverview()
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, overview)
+}
+
+func (h *Handler) adminCreateUser(w http.ResponseWriter, r *http.Request) {
+	var in service.AdminCreateUserInput
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "geçersiz JSON gövdesi"})
+		return
+	}
+	user, err := h.auth.CreateUserByAdmin(in)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, user)
+}
+
+func (h *Handler) adminUpdateUser(w http.ResponseWriter, r *http.Request) {
+	id, err := parseUintParam(r, "id")
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "geçersiz kullanıcı ID"})
+		return
+	}
+	var in service.AdminUpdateUserInput
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "geçersiz JSON gövdesi"})
+		return
+	}
+	user, err := h.auth.UpdateUserByAdmin(id, in)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, user)
+}
+
+func (h *Handler) adminDeleteUser(w http.ResponseWriter, r *http.Request) {
+	claims, _ := h.callerClaims(r)
+	id, err := parseUintParam(r, "id")
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "geçersiz kullanıcı ID"})
+		return
+	}
+	if err := h.auth.DeleteUserByAdmin(claims.UserID, id); err != nil {
+		writeErr(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
 func (h *Handler) listProjects(w http.ResponseWriter, r *http.Request) {
-	projects, err := h.projects.ListProjects()
+	claims, _ := h.callerClaims(r)
+	var filterUID *uint
+	if raw := strings.TrimSpace(r.URL.Query().Get("user_id")); raw != "" {
+		if parsed, err := strconv.ParseUint(raw, 10, 64); err == nil {
+			v := uint(parsed)
+			filterUID = &v
+		}
+	}
+	projects, err := h.projects.ListProjects(claims.UserID, claims.Role == "admin", filterUID)
 	if err != nil {
 		writeErr(w, err)
 		return
@@ -187,12 +276,13 @@ func (h *Handler) listProjects(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) createProject(w http.ResponseWriter, r *http.Request) {
+	claims, _ := h.callerClaims(r)
 	var in service.CreateProjectInput
 	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "geçersiz JSON gövdesi"})
 		return
 	}
-	project, err := h.projects.CreateProject(in)
+	project, err := h.projects.CreateProject(claims.UserID, in)
 	if err != nil {
 		writeErr(w, err)
 		return
@@ -201,12 +291,13 @@ func (h *Handler) createProject(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) getProject(w http.ResponseWriter, r *http.Request) {
+	claims, _ := h.callerClaims(r)
 	id, err := parseUintParam(r, "id")
 	if err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "geçersiz proje ID"})
 		return
 	}
-	summary, err := h.projects.GetProjectSummary(id)
+	summary, err := h.projects.GetProjectSummary(id, claims.UserID, claims.Role == "admin")
 	if err != nil {
 		writeErr(w, err)
 		return
@@ -215,6 +306,7 @@ func (h *Handler) getProject(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) updateProjectPricing(w http.ResponseWriter, r *http.Request) {
+	claims, _ := h.callerClaims(r)
 	id, err := parseUintParam(r, "id")
 	if err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "geçersiz proje ID"})
@@ -225,7 +317,7 @@ func (h *Handler) updateProjectPricing(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "geçersiz JSON gövdesi"})
 		return
 	}
-	project, err := h.projects.UpdateProjectPricing(id, in)
+	project, err := h.projects.UpdateProjectPricing(id, claims.UserID, claims.Role == "admin", in)
 	if err != nil {
 		writeErr(w, err)
 		return
@@ -234,12 +326,13 @@ func (h *Handler) updateProjectPricing(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) deleteProject(w http.ResponseWriter, r *http.Request) {
+	claims, _ := h.callerClaims(r)
 	id, err := parseUintParam(r, "id")
 	if err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "geçersiz proje ID"})
 		return
 	}
-	if err := h.projects.DeleteProject(id); err != nil {
+	if err := h.projects.DeleteProject(id, claims.UserID, claims.Role == "admin"); err != nil {
 		writeErr(w, err)
 		return
 	}
@@ -247,6 +340,7 @@ func (h *Handler) deleteProject(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) addWindow(w http.ResponseWriter, r *http.Request) {
+	claims, _ := h.callerClaims(r)
 	projectID, err := parseUintParam(r, "id")
 	if err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "geçersiz proje ID"})
@@ -257,7 +351,7 @@ func (h *Handler) addWindow(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "geçersiz JSON gövdesi"})
 		return
 	}
-	win, err := h.projects.AddWindow(projectID, in)
+	win, err := h.projects.AddWindow(projectID, claims.UserID, claims.Role == "admin", in)
 	if err != nil {
 		writeErr(w, err)
 		return
@@ -266,6 +360,7 @@ func (h *Handler) addWindow(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) deleteWindow(w http.ResponseWriter, r *http.Request) {
+	claims, _ := h.callerClaims(r)
 	projectID, err := parseUintParam(r, "id")
 	if err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "geçersiz proje ID"})
@@ -276,7 +371,7 @@ func (h *Handler) deleteWindow(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "geçersiz pencere ID"})
 		return
 	}
-	if err := h.projects.DeleteWindow(projectID, windowID); err != nil {
+	if err := h.projects.DeleteWindow(projectID, windowID, claims.UserID, claims.Role == "admin"); err != nil {
 		writeErr(w, err)
 		return
 	}
@@ -284,12 +379,13 @@ func (h *Handler) deleteWindow(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) getProjectPDF(w http.ResponseWriter, r *http.Request) {
+	claims, _ := h.callerClaims(r)
 	id, err := parseUintParam(r, "id")
 	if err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "geçersiz proje ID"})
 		return
 	}
-	summary, err := h.projects.GetProjectSummary(id)
+	summary, err := h.projects.GetProjectSummary(id, claims.UserID, claims.Role == "admin")
 	if err != nil {
 		writeErr(w, err)
 		return
@@ -306,12 +402,13 @@ func (h *Handler) getProjectPDF(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) shareProject(w http.ResponseWriter, r *http.Request) {
+	claims, _ := h.callerClaims(r)
 	id, err := parseUintParam(r, "id")
 	if err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "geçersiz proje ID"})
 		return
 	}
-	token, err := h.projects.GenerateShareToken(id)
+	token, err := h.projects.GenerateShareToken(id, claims.UserID, claims.Role == "admin")
 	if err != nil {
 		writeErr(w, err)
 		return
@@ -395,6 +492,8 @@ func writeErr(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, service.ErrUnauthorized), errors.Is(err, service.ErrInvalidCreds):
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": err.Error()})
+	case errors.Is(err, service.ErrForbidden):
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": err.Error()})
 	case errors.Is(err, service.ErrEmailTaken):
 		writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})
 	case errors.Is(err, service.ErrNotFound):

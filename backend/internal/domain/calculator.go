@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"strings"
 )
 
 var (
@@ -21,9 +22,24 @@ func areaM2(wMM, hMM int) float64 {
 	return round3(float64(wMM) * float64(hMM) / 1_000_000.0)
 }
 
-// CalculateWindowGlass computes outer frame, inner frame, and net glass cutting
-// dimensions based on rough wall opening size, PVC profile deductions, and opening type.
+// CalculateWindowGlass computes dimensions using preset opening types.
 func CalculateWindowGlass(openingWMM, openingHMM int, profile PVCProfile, openingType OpeningType, quantity int) (CalculationResult, error) {
+	return CalculateWindowGlassWithConfig(Window{
+		OpeningWidthMM:  openingWMM,
+		OpeningHeightMM: openingHMM,
+		OpeningType:     openingType,
+		Quantity:        quantity,
+	}, profile)
+}
+
+// CalculateWindowGlassWithConfig computes outer frame, inner frame, PVC mtül, and net glass
+// cutting dimensions, supporting both preset opening types and parametric 1..6 bay grids.
+func CalculateWindowGlassWithConfig(win Window, profile PVCProfile) (CalculationResult, error) {
+	openingWMM := win.OpeningWidthMM
+	openingHMM := win.OpeningHeightMM
+	openingType := win.OpeningType
+	quantity := win.Quantity
+
 	if openingWMM <= 0 || openingHMM <= 0 {
 		return CalculationResult{}, ErrInvalidDimensions
 	}
@@ -87,6 +103,169 @@ func CalculateWindowGlass(openingWMM, openingHMM int, profile PVCProfile, openin
 
 	mullionMtulSingle := 0.0
 	sashMtulSingle := 0.0
+
+	// Parametric multi-bay / custom French balcony path (1..6 columns + optional custom lower transom mm + per-bay types)
+	useParametric := openingType == OpeningCustomGrid || win.ColumnCount > 0 || win.LowerTransomMM > 0 || strings.TrimSpace(win.BayConfig) != ""
+	if useParametric {
+		cols := win.ColumnCount
+		if cols <= 0 {
+			switch openingType {
+			case OpeningFrenchDouble, OpeningDoubleCasement, OpeningFixedPlusSash, OpeningSlidingDouble:
+				cols = 2
+			case OpeningFrenchTriple, OpeningTripleCenterSash:
+				cols = 3
+			default:
+				cols = 4
+			}
+		}
+		if cols > 6 {
+			cols = 6
+		}
+		res.Columns = cols
+		res.MullionCount = cols - 1
+		res.HasMullion = cols > 1
+		res.MullionWidthMM = profile.MullionWidthMM
+
+		// Parse per-bay types
+		bayTypes := make([]string, cols)
+		rawParts := strings.Split(strings.TrimSpace(win.BayConfig), ",")
+		for i := 0; i < cols; i++ {
+			bt := ""
+			if i < len(rawParts) {
+				bt = strings.TrimSpace(rawParts[i])
+			}
+			switch bt {
+			case "fixed", "single_casement", "tilt_turn", "vasistas":
+				bayTypes[i] = bt
+			default:
+				// Sensible architectural default: center bays operable, outer bays fixed for 3+ cols
+				if cols == 1 || cols == 2 {
+					bayTypes[i] = "tilt_turn"
+				} else if i == 0 || i == cols-1 {
+					bayTypes[i] = "fixed"
+				} else {
+					bayTypes[i] = "tilt_turn"
+				}
+			}
+		}
+
+		// Lower fixed transom (Fransız parapet)
+		upperH := frameInnerH
+		lowerH := win.LowerTransomMM
+		if lowerH > 0 {
+			if lowerH >= frameInnerH-profile.MullionWidthMM-200 {
+				return CalculationResult{}, ErrOpeningTooSmall
+			}
+			res.HasTransom = true
+			res.LowerBayHeightMM = lowerH
+			upperH = frameInnerH - profile.MullionWidthMM - lowerH
+			mullionMtulSingle += float64(frameInnerW) / 1000.0
+			steps = append(steps,
+				FormulaStep{
+					Label:      "Alt Sabit Parapet (Yatay Kayıt)",
+					Expression: fmt.Sprintf("Özel parapet yüksekliği: %d mm", lowerH),
+					ResultMM:   lowerH,
+				},
+				FormulaStep{
+					Label:      "Üst Bölge Yüksekliği",
+					Expression: fmt.Sprintf("%d - %d (yatay kayıt) - %d (alt sabit)", frameInnerH, profile.MullionWidthMM, lowerH),
+					ResultMM:   upperH,
+				},
+			)
+		}
+
+		totalMullionW := (cols - 1) * profile.MullionWidthMM
+		bayInnerW := (frameInnerW - totalMullionW) / cols
+		if bayInnerW <= 0 || upperH <= 0 {
+			return CalculationResult{}, ErrOpeningTooSmall
+		}
+		if cols > 1 {
+			mullionMtulSingle += float64(cols-1) * float64(upperH) / 1000.0
+		}
+
+		steps = append(steps, FormulaStep{
+			Label:      fmt.Sprintf("Göz İç Eni (%d Bölme)", cols),
+			Expression: fmt.Sprintf("(%d - %d×%d dikey kayıt) / %d", frameInnerW, cols-1, profile.MullionWidthMM, cols),
+			ResultMM:   bayInnerW,
+		})
+
+		panes := make([]GlassPane, 0, cols+1)
+		for i := 0; i < cols; i++ {
+			bt := bayTypes[i]
+			if bt == "fixed" {
+				gw := bayInnerW - profile.GlassClearanceMM
+				gh := upperH - profile.GlassClearanceMM
+				if gw <= 0 || gh <= 0 {
+					return CalculationResult{}, ErrOpeningTooSmall
+				}
+				panes = append(panes, GlassPane{
+					Index:    i + 1,
+					Role:     fmt.Sprintf("Göz %d (Sabit)", i+1),
+					BayType:  "fixed",
+					WidthMM:  gw,
+					HeightMM: gh,
+					AreaM2:   areaM2(gw, gh),
+					Operable: false,
+				})
+			} else {
+				sw, sh, gw, gh := sashDims(bayInnerW, upperH)
+				if gw <= 0 || gh <= 0 {
+					return CalculationResult{}, ErrOpeningTooSmall
+				}
+				sashMtulSingle += 2.0 * float64(sw+sh) / 1000.0
+				roleLbl := OpeningTypeLabelTR(OpeningType(bt))
+				panes = append(panes, GlassPane{
+					Index:    i + 1,
+					Role:     fmt.Sprintf("Göz %d (%s)", i+1, roleLbl),
+					BayType:  bt,
+					WidthMM:  gw,
+					HeightMM: gh,
+					AreaM2:   areaM2(gw, gh),
+					Operable: true,
+				})
+			}
+		}
+
+		if res.HasTransom {
+			botGW := frameInnerW - profile.GlassClearanceMM
+			botGH := lowerH - profile.GlassClearanceMM
+			if botGW <= 0 || botGH <= 0 {
+				return CalculationResult{}, ErrOpeningTooSmall
+			}
+			panes = append(panes, GlassPane{
+				Index:    cols + 1,
+				Role:     fmt.Sprintf("Alt Sabit (%dmm)", lowerH),
+				BayType:  "fixed",
+				WidthMM:  botGW,
+				HeightMM: botGH,
+				AreaM2:   areaM2(botGW, botGH),
+				Operable: false,
+			})
+		}
+
+		res.Panes = panes
+		if res.HasTransom {
+			res.OpeningTypeLabel = fmt.Sprintf("Fransız (%d Göz + %dmm Alt Sabit)", cols, lowerH)
+		} else {
+			res.OpeningTypeLabel = fmt.Sprintf("Çok Bölmeli (%d Göz)", cols)
+		}
+
+		var singleM2 float64
+		for _, p := range res.Panes {
+			singleM2 += p.AreaM2
+		}
+		qtyF := float64(quantity)
+		frameMtulSingle := 2.0 * float64(frameOuterW+frameOuterH) / 1000.0
+		res.FrameMtul = round2(frameMtulSingle * qtyF)
+		res.MullionMtul = round2(mullionMtulSingle * qtyF)
+		res.SashMtul = round2(sashMtulSingle * qtyF)
+		res.TotalProfileMtul = round2(res.FrameMtul + res.MullionMtul + res.SashMtul)
+		res.SingleWindowM2 = round3(singleM2)
+		res.TotalGlassM2 = round3(singleM2 * qtyF)
+		res.TotalPaneCount = len(res.Panes) * quantity
+		res.FormulaSteps = steps
+		return res, nil
+	}
 
 	switch openingType {
 	case OpeningFixed:

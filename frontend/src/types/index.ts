@@ -24,7 +24,8 @@ export type OpeningType =
   | 'french_double'
   | 'french_triple'
   | 'triple_center_sash'
-  | 'sliding_double';
+  | 'sliding_double'
+  | 'custom_grid';
 
 export interface PVCProfile {
   id: number;
@@ -135,6 +136,9 @@ export interface WindowItem {
   profile_id: number;
   profile?: PVCProfile;
   opening_type: OpeningType;
+  column_count?: number;
+  lower_transom_mm?: number;
+  bay_config?: string;
   hinge_side: string;
   quantity: number;
 }
@@ -169,6 +173,37 @@ export interface ShareResponse {
   short_url: string;
 }
 
+export interface AdminUserRow extends User {
+  project_count: number;
+}
+
+export interface AdminProjectRow {
+  id: number;
+  name: string;
+  customer: string;
+  address: string;
+  floor_count: number;
+  user_id?: number;
+  owner_name: string;
+  owner_email: string;
+  window_count: number;
+  total_window_units: number;
+  total_glass_m2: number;
+  total_profile_mtul: number;
+  grand_total_tl: number;
+  created_at: string;
+}
+
+export interface AdminOverview {
+  total_users: number;
+  total_projects: number;
+  total_windows: number;
+  total_glass_m2: number;
+  total_revenue_tl: number;
+  users: AdminUserRow[];
+  projects: AdminProjectRow[];
+}
+
 export const FACADES: Facade[] = ['Güney', 'Kuzey', 'Doğu', 'Batı'];
 
 export const OPENING_OPTIONS: { value: OpeningType; label: string }[] = [
@@ -182,6 +217,7 @@ export const OPENING_OPTIONS: { value: OpeningType; label: string }[] = [
   { value: 'french_single', label: 'Fransız Balkon (Tek Kanat + Alt Sabit)' },
   { value: 'french_double', label: 'Fransız Balkon (Çift Kanat + Alt Sabit)' },
   { value: 'french_triple', label: 'Fransız Balkon (3 Göz + Alt Sabit)' },
+  { value: 'custom_grid', label: 'Özel Çok Bölmeli / Fransız (1–6 Göz)' },
   { value: 'sliding_double', label: 'Sürme Sistem (Çift Kanat)' },
 ];
 

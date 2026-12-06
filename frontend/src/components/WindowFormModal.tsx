@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { X, Plus, Grid, Copy, AlertTriangle } from 'lucide-react';
+import { X, Plus, Grid, Copy, AlertTriangle, Pencil } from 'lucide-react';
 import type { Facade, OpeningType, PVCProfile, WindowWithCalc } from '../types';
 import { FACADES, OPENING_OPTIONS } from '../types';
 
@@ -174,6 +174,14 @@ export const WindowFormModal: React.FC<WindowFormModalProps> = ({
     (w) => w.facade === facade && w.floor === floor && w.axis_index === axisIndex
   );
   const isCopy = sourceLabel !== '';
+  // When copying, everything but the position comes from the source poz, so those fields stay folded away.
+  const [editDetails, setEditDetails] = useState(false);
+  const detailsHidden = isCopy && !editDetails;
+  const profileName = (() => {
+    const pr = profiles.find((x) => x.id === profileId);
+    return pr ? `${pr.brand} ${pr.model}` : 'Profil';
+  })();
+  const openingLabel = OPENING_OPTIONS.find((o) => o.value === openingType)?.label ?? openingType;
 
   const isFrenchOrCustom =
     openingType === 'custom_grid' ||
@@ -366,6 +374,26 @@ export const WindowFormModal: React.FC<WindowFormModalProps> = ({
             </div>
           )}
 
+          {detailsHidden ? (
+            <div className="flex items-center justify-between gap-3 p-3 rounded-lg bg-slate-950/70 border border-slate-800">
+              <div className="min-w-0 text-xs">
+                <div className="text-slate-400 mb-0.5">Kopyalanan pencere</div>
+                <div className="text-slate-100 font-medium truncate">
+                  <span className="font-mono">{openingWidth}×{openingHeight}</span> · {profileName}
+                </div>
+                <div className="text-slate-400 truncate">{openingLabel}</div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditDetails(true)}
+                className="shrink-0 px-2.5 py-1.5 rounded-lg text-xs font-medium text-blue-300 hover:bg-blue-600/15 border border-blue-500/40 flex items-center gap-1.5 cursor-pointer"
+              >
+                <Pencil className="w-3.5 h-3.5" />
+                Ölçüleri düzenle
+              </button>
+            </div>
+          ) : (
+            <>
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="block text-xs text-slate-400 mb-1">Boşluk Eni (mm)</label>
@@ -592,6 +620,9 @@ export const WindowFormModal: React.FC<WindowFormModalProps> = ({
                 ))}
               </div>
             </div>
+          )}
+
+            </>
           )}
 
           <div className="pt-2 flex flex-wrap items-center justify-end gap-2">

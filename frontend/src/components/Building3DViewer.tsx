@@ -468,14 +468,14 @@ export const Building3DViewer: React.FC<Building3DViewerProps> = ({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5">
-          <div className="flex items-center gap-1 bg-slate-950 p-1 rounded-lg border border-slate-800">
+        <div className="flex flex-wrap items-center gap-1.5 w-full sm:w-auto">
+          <div className="flex items-center gap-1 bg-slate-950 p-1 rounded-lg border border-slate-800 overflow-x-auto max-w-full flex-1 sm:flex-initial">
             {(['iso', 'Güney', 'Kuzey', 'Doğu', 'Batı'] as CameraPreset[]).map((preset) => (
               <button
                 key={preset}
                 type="button"
                 onClick={() => moveCameraTo(preset)}
-                className={`px-2.5 py-1 rounded text-[11px] font-medium transition-colors cursor-pointer ${
+                className={`px-2.5 py-1.5 sm:py-1 rounded text-[11px] font-medium transition-colors cursor-pointer shrink-0 ${
                   activePreset === preset
                     ? 'bg-blue-600 text-white'
                     : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800'
@@ -489,7 +489,7 @@ export const Building3DViewer: React.FC<Building3DViewerProps> = ({
           <button
             type="button"
             onClick={() => setAutoRotate((v) => !v)}
-            className={`px-2.5 py-1.5 rounded-lg text-[11px] font-medium border flex items-center gap-1 cursor-pointer transition-colors ${
+            className={`px-2.5 py-1.5 rounded-lg text-[11px] font-medium border flex items-center gap-1 cursor-pointer transition-colors shrink-0 ${
               autoRotate
                 ? 'bg-sky-500/20 border-sky-500/50 text-sky-300'
                 : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-slate-200'
@@ -502,7 +502,7 @@ export const Building3DViewer: React.FC<Building3DViewerProps> = ({
       </div>
 
       {/* Wide WebGL Canvas Container */}
-      <div className="relative w-full h-[540px] bg-[#070d19]">
+      <div className="relative w-full h-[380px] sm:h-[520px] bg-[#070d19]">
         <div ref={mountRef} className="w-full h-full cursor-grab active:cursor-grabbing" />
 
         {/* Selected Window Mini HUD */}

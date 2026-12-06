@@ -87,7 +87,7 @@ export const ShareReportView: React.FC = () => {
               href={api.getSharedPDFUrl(token)}
               target="_blank"
               rel="noreferrer"
-              className="px-3.5 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold flex items-center gap-1.5"
+              className="w-full sm:w-auto px-3.5 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold flex items-center justify-center gap-1.5"
             >
               <FileDown className="w-4 h-4" /> PDF Raporu İndir
             </a>

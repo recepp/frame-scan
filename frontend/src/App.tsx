@@ -232,24 +232,25 @@ const WorkspacePage: React.FC = () => {
     <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col">
       {/* Top Navbar */}
       <header className="border-b border-slate-800 bg-slate-900/95 sticky top-0 z-30 backdrop-blur-xs">
-        <div className="max-w-[1600px] mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-blue-500 to-sky-400 flex items-center justify-center shadow-sm">
+        <div className="max-w-[1600px] mx-auto px-3 sm:px-6 min-h-14 py-2 flex items-center justify-between gap-2 sm:gap-4">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-blue-500 to-sky-400 flex items-center justify-center shadow-sm shrink-0">
               <Building2 className="w-4.5 h-4.5 text-slate-950" />
             </div>
-            <div>
-              <span className="font-bold text-sm tracking-tight text-white">
+            <div className="min-w-0">
+              <span className="font-bold text-sm tracking-tight text-white block sm:inline">
                 FrameScan
               </span>
-              <span className="hidden sm:inline-block ml-2 text-[11px] text-slate-400 border-l border-slate-700 pl-2">
+              <span className="hidden md:inline-block ml-2 text-[11px] text-slate-400 border-l border-slate-700 pl-2">
                 PVC Pencere & Net Cam Kesim Hesaplama
               </span>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 shrink-0">
+            {/* Desktop Action Buttons */}
             {summary && (
-              <>
+              <div className="hidden sm:flex items-center gap-2">
                 <button
                   type="button"
                   onClick={() => setShowWindowModal(true)}
@@ -274,19 +275,19 @@ const WorkspacePage: React.FC = () => {
                 >
                   {copied ? (
                     <>
-                      <Check className="w-3.5 h-3.5" /> Link Kopyalandı
+                      <Check className="w-3.5 h-3.5" /> Kopyalandı
                     </>
                   ) : (
                     <>
-                      <Share2 className="w-3.5 h-3.5" /> Rapor Linkini Kopyala
+                      <Share2 className="w-3.5 h-3.5" /> Raporu Paylaş
                     </>
                   )}
                 </button>
-              </>
+              </div>
             )}
 
-            <div className="flex items-center gap-2 pl-2 ml-1 border-l border-slate-800">
-              <span className="hidden md:inline text-xs text-slate-300 font-medium">
+            <div className="flex items-center gap-2 sm:pl-2 sm:ml-1 sm:border-l border-slate-800">
+              <span className="hidden lg:inline text-xs text-slate-300 font-medium">
                 {user.name}
               </span>
               <button
@@ -296,11 +297,53 @@ const WorkspacePage: React.FC = () => {
                 className="px-2.5 py-1.5 rounded-lg bg-slate-800/80 hover:bg-red-500/20 hover:text-red-300 border border-slate-700 text-slate-300 text-xs flex items-center gap-1 cursor-pointer"
               >
                 <LogOut className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">Çıkış</span>
+                <span>Çıkış</span>
               </button>
             </div>
           </div>
         </div>
+
+        {/* Mobile Action Bar */}
+        {summary && (
+          <div className="sm:hidden border-t border-slate-800/80 px-3 py-2 grid grid-cols-3 gap-2 bg-slate-900/95">
+            <button
+              type="button"
+              onClick={() => setShowWindowModal(true)}
+              className="py-2 px-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold flex items-center justify-center gap-1 cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">Pencere</span>
+            </button>
+
+            <a
+              href={api.getProjectPDFUrl(summary.project.id)}
+              target="_blank"
+              rel="noreferrer"
+              className="py-2 px-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-100 text-xs font-medium flex items-center justify-center gap-1"
+            >
+              <FileDown className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+              <span className="truncate">PDF İndir</span>
+            </a>
+
+            <button
+              type="button"
+              onClick={handleShare}
+              className="py-2 px-2 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/40 text-emerald-300 text-xs font-medium flex items-center justify-center gap-1 cursor-pointer"
+            >
+              {copied ? (
+                <>
+                  <Check className="w-3.5 h-3.5 shrink-0" />
+                  <span className="truncate">Kopyalandı</span>
+                </>
+              ) : (
+                <>
+                  <Share2 className="w-3.5 h-3.5 shrink-0" />
+                  <span className="truncate">Paylaş</span>
+                </>
+              )}
+            </button>
+          </div>
+        )}
       </header>
 
       {/* Main Layout */}
@@ -469,22 +512,43 @@ const WorkspacePage: React.FC = () => {
             <>
               {/* Share URL Banner when generated */}
               {shareUrl && (
-                <div className="bg-emerald-950/40 border border-emerald-500/30 rounded-xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
-                  <div className="flex items-center gap-2 text-emerald-300">
+                <div className="bg-emerald-950/40 border border-emerald-500/30 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs">
+                  <div className="flex items-center gap-2 text-emerald-300 min-w-0 flex-1">
                     <Share2 className="w-4 h-4 shrink-0" />
-                    <span className="font-medium">Paylaşılabilir Rapor Linki:</span>
-                    <code className="bg-slate-950 px-2 py-0.5 rounded text-emerald-200 border border-emerald-500/20">
-                      {shareUrl}
-                    </code>
+                    <div className="min-w-0 flex-1">
+                      <div className="font-medium text-[11px] text-emerald-300/90 sm:hidden mb-1">
+                        Paylaşılabilir Rapor Linki
+                      </div>
+                      <code className="block w-full truncate bg-slate-950 px-2.5 py-1.5 rounded-lg text-emerald-200 border border-emerald-500/20 text-[11px]">
+                        {shareUrl}
+                      </code>
+                    </div>
                   </div>
-                  <a
-                    href={shareUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex items-center gap-1 text-emerald-300 hover:text-emerald-200 font-semibold"
-                  >
-                    Yeni Sekmede Aç <ExternalLink className="w-3.5 h-3.5" />
-                  </a>
+                  <div className="grid grid-cols-2 sm:flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={handleShare}
+                      className="px-3 py-1.5 rounded-lg bg-emerald-600/25 hover:bg-emerald-600/35 border border-emerald-500/40 text-emerald-200 font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                      {copied ? (
+                        <>
+                          <Check className="w-3.5 h-3.5" /> Kopyalandı
+                        </>
+                      ) : (
+                        <>
+                          <Share2 className="w-3.5 h-3.5" /> Kopyala
+                        </>
+                      )}
+                    </button>
+                    <a
+                      href={shareUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-emerald-500/30 text-emerald-300 hover:text-emerald-200 font-semibold flex items-center justify-center gap-1.5"
+                    >
+                      Raporu Aç <ExternalLink className="w-3.5 h-3.5" />
+                    </a>
+                  </div>
                 </div>
               )}
 

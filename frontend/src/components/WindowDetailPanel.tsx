@@ -1,5 +1,5 @@
 import React from 'react';
-import { Layers, Ruler, Trash2, Calculator } from 'lucide-react';
+import { Layers, Ruler, Trash2, Calculator, Copy } from 'lucide-react';
 import type { WindowWithCalc } from '../types';
 import { fmtM2 } from '../utils/format';
 
@@ -7,12 +7,14 @@ interface WindowDetailPanelProps {
   windowItem: WindowWithCalc | null;
   readOnly?: boolean;
   onDelete?: (windowId: number) => void;
+  onCopy?: (windowItem: WindowWithCalc) => void;
 }
 
 export const WindowDetailPanel: React.FC<WindowDetailPanelProps> = ({
   windowItem,
   readOnly = false,
   onDelete,
+  onCopy,
 }) => {
   if (!windowItem) {
     return (
@@ -52,6 +54,18 @@ export const WindowDetailPanel: React.FC<WindowDetailPanelProps> = ({
           </p>
         </div>
 
+        <div className="flex items-center gap-1">
+        {!readOnly && onCopy && (
+          <button
+            type="button"
+            onClick={() => onCopy(windowItem)}
+            title="Bu pozu başka bir konuma kopyala"
+            className="px-2 py-1.5 rounded-lg text-xs font-medium text-slate-300 hover:text-blue-300 hover:bg-blue-500/10 transition-colors cursor-pointer flex items-center gap-1"
+          >
+            <Copy className="w-4 h-4" />
+            <span className="hidden sm:inline">Kopyala</span>
+          </button>
+        )}
         {!readOnly && onDelete && (
           <button
             type="button"
@@ -62,6 +76,7 @@ export const WindowDetailPanel: React.FC<WindowDetailPanelProps> = ({
             <Trash2 className="w-4 h-4" />
           </button>
         )}
+        </div>
       </div>
 
       <div className="p-4 grid grid-cols-1 lg:grid-cols-3 gap-4 items-start">

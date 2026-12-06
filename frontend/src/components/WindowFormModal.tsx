@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
-import { X, Plus, Grid } from 'lucide-react';
-import type { Facade, OpeningType, PVCProfile } from '../types';
+import React, { useMemo, useState } from 'react';
+import { X, Plus, Grid, Copy, AlertTriangle } from 'lucide-react';
+import type { Facade, OpeningType, PVCProfile, WindowWithCalc } from '../types';
 import { FACADES, OPENING_OPTIONS } from '../types';
 
 type BayType = 'fixed' | 'single_casement' | 'tilt_turn' | 'vasistas';
@@ -27,6 +27,10 @@ interface WindowFormModalProps {
   profiles: PVCProfile[];
   defaultFacade: Facade;
   nextLabel: string;
+  /** Windows already in the project; used for "copy from poz" and to warn about occupied positions. */
+  existingWindows: WindowWithCalc[];
+  /** When set, the form opens as a copy of this window (same poz code and dimensions). */
+  initialSource?: WindowWithCalc | null;
   onClose: () => void;
   onSubmit: (payload: {
     label: string;
@@ -51,7 +55,6 @@ const WINDOW_LIMITS = {
   maxOpeningWidthMM: 6000,
   maxOpeningHeightMM: 4000,
   maxAxisIndex: 12,
-  maxQuantity: 500,
   maxLowerTransomMM: 1500,
 } as const;
 
@@ -62,7 +65,6 @@ function validateWindowInput(v: {
   openingWidth: number;
   openingHeight: number;
   axisIndex: number;
-  quantity: number;
   lowerTransomMM: number;
 }): string | null {
   const L = WINDOW_LIMITS;
@@ -76,9 +78,6 @@ function validateWindowInput(v: {
   if (!Number.isInteger(v.axisIndex) || !inRange(v.axisIndex, 1, L.maxAxisIndex)) {
     return `Aks sırası 1 ile ${L.maxAxisIndex} arasında bir tam sayı olmalıdır.`;
   }
-  if (!Number.isInteger(v.quantity) || !inRange(v.quantity, 1, L.maxQuantity)) {
-    return `Adet 1 ile ${L.maxQuantity} arasında bir tam sayı olmalıdır.`;
-  }
   if (!inRange(v.lowerTransomMM, 0, L.maxLowerTransomMM)) {
     return `Alt sabit parapet 0 ile ${fmtInt(L.maxLowerTransomMM)} mm arasında olmalıdır.`;
   }
@@ -90,19 +89,30 @@ export const WindowFormModal: React.FC<WindowFormModalProps> = ({
   profiles,
   defaultFacade,
   nextLabel,
+  existingWindows,
+  initialSource = null,
   onClose,
   onSubmit,
 }) => {
-  const [label, setLabel] = useState(nextLabel);
-  const [floor, setFloor] = useState(0);
-  const [facade, setFacade] = useState<Facade>(defaultFacade);
-  const [axisIndex, setAxisIndex] = useState(1);
+  const [label, setLabel] = useState(initialSource?.label ?? nextLabel);
+  // A copy starts one floor above its source (or on the next axis when the source is on the top floor).
+  const sourceOnTop = !!initialSource && initialSource.floor + 1 >= floorCount;
+  const [floor, setFloor] = useState(
+    initialSource ? (sourceOnTop ? initialSource.floor : initialSource.floor + 1) : 0
+  );
+  const [facade, setFacade] = useState<Facade>(initialSource?.facade ?? defaultFacade);
+  const [axisIndex, setAxisIndex] = useState(
+    initialSource
+      ? sourceOnTop
+        ? Math.min(initialSource.axis_index + 1, WINDOW_LIMITS.maxAxisIndex)
+        : initialSource.axis_index
+      : 1
+  );
   const [openingWidth, setOpeningWidth] = useState(1400);
   const [openingHeight, setOpeningHeight] = useState(1500);
   const [profileId, setProfileId] = useState<number>(profiles[0]?.id || 1);
   const [openingType, setOpeningType] = useState<OpeningType>('double_casement');
   const [hingeSide, setHingeSide] = useState('left');
-  const [quantity, setQuantity] = useState(1);
 
   // Parametric multi-bay builder state
   const [useCustomGrid, setUseCustomGrid] = useState(false);
@@ -112,6 +122,58 @@ export const WindowFormModal: React.FC<WindowFormModalProps> = ({
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [addedCount, setAddedCount] = useState(0);
+  const [sourceLabel, setSourceLabel] = useState<string>(initialSource?.label ?? '');
+
+  // One entry per poz code (the first window that uses it is the template).
+  const pozTemplates = useMemo(() => {
+    const seen = new Map<string, WindowWithCalc>();
+    for (const w of existingWindows) {
+      if (!seen.has(w.label)) seen.set(w.label, w);
+    }
+    return [...seen.values()].sort((a, b) => a.label.localeCompare(b.label, 'tr', { numeric: true }));
+  }, [existingWindows]);
+
+  const applyTemplate = (w: WindowWithCalc) => {
+    setLabel(w.label);
+    setOpeningWidth(w.opening_width_mm);
+    setOpeningHeight(w.opening_height_mm);
+    setProfileId(w.profile_id);
+    setOpeningType(w.opening_type);
+    setHingeSide(w.hinge_side || 'left');
+    const hasGrid = w.opening_type === 'custom_grid' || (w.column_count ?? 0) > 0 || !!w.bay_config;
+    setUseCustomGrid(hasGrid);
+    if (hasGrid) {
+      const cols = w.column_count && w.column_count > 0 ? w.column_count : 4;
+      setColumnCount(cols);
+      setLowerTransomMM(w.lower_transom_mm ?? 0);
+      const parsed = (w.bay_config || '').split(',').filter(Boolean) as BayType[];
+      setBays(parsed.length === cols ? parsed : defaultBaysForCols(cols));
+    }
+  };
+
+  // Initialise dimensions from the copy source once.
+  const [templateApplied, setTemplateApplied] = useState(false);
+  if (initialSource && !templateApplied) {
+    setTemplateApplied(true);
+    applyTemplate(initialSource);
+  }
+
+  const handleSourceChange = (value: string) => {
+    setSourceLabel(value);
+    setError(null);
+    if (!value) {
+      setLabel(nextLabel);
+      return;
+    }
+    const tpl = pozTemplates.find((w) => w.label === value);
+    if (tpl) applyTemplate(tpl);
+  };
+
+  const occupiedBy = existingWindows.find(
+    (w) => w.facade === facade && w.floor === floor && w.axis_index === axisIndex
+  );
+  const isCopy = sourceLabel !== '';
 
   const isFrenchOrCustom =
     openingType === 'custom_grid' ||
@@ -139,13 +201,11 @@ export const WindowFormModal: React.FC<WindowFormModalProps> = ({
     );
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const submitWindow = async (keepOpen: boolean) => {
     const validationError = validateWindowInput({
       openingWidth,
       openingHeight,
       axisIndex,
-      quantity,
       lowerTransomMM: showParametricBuilder ? lowerTransomMM : 0,
     });
     if (validationError) {
@@ -172,9 +232,20 @@ export const WindowFormModal: React.FC<WindowFormModalProps> = ({
             }
           : {}),
         hinge_side: hingeSide,
-        quantity,
+        quantity: 1,
       });
-      onClose();
+      if (keepOpen) {
+        // Same poz, next position: move up one floor, or to the next axis on the top floor.
+        setAddedCount((n) => n + 1);
+        if (!isCopy) setSourceLabel(label);
+        if (floor + 1 < floorCount) {
+          setFloor(floor + 1);
+        } else {
+          setAxisIndex(Math.min(axisIndex + 1, WINDOW_LIMITS.maxAxisIndex));
+        }
+      } else {
+        onClose();
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Pencere eklenemedi');
     } finally {
@@ -182,13 +253,29 @@ export const WindowFormModal: React.FC<WindowFormModalProps> = ({
     }
   };
 
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    void submitWindow(false);
+  };
+
   return (
     <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
       <div className="bg-slate-900 border border-slate-700 rounded-xl w-full max-w-lg shadow-2xl overflow-hidden my-auto">
         <div className="px-5 py-3.5 border-b border-slate-800 flex items-center justify-between">
-          <h3 className="text-sm font-semibold text-slate-100">
-            Yeni Pencere / Doğrama Boşluğu Ekle
-          </h3>
+          <div className="flex items-center gap-2 min-w-0">
+            <span
+              className="px-2 py-0.5 rounded bg-blue-600 text-white text-xs font-bold shrink-0"
+              title="Poz kodu otomatik verilir; kopyalanan pencereler aynı kodu taşır"
+            >
+              {label}
+            </span>
+            <h3 className="text-sm font-semibold text-slate-100 truncate">
+              {isCopy ? 'Poz Kopyası Ekle' : 'Yeni Pencere Ekle'}
+            </h3>
+            {addedCount > 0 && (
+              <span className="text-[11px] text-emerald-400 shrink-0">{addedCount} eklendi</span>
+            )}
+          </div>
           <button
             type="button"
             onClick={onClose}
@@ -205,19 +292,27 @@ export const WindowFormModal: React.FC<WindowFormModalProps> = ({
             </div>
           )}
 
-          <div className="grid grid-cols-3 gap-3">
+          {pozTemplates.length > 0 && (
             <div>
-              <label className="block text-xs text-slate-400 mb-1">Poz Kodu</label>
-              <input
-                type="text"
-                value={label}
-                onChange={(e) => setLabel(e.target.value)}
-                required
-                placeholder="P-01"
+              <label className="flex items-center gap-1.5 text-xs text-slate-400 mb-1">
+                <Copy className="w-3.5 h-3.5" /> Pozdan Kopyala
+              </label>
+              <select
+                value={sourceLabel}
+                onChange={(e) => handleSourceChange(e.target.value)}
                 className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-100 focus:outline-none focus:border-blue-500"
-              />
+              >
+                <option value="">Yeni poz ({nextLabel})</option>
+                {pozTemplates.map((w) => (
+                  <option key={w.label} value={w.label}>
+                    {w.label} · {w.opening_width_mm}×{w.opening_height_mm} · {w.calculation.opening_type_label}
+                  </option>
+                ))}
+              </select>
             </div>
+          )}
 
+          <div className="grid grid-cols-3 gap-3">
             <div>
               <label className="block text-xs text-slate-400 mb-1">Cephe</label>
               <select
@@ -232,7 +327,6 @@ export const WindowFormModal: React.FC<WindowFormModalProps> = ({
                 ))}
               </select>
             </div>
-
             <div>
               <label className="block text-xs text-slate-400 mb-1">Kat</label>
               <select
@@ -242,14 +336,37 @@ export const WindowFormModal: React.FC<WindowFormModalProps> = ({
               >
                 {Array.from({ length: Math.max(1, floorCount) }, (_, idx) => (
                   <option key={idx} value={idx}>
-                    {idx === 0 ? 'Zemin Kat' : `${idx}. Kat`}
+                    {idx === 0 ? 'Zemin' : `${idx}. Kat`}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs text-slate-400 mb-1">Aks</label>
+              <select
+                value={axisIndex}
+                onChange={(e) => setAxisIndex(Number(e.target.value))}
+                className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-100 focus:outline-none focus:border-blue-500"
+              >
+                {Array.from({ length: WINDOW_LIMITS.maxAxisIndex }, (_, idx) => (
+                  <option key={idx + 1} value={idx + 1}>
+                    A{idx + 1}
                   </option>
                 ))}
               </select>
             </div>
           </div>
 
-          <div className="grid grid-cols-3 gap-3">
+          {occupiedBy && (
+            <div className="flex items-start gap-2 p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs">
+              <AlertTriangle className="w-3.5 h-3.5 mt-0.5 shrink-0" />
+              <span>
+                Bu konumda zaten {occupiedBy.label} var ({facade} · {floor === 0 ? 'Zemin' : `${floor}. Kat`} · A{axisIndex}).
+              </span>
+            </div>
+          )}
+
+          <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="block text-xs text-slate-400 mb-1">Boşluk Eni (mm)</label>
               <input
@@ -270,18 +387,6 @@ export const WindowFormModal: React.FC<WindowFormModalProps> = ({
                 max={WINDOW_LIMITS.maxOpeningHeightMM}
                 value={openingHeight}
                 onChange={(e) => setOpeningHeight(Number(e.target.value))}
-                required
-                className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-100 focus:outline-none focus:border-blue-500"
-              />
-            </div>
-            <div>
-              <label className="block text-xs text-slate-400 mb-1">Aks Sırası (A1..A{WINDOW_LIMITS.maxAxisIndex})</label>
-              <input
-                type="number"
-                min={1}
-                max={WINDOW_LIMITS.maxAxisIndex}
-                value={axisIndex}
-                onChange={(e) => setAxisIndex(Number(e.target.value))}
                 required
                 className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-100 focus:outline-none focus:border-blue-500"
               />
@@ -318,8 +423,8 @@ export const WindowFormModal: React.FC<WindowFormModalProps> = ({
             </select>
           </div>
 
-          <div className="grid grid-cols-3 gap-3">
-            <div className="col-span-2">
+          <div>
+            <div>
               <label className="block text-xs text-slate-400 mb-1">Açılım Tipi</label>
               <select
                 value={openingType}
@@ -365,18 +470,6 @@ export const WindowFormModal: React.FC<WindowFormModalProps> = ({
                   </option>
                 ))}
               </select>
-            </div>
-            <div>
-              <label className="block text-xs text-slate-400 mb-1">Adet</label>
-              <input
-                type="number"
-                min={1}
-                max={WINDOW_LIMITS.maxQuantity}
-                value={quantity}
-                onChange={(e) => setQuantity(Number(e.target.value))}
-                required
-                className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-100 focus:outline-none focus:border-blue-500"
-              />
             </div>
           </div>
 
@@ -501,7 +594,7 @@ export const WindowFormModal: React.FC<WindowFormModalProps> = ({
             </div>
           )}
 
-          <div className="pt-2 flex items-center justify-end gap-2">
+          <div className="pt-2 flex flex-wrap items-center justify-end gap-2">
             <button
               type="button"
               onClick={onClose}
@@ -510,12 +603,22 @@ export const WindowFormModal: React.FC<WindowFormModalProps> = ({
               İptal
             </button>
             <button
+              type="button"
+              disabled={submitting}
+              onClick={() => void submitWindow(true)}
+              title="Ekler ve formu açık tutar; aynı pozu bir sonraki kata yerleştirmeye hazır olur"
+              className="px-3 py-2 rounded-lg text-xs font-semibold border border-blue-500/50 text-blue-300 hover:bg-blue-600/15 disabled:opacity-50 flex items-center gap-1.5 cursor-pointer"
+            >
+              <Copy className="w-3.5 h-3.5" />
+              Ekle, Sonraki Konum
+            </button>
+            <button
               type="submit"
               disabled={submitting}
               className="px-4 py-2 rounded-lg text-xs font-semibold bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white flex items-center gap-1.5 cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" />
-              {submitting ? 'Hesaplanıyor...' : 'Pencere Ekle ve Hesapla'}
+              {submitting ? 'Hesaplanıyor...' : addedCount > 0 ? 'Ekle ve Kapat' : 'Ekle'}
             </button>
           </div>
         </form>

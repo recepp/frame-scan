@@ -59,6 +59,7 @@ const WorkspacePage: React.FC = () => {
 
   const [showNewProject, setShowNewProject] = useState(false);
   const [showWindowModal, setShowWindowModal] = useState(false);
+  const [copySource, setCopySource] = useState<WindowWithCalc | null>(null);
   const [shareUrl, setShareUrl] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -258,7 +259,14 @@ const WorkspacePage: React.FC = () => {
     return <LoginView onAuthenticated={(u) => setUser(u)} />;
   }
 
-  const nextWindowLabel = `P-${String((summary?.windows.length ?? 0) + 1).padStart(2, '0')}`;
+  // Next free poz code: one above the highest P-NN in use (copies share codes, so the count is not enough).
+  const nextWindowLabel = (() => {
+    const maxNo = (summary?.windows ?? []).reduce((max, w) => {
+      const m = /^P-(\d+)$/i.exec(w.label.trim());
+      return m ? Math.max(max, Number(m[1])) : max;
+    }, 0);
+    return `P-${String(maxNo + 1).padStart(2, '0')}`;
+  })();
 
   return (
     <div className="min-h-dvh bg-slate-950 text-slate-100 flex flex-col overflow-x-hidden">
@@ -770,6 +778,10 @@ const WorkspacePage: React.FC = () => {
                 <WindowDetailPanel
                   windowItem={selectedWindow}
                   onDelete={handleDeleteWindow}
+                  onCopy={(w) => {
+                    setCopySource(w);
+                    setShowWindowModal(true);
+                  }}
                 />
               </div>
 
@@ -800,7 +812,12 @@ const WorkspacePage: React.FC = () => {
           profiles={profiles}
           defaultFacade={activeFacade}
           nextLabel={nextWindowLabel}
-          onClose={() => setShowWindowModal(false)}
+          existingWindows={summary.windows}
+          initialSource={copySource}
+          onClose={() => {
+            setShowWindowModal(false);
+            setCopySource(null);
+          }}
           onSubmit={handleAddWindow}
         />
       )}

@@ -57,7 +57,7 @@ export const Building3DViewer: React.FC<Building3DViewerProps> = ({
     if (!cam || !ctrl) return;
 
     const midY = buildingH / 2;
-    const dist = Math.max(buildingW, buildingH, buildingD) * 1.05;
+    const dist = Math.max(buildingW, buildingH, buildingD) * 1.3;
     ctrl.target.set(0, midY, 0);
 
     switch (preset) {
@@ -124,7 +124,7 @@ export const Building3DViewer: React.FC<Building3DViewerProps> = ({
     // Camera (restore saved camera position if available!)
     const camera = new THREE.PerspectiveCamera(42, width / height, 0.1, 200);
     const midY = buildingH / 2;
-    const dist = Math.max(buildingW, buildingH, buildingD) * 1.05;
+    const dist = Math.max(buildingW, buildingH, buildingD) * 1.3;
     if (savedCameraRef.current) {
       camera.position.copy(savedCameraRef.current.pos);
     } else {

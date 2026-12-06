@@ -27,7 +27,10 @@ func main() {
 		log.Fatalf("[fatal] database initialization failed: %v", err)
 	}
 
-	authSvc := service.NewAuthService(store)
+	authSvc, err := service.NewAuthService(store)
+	if err != nil {
+		log.Fatalf("[fatal] auth configuration invalid: %v", err)
+	}
 	projectSvc := service.NewProjectService(store)
 	pdfSvc := service.NewPDFService()
 

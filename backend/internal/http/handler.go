@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"frame-scan/backend/internal/service"
 
@@ -27,6 +28,8 @@ type Handler struct {
 	projects  *service.ProjectService
 	pdf       *service.PDFService
 	staticDir string
+
+	authLimiter *rateLimiter
 }
 
 func NewHandler(auth *service.AuthService, projects *service.ProjectService, pdf *service.PDFService, staticDir string) *Handler {
@@ -35,6 +38,9 @@ func NewHandler(auth *service.AuthService, projects *service.ProjectService, pdf
 		projects:  projects,
 		pdf:       pdf,
 		staticDir: staticDir,
+
+		// 10 login/register attempts per IP per minute.
+		authLimiter: newRateLimiter(10, time.Minute),
 	}
 }
 
@@ -60,8 +66,9 @@ func (h *Handler) Router() http.Handler {
 
 	// Auth endpoints (public)
 	r.Route("/api/auth", func(r chi.Router) {
-		r.Post("/register", h.register)
-		r.Post("/login", h.login)
+		limited := r.With(h.authLimiter.Middleware)
+		limited.Post("/register", h.register)
+		limited.Post("/login", h.login)
 		r.With(h.requireAuth).Get("/me", h.me)
 	})
 
@@ -129,6 +136,23 @@ func (h *Handler) requireAuth(next http.Handler) http.Handler {
 		if err != nil {
 			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": err.Error()})
 			return
+		}
+		// Role and identity come from the database, not the token, so that demoted
+		// or deleted users lose access immediately instead of when the token expires.
+		user, err := h.auth.GetUserByID(claims.UserID)
+		if err != nil {
+			if errors.Is(err, service.ErrUnauthorized) {
+				writeJSON(w, http.StatusUnauthorized, map[string]string{"error": err.Error()})
+				return
+			}
+			writeErr(w, err)
+			return
+		}
+		claims.Email = user.Email
+		claims.Name = user.Name
+		claims.Role = user.Role
+		if claims.Role == "" {
+			claims.Role = "user"
 		}
 		ctx := context.WithValue(r.Context(), ctxKeyClaims, claims)
 		next.ServeHTTP(w, r.WithContext(ctx))

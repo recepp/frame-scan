@@ -22,11 +22,16 @@ npm install
 npm run dev
 ```
 
-Frontend `http://localhost:5173`, Backend `http://localhost:8080` üzerinden çalışır.
+Frontend `http://localhost:5173`, Backend `http://localhost:8080` üzerinden çalışır. Lokalde demo admin hesabı: `admin@framescan.local` / `framescan123`.
+
+Giriş ve kayıt uçları IP başına dakikada 10 istekle sınırlıdır.
 
 ## Railway Deployment (Tek Servis)
 
 1. Repoyu Railway'e bağlayın (kök dizindeki `Dockerfile` ve `railway.json` otomatik algılanır).
-2. İsteğe bağlı olarak Railway **Variables** bölümüne PostgreSQL `DATABASE_URL` değerini ekleyin.
+2. Railway **Variables** bölümüne şunları ekleyin:
+   - `JWT_SECRET` (**zorunlu**): en az 32 karakterlik rastgele değer, örn. `openssl rand -hex 32`. Tanımlı değilse sunucu başlamaz.
+   - `ADMIN_PASSWORD` (en az 10 karakter) ve isteğe bağlı `ADMIN_EMAIL`: üretimde admin girişi için. Üretimde `admin@framescan.local / framescan123` demo hesabı oluşturulmaz; eski veritabanında bu şifre hâlâ duruyorsa `ADMIN_PASSWORD` ile değiştirilir, o da yoksa kilitlenir.
+   - İsteğe bağlı PostgreSQL `DATABASE_URL`.
 3. Tek URL üzerinden hem arayüz hem `/api/*`, `/r/{token}` ve `/share/{token}` rotaları çalışır.
 

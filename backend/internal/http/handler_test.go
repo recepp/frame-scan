@@ -44,7 +44,10 @@ func setupTestRouter(t *testing.T) http.Handler {
 		t.Fatalf("failed to write index.html: %v", err)
 	}
 
-	authSvc := service.NewAuthService(store)
+	authSvc, err := service.NewAuthService(store)
+	if err != nil {
+		t.Fatalf("failed to init auth service: %v", err)
+	}
 	projSvc := service.NewProjectService(store)
 	pdfSvc := service.NewPDFService()
 	h := NewHandler(authSvc, projSvc, pdfSvc, staticDir)

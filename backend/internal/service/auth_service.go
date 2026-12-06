@@ -2,11 +2,14 @@ package service
 
 import (
 	"crypto/hmac"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"os"
 	"strings"
 	"time"
@@ -38,36 +41,128 @@ type AuthService struct {
 	secret []byte
 }
 
-func NewAuthService(store *repository.Store) *AuthService {
+const (
+	legacyAdminEmail    = "admin@framescan.local"
+	legacyAdminPassword = "framescan123"
+	minProdSecretLen    = 32
+)
+
+// IsProduction reports whether the server runs in a production-like environment
+// (APP_ENV=production or any Railway deployment).
+func IsProduction() bool {
+	if strings.EqualFold(strings.TrimSpace(os.Getenv("APP_ENV")), "production") {
+		return true
+	}
+	return strings.TrimSpace(os.Getenv("RAILWAY_ENVIRONMENT")) != "" ||
+		strings.TrimSpace(os.Getenv("RAILWAY_ENVIRONMENT_NAME")) != ""
+}
+
+// NewAuthService builds the auth service. In production it refuses to start
+// without a strong JWT_SECRET and never creates an account with a known password.
+func NewAuthService(store *repository.Store) (*AuthService, error) {
+	prod := IsProduction()
 	secret := strings.TrimSpace(os.Getenv("JWT_SECRET"))
-	if secret == "" {
-		secret = "framescan-local-dev-secret-change-in-railway"
+	if prod {
+		if len(secret) < minProdSecretLen || secret == "change-me-in-production" {
+			return nil, fmt.Errorf("JWT_SECRET üretimde en az %d karakterlik rastgele bir değer olmalıdır", minProdSecretLen)
+		}
+	} else if secret == "" {
+		log.Printf("[auth] UYARI: JWT_SECRET tanımlı değil, yalnızca lokal geliştirme anahtarı kullanılıyor")
+		secret = "framescan-local-dev-secret-not-for-production"
 	}
 	svc := &AuthService{
 		store:  store,
 		secret: []byte(secret),
 	}
-	svc.seedDefaultAdmin()
-	return svc
+	if err := svc.seedAdmin(prod); err != nil {
+		return nil, err
+	}
+	return svc, nil
 }
 
-// seedDefaultAdmin creates a default demo account idempotently if it does not exist.
-func (a *AuthService) seedDefaultAdmin() {
-	const defaultEmail = "admin@framescan.local"
+// seedAdmin ensures an admin account exists.
+//   - ADMIN_EMAIL / ADMIN_PASSWORD override the account to create.
+//   - Outside production the legacy demo account (admin@framescan.local / framescan123) is created as before.
+//   - In production the legacy demo password is never accepted: if the legacy account still has it,
+//     its password is replaced by ADMIN_PASSWORD (when given) or locked with a random one.
+func (a *AuthService) seedAdmin(prod bool) error {
+	email := strings.ToLower(strings.TrimSpace(os.Getenv("ADMIN_EMAIL")))
+	if email == "" {
+		email = legacyAdminEmail
+	}
+	password := os.Getenv("ADMIN_PASSWORD")
+
+	if prod {
+		if password != "" && len(password) < 10 {
+			return errors.New("ADMIN_PASSWORD üretimde en az 10 karakter olmalıdır")
+		}
+		if err := a.retireLegacyAdminPassword(password); err != nil {
+			return err
+		}
+		if password == "" {
+			return nil
+		}
+	} else if password == "" {
+		password = legacyAdminPassword
+	}
+
 	var existing domain.User
-	if err := a.store.DB.Where("email = ?", defaultEmail).First(&existing).Error; err == nil {
-		return
+	err := a.store.DB.Where("email = ?", email).First(&existing).Error
+	if err == nil {
+		return nil
 	}
-	hash, err := bcrypt.GenerateFromPassword([]byte("framescan123"), bcrypt.DefaultCost)
+	if !errors.Is(err, gorm.ErrRecordNotFound) {
+		return err
+	}
+	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
 	if err != nil {
-		return
+		return err
 	}
-	_ = a.store.DB.Create(&domain.User{
+	if err := a.store.DB.Create(&domain.User{
 		Name:         "FrameScan Admin",
-		Email:        defaultEmail,
+		Email:        email,
 		PasswordHash: string(hash),
 		Role:         "admin",
-	}).Error
+	}).Error; err != nil {
+		return err
+	}
+	log.Printf("[auth] admin hesabı oluşturuldu: %s", email)
+	return nil
+}
+
+// retireLegacyAdminPassword makes sure the publicly known demo password no longer works in production.
+func (a *AuthService) retireLegacyAdminPassword(replacement string) error {
+	var legacy domain.User
+	if err := a.store.DB.Where("email = ?", legacyAdminEmail).First(&legacy).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil
+		}
+		return err
+	}
+	if bcrypt.CompareHashAndPassword([]byte(legacy.PasswordHash), []byte(legacyAdminPassword)) != nil {
+		return nil // password was already changed
+	}
+	newPassword := replacement
+	if newPassword == "" {
+		buf := make([]byte, 32)
+		if _, err := rand.Read(buf); err != nil {
+			return err
+		}
+		newPassword = hex.EncodeToString(buf)
+	}
+	hash, err := bcrypt.GenerateFromPassword([]byte(newPassword), bcrypt.DefaultCost)
+	if err != nil {
+		return err
+	}
+	if err := a.store.DB.Model(&legacy).Update("password_hash", string(hash)).Error; err != nil {
+		return err
+	}
+	if replacement == "" {
+		log.Printf("[auth] UYARI: %s hesabının bilinen demo şifresi kilitlendi. Giriş için ADMIN_PASSWORD tanımlayın.", legacyAdminEmail)
+	} else {
+		log.Printf("[auth] %s hesabının demo şifresi ADMIN_PASSWORD ile değiştirildi", legacyAdminEmail)
+	}
+	return nil
 }
 
 type RegisterInput struct {

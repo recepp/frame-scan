@@ -207,6 +207,9 @@ func (s *ProjectService) AddWindow(projectID, userID uint, isAdmin bool, in Upse
 	if in.AxisIndex <= 0 {
 		in.AxisIndex = 1
 	}
+	if err := validateWindowBounds(in, project.FloorCount); err != nil {
+		return domain.WindowWithCalc{}, err
+	}
 	if in.HingeSide == "" {
 		in.HingeSide = "left"
 	}
@@ -245,6 +248,34 @@ func (s *ProjectService) AddWindow(projectID, userID uint, isAdmin bool, in Upse
 	}
 	win.Profile = &profile
 	return domain.WindowWithCalc{Window: win, Calculation: calc}, nil
+}
+
+// Upper bounds for window input; they keep obviously wrong or abusive values out of the database.
+const (
+	maxOpeningWidthMM  = 20000
+	maxOpeningHeightMM = 10000
+	maxWindowQuantity  = 1000
+	maxAxisIndex       = 200
+	maxLabelLen        = 64
+)
+
+func validateWindowBounds(in UpsertWindowInput, floorCount int) error {
+	if in.Floor < 0 || in.Floor >= floorCount {
+		return fmt.Errorf("%w: kat 0 ile %d arasında olmalıdır", ErrBadRequest, floorCount-1)
+	}
+	if in.OpeningWidthMM > maxOpeningWidthMM || in.OpeningHeightMM > maxOpeningHeightMM {
+		return fmt.Errorf("%w: boşluk ölçüsü en fazla %d x %d mm olabilir", ErrBadRequest, maxOpeningWidthMM, maxOpeningHeightMM)
+	}
+	if in.Quantity > maxWindowQuantity {
+		return fmt.Errorf("%w: adet en fazla %d olabilir", ErrBadRequest, maxWindowQuantity)
+	}
+	if in.AxisIndex > maxAxisIndex {
+		return fmt.Errorf("%w: aks numarası en fazla %d olabilir", ErrBadRequest, maxAxisIndex)
+	}
+	if len([]rune(strings.TrimSpace(in.Label))) > maxLabelLen {
+		return fmt.Errorf("%w: etiket en fazla %d karakter olabilir", ErrBadRequest, maxLabelLen)
+	}
+	return nil
 }
 
 func (s *ProjectService) DeleteWindow(projectID, windowID, userID uint, isAdmin bool) error {

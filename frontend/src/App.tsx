@@ -31,6 +31,7 @@ import { GlassSummaryTable } from './components/GlassSummaryTable';
 import { PricingSummaryCard } from './components/PricingSummaryCard';
 import { ShareReportView } from './components/ShareReportView';
 import { LoginView } from './components/LoginView';
+import { Footer } from './components/Footer';
 
 const WorkspacePage: React.FC = () => {
   const [user, setUser] = useState<User | null>(null);
@@ -715,6 +716,8 @@ const WorkspacePage: React.FC = () => {
           onSubmit={handleAddWindow}
         />
       )}
+
+      <Footer />
     </div>
   );
 };

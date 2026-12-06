@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Building2, LogIn, UserPlus, Sparkles } from 'lucide-react';
 import { api, setAuthToken } from '../api/client';
 import type { User } from '../types';
+import { Footer } from './Footer';
 
 interface LoginViewProps {
   onAuthenticated: (user: User) => void;
@@ -41,7 +42,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onAuthenticated }) => {
   };
 
   return (
-    <div className="min-h-screen bg-slate-950 flex items-center justify-center p-4 relative overflow-hidden">
+    <div className="min-h-screen bg-slate-950 flex flex-col relative overflow-hidden">
       {/* Subtle architectural grid background */}
       <div
         className="absolute inset-0 opacity-20 pointer-events-none"
@@ -52,7 +53,8 @@ export const LoginView: React.FC<LoginViewProps> = ({ onAuthenticated }) => {
         }}
       />
 
-      <div className="w-full max-w-md bg-slate-900/95 border border-slate-800 rounded-2xl shadow-2xl overflow-hidden relative z-10">
+      <div className="flex-1 flex items-center justify-center p-4 relative z-10">
+        <div className="w-full max-w-md bg-slate-900/95 border border-slate-800 rounded-2xl shadow-2xl overflow-hidden">
         <div className="px-6 pt-7 pb-5 border-b border-slate-800 text-center">
           <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-blue-500 to-sky-400 flex items-center justify-center mx-auto shadow-lg shadow-blue-500/20 mb-3">
             <Building2 className="w-6 h-6 text-slate-950" />
@@ -172,6 +174,11 @@ export const LoginView: React.FC<LoginViewProps> = ({ onAuthenticated }) => {
             </button>
           )}
         </form>
+        </div>
+      </div>
+
+      <div className="relative z-10">
+        <Footer />
       </div>
     </div>
   );

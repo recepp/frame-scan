@@ -8,6 +8,7 @@ import { Building3DViewer } from './Building3DViewer';
 import { WindowDetailPanel } from './WindowDetailPanel';
 import { GlassSummaryTable } from './GlassSummaryTable';
 import { PricingSummaryCard } from './PricingSummaryCard';
+import { Footer } from './Footer';
 
 export const ShareReportView: React.FC = () => {
   const { token } = useParams<{ token: string }>();
@@ -60,7 +61,7 @@ export const ShareReportView: React.FC = () => {
   }
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100">
+    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col">
       <header className="border-b border-slate-800 bg-slate-900/90 sticky top-0 z-20 backdrop-blur-xs">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
@@ -164,6 +165,8 @@ export const ShareReportView: React.FC = () => {
           }}
         />
       </main>
+
+      <Footer />
     </div>
   );
 };

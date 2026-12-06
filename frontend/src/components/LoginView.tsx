@@ -42,7 +42,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onAuthenticated }) => {
   };
 
   return (
-    <div className="min-h-screen bg-slate-950 flex flex-col relative overflow-hidden">
+    <div className="min-h-dvh bg-slate-950 flex flex-col relative overflow-x-hidden">
       {/* Subtle architectural grid background */}
       <div
         className="absolute inset-0 opacity-20 pointer-events-none"

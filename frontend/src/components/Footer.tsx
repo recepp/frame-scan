@@ -3,8 +3,8 @@ import { ExternalLink } from 'lucide-react';
 
 export const Footer: React.FC = () => {
   return (
-    <footer className="border-t border-slate-800/90 bg-slate-900/70 mt-auto">
-      <div className="max-w-[1600px] mx-auto px-4 sm:px-6 py-4 flex flex-col sm:flex-row items-center justify-between gap-2.5 text-xs text-slate-400">
+    <footer className="w-full shrink-0 border-t border-slate-800/90 bg-slate-900/90 mt-auto pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-4">
+      <div className="max-w-[1600px] mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-2.5 text-xs text-slate-400">
         <div className="text-center sm:text-left">
           <span className="font-semibold text-slate-200">FrameScan</span>,{' '}
           <span className="text-slate-300 font-medium">Yenikule İnşaat</span> &amp;{' '}

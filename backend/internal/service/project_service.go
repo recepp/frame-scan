@@ -45,11 +45,20 @@ func (s *ProjectService) ListProjects() ([]domain.Project, error) {
 }
 
 type CreateProjectInput struct {
-	Name       string `json:"name"`
-	Customer   string `json:"customer"`
-	Address    string `json:"address"`
-	FloorCount int    `json:"floor_count"`
-	Notes      string `json:"notes"`
+	Name                string   `json:"name"`
+	Customer            string   `json:"customer"`
+	Address             string   `json:"address"`
+	FloorCount          int      `json:"floor_count"`
+	GlassPricePerM2     *float64 `json:"glass_price_per_m2"`
+	ProfilePricePerMtul *float64 `json:"profile_price_per_mtul"`
+	VATRate             *float64 `json:"vat_rate"`
+	Notes               string   `json:"notes"`
+}
+
+type UpdateProjectPricingInput struct {
+	GlassPricePerM2     float64 `json:"glass_price_per_m2"`
+	ProfilePricePerMtul float64 `json:"profile_price_per_mtul"`
+	VATRate             float64 `json:"vat_rate"`
 }
 
 func (s *ProjectService) CreateProject(in CreateProjectInput) (domain.Project, error) {
@@ -65,17 +74,57 @@ func (s *ProjectService) CreateProject(in CreateProjectInput) (domain.Project, e
 		floors = 50
 	}
 
+	glassPrice := 1200.0
+	if in.GlassPricePerM2 != nil && *in.GlassPricePerM2 >= 0 {
+		glassPrice = *in.GlassPricePerM2
+	}
+	profilePrice := 550.0
+	if in.ProfilePricePerMtul != nil && *in.ProfilePricePerMtul >= 0 {
+		profilePrice = *in.ProfilePricePerMtul
+	}
+	vatRate := 20.0
+	if in.VATRate != nil && *in.VATRate >= 0 && *in.VATRate <= 100 {
+		vatRate = *in.VATRate
+	}
+
 	p := domain.Project{
-		Name:       name,
-		Customer:   strings.TrimSpace(in.Customer),
-		Address:    strings.TrimSpace(in.Address),
-		FloorCount: floors,
-		Notes:      strings.TrimSpace(in.Notes),
+		Name:                name,
+		Customer:            strings.TrimSpace(in.Customer),
+		Address:             strings.TrimSpace(in.Address),
+		FloorCount:          floors,
+		GlassPricePerM2:     glassPrice,
+		ProfilePricePerMtul: profilePrice,
+		VATRate:             vatRate,
+		Notes:               strings.TrimSpace(in.Notes),
 	}
 	if err := s.store.DB.Create(&p).Error; err != nil {
 		return domain.Project{}, err
 	}
 	return p, nil
+}
+
+func (s *ProjectService) UpdateProjectPricing(id uint, in UpdateProjectPricingInput) (domain.Project, error) {
+	if in.GlassPricePerM2 < 0 || in.ProfilePricePerMtul < 0 || in.VATRate < 0 || in.VATRate > 100 {
+		return domain.Project{}, fmt.Errorf("%w: geçersiz fiyat veya KDV oranı", ErrBadRequest)
+	}
+	var project domain.Project
+	if err := s.store.DB.First(&project, id).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return domain.Project{}, ErrNotFound
+		}
+		return domain.Project{}, err
+	}
+	if err := s.store.DB.Model(&project).Updates(map[string]any{
+		"glass_price_per_m2":     in.GlassPricePerM2,
+		"profile_price_per_mtul": in.ProfilePricePerMtul,
+		"vat_rate":               in.VATRate,
+	}).Error; err != nil {
+		return domain.Project{}, err
+	}
+	project.GlassPricePerM2 = in.GlassPricePerM2
+	project.ProfilePricePerMtul = in.ProfilePricePerMtul
+	project.VATRate = in.VATRate
+	return project, nil
 }
 
 func (s *ProjectService) DeleteProject(id uint) error {
@@ -250,6 +299,7 @@ func (s *ProjectService) buildSummary(project domain.Project) (domain.ProjectSum
 	cutMap := make(map[cutKey]*domain.GlassCuttingGroup)
 
 	var totalGlassM2, totalOpeningM2 float64
+	var totalFrameMtul, totalMullionMtul, totalSashMtul float64
 	for _, w := range project.Windows {
 		if w.Profile == nil {
 			continue
@@ -266,6 +316,9 @@ func (s *ProjectService) buildSummary(project domain.Project) (domain.ProjectSum
 		summary.TotalGlassPanes += calc.TotalPaneCount
 		totalGlassM2 += calc.TotalGlassM2
 		totalOpeningM2 += (float64(w.OpeningWidthMM) * float64(w.OpeningHeightMM) / 1_000_000.0) * float64(w.Quantity)
+		totalFrameMtul += calc.FrameMtul
+		totalMullionMtul += calc.MullionMtul
+		totalSashMtul += calc.SashMtul
 
 		pName := fmt.Sprintf("%s %s", w.Profile.Brand, w.Profile.Model)
 		for _, pane := range calc.Panes {
@@ -300,6 +353,78 @@ func (s *ProjectService) buildSummary(project domain.Project) (domain.ProjectSum
 	summary.CuttingList = cutting
 	summary.TotalGlassAreaM2 = math.Round(totalGlassM2*1000) / 1000
 	summary.TotalOpeningAreaM2 = math.Round(totalOpeningM2*1000) / 1000
+
+	// Build Pricing Summary (mtül + m² + KDV)
+	r2 := func(v float64) float64 { return math.Round(v*100) / 100 }
+	fMtul := r2(totalFrameMtul)
+	mMtul := r2(totalMullionMtul)
+	sMtul := r2(totalSashMtul)
+	totMtul := r2(fMtul + mMtul + sMtul)
+
+	pPrice := project.ProfilePricePerMtul
+	gPrice := project.GlassPricePerM2
+	vatRate := project.VATRate
+
+	items := make([]domain.PricingLineItem, 0, 4)
+	if fMtul > 0 {
+		items = append(items, domain.PricingLineItem{
+			Description: "PVC Kasa Profili",
+			Quantity:    fMtul,
+			Unit:        "mtül",
+			UnitPrice:   pPrice,
+			TotalPrice:  r2(fMtul * pPrice),
+		})
+	}
+	if mMtul > 0 {
+		items = append(items, domain.PricingLineItem{
+			Description: "PVC Orta Kayıt Profili",
+			Quantity:    mMtul,
+			Unit:        "mtül",
+			UnitPrice:   pPrice,
+			TotalPrice:  r2(mMtul * pPrice),
+		})
+	}
+	if sMtul > 0 {
+		items = append(items, domain.PricingLineItem{
+			Description: "PVC Kanat Profili",
+			Quantity:    sMtul,
+			Unit:        "mtül",
+			UnitPrice:   pPrice,
+			TotalPrice:  r2(sMtul * pPrice),
+		})
+	}
+	if summary.TotalGlassAreaM2 > 0 {
+		items = append(items, domain.PricingLineItem{
+			Description: "Net Isıcam / Cam",
+			Quantity:    r2(summary.TotalGlassAreaM2),
+			Unit:        "m²",
+			UnitPrice:   gPrice,
+			TotalPrice:  r2(summary.TotalGlassAreaM2 * gPrice),
+		})
+	}
+
+	profileTotal := r2(totMtul * pPrice)
+	glassTotal := r2(summary.TotalGlassAreaM2 * gPrice)
+	subtotal := r2(profileTotal + glassTotal)
+	vatAmt := r2(subtotal * vatRate / 100.0)
+	grandTotal := r2(subtotal + vatAmt)
+	withoutGlass := r2(profileTotal * (1.0 + vatRate/100.0))
+
+	summary.Pricing = domain.PricingSummary{
+		Items:               items,
+		TotalFrameMtul:      fMtul,
+		TotalMullionMtul:    mMtul,
+		TotalSashMtul:       sMtul,
+		TotalProfileMtul:    totMtul,
+		ProfileTotalTL:      profileTotal,
+		GlassTotalTL:        glassTotal,
+		SubtotalTL:          subtotal,
+		VATRate:             vatRate,
+		VATAmountTL:         vatAmt,
+		GrandTotalTL:        grandTotal,
+		WithoutGlassTotalTL: withoutGlass,
+	}
+
 	summary.Project.Windows = nil // avoid duplicating raw windows in JSON
 	return summary, nil
 }

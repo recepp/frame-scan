@@ -6,6 +6,7 @@ import (
 	"image"
 	"image/color"
 	"image/png"
+	"math"
 	"strings"
 	"time"
 
@@ -49,190 +50,204 @@ func asciiSafe(s string) string {
 	return replacer.Replace(s)
 }
 
+// formatTR formats a float with Turkish thousands '.' and decimal ',' (e.g., 139.700,00).
+func formatTR(v float64) string {
+	neg := v < 0
+	if neg {
+		v = -v
+	}
+	rounded := math.Round(v*100) / 100
+	intPart := int64(rounded)
+	fracPart := int64(math.Round((rounded - float64(intPart)) * 100))
+	if fracPart >= 100 {
+		intPart++
+		fracPart -= 100
+	}
+	raw := fmt.Sprintf("%d", intPart)
+	var b strings.Builder
+	if neg {
+		b.WriteByte('-')
+	}
+	rem := len(raw) % 3
+	if rem > 0 {
+		b.WriteString(raw[:rem])
+		if len(raw) > rem {
+			b.WriteByte('.')
+		}
+	}
+	for i := rem; i < len(raw); i += 3 {
+		b.WriteString(raw[i : i+3])
+		if i+3 < len(raw) {
+			b.WriteByte('.')
+		}
+	}
+	return fmt.Sprintf("%s,%02d", b.String(), fracPart)
+}
+
 func (p *PDFService) GenerateProjectPDF(summary domain.ProjectSummary) ([]byte, error) {
 	cfg := config.NewBuilder().
 		WithPageSize(pagesize.A4).
 		WithOrientation(orientation.Vertical).
-		WithLeftMargin(12).
-		WithRightMargin(12).
-		WithTopMargin(12).
-		WithBottomMargin(12).
+		WithLeftMargin(10).
+		WithRightMargin(10).
+		WithTopMargin(10).
+		WithBottomMargin(10).
 		Build()
 
 	m := maroto.New(cfg)
 
-	darkSlate := &props.Color{Red: 15, Green: 23, Blue: 42}
-	accentBlue := &props.Color{Red: 37, Green: 99, Blue: 235}
-	mutedGray := &props.Color{Red: 100, Green: 116, Blue: 139}
-	lightBg := &props.Color{Red: 241, Green: 245, Blue: 249}
+	black := &props.Color{Red: 15, Green: 23, Blue: 42}
+	muted := &props.Color{Red: 71, Green: 85, Blue: 105}
+	accent := &props.Color{Red: 234, Green: 88, Blue: 12} // crisp PVC industry orange accent
+	blue := &props.Color{Red: 29, Green: 78, Blue: 216}
+	rowAlt := &props.Color{Red: 248, Green: 250, Blue: 252}
 	white := &props.Color{Red: 255, Green: 255, Blue: 255}
 
-	// Header Banner
+	// 1. Clean Top Header (matching professional PVC Fiyat Teklifi)
 	m.AddRows(
-		row.New(16).WithStyle(&props.Cell{BackgroundColor: darkSlate}).Add(
-			col.New(8).Add(
-				text.New("FRAMESCAN - PVC PENCERE & CAM KESIM RAPORU", props.Text{
-					Top:   3,
-					Left:  3,
+		row.New(11).Add(
+			col.New(7).Add(
+				text.New("FRAMESCAN PVC & CAM SISTEMLERI", props.Text{
+					Top:   1,
+					Size:  13,
+					Style: fontstyle.Bold,
+					Color: black,
+				}),
+				text.New("PVC Dograma Metraj, Net Cam Kesim & Fiyat Teklif Foyu", props.Text{
+					Top:   6.5,
+					Size:  8,
+					Color: muted,
+				}),
+			),
+			col.New(5).Add(
+				text.New("FRAMESCAN", props.Text{
+					Top:   1,
+					Size:  16,
+					Style: fontstyle.Bold,
+					Align: align.Right,
+					Color: accent,
+				}),
+				text.New(fmt.Sprintf("Tarih: %s", time.Now().Format("02.01.2006 15:04")), props.Text{
+					Top:   7,
+					Size:  7.5,
+					Align: align.Right,
+					Color: muted,
+				}),
+			),
+		),
+		line.NewRow(1),
+		row.New(2),
+	)
+
+	// 2. Customer & Offer Info Grid
+	m.AddRows(
+		row.New(5.2).Add(
+			col.New(2).Add(text.New("Proje / Santiye", props.Text{Size: 8, Style: fontstyle.Bold, Color: muted})),
+			col.New(4).Add(text.New(asciiSafe(": "+summary.Project.Name), props.Text{Size: 8, Style: fontstyle.Bold, Color: black})),
+			col.New(2).Add(text.New("Teklif No", props.Text{Size: 8, Style: fontstyle.Bold, Color: muted})),
+			col.New(4).Add(text.New(fmt.Sprintf(": FS-%05d", summary.Project.ID), props.Text{Size: 8, Color: black})),
+		),
+		row.New(5.2).Add(
+			col.New(2).Add(text.New("Musteri / Firma", props.Text{Size: 8, Style: fontstyle.Bold, Color: muted})),
+			col.New(4).Add(text.New(asciiSafe(": "+fallback(summary.Project.Customer, "-")), props.Text{Size: 8, Color: black})),
+			col.New(2).Add(text.New("Kat / Poz / Adet", props.Text{Size: 8, Style: fontstyle.Bold, Color: muted})),
+			col.New(4).Add(text.New(fmt.Sprintf(": %d Kat  |  %d Poz  |  %d Adet", summary.Project.FloorCount, len(summary.Windows), summary.TotalWindowUnits), props.Text{Size: 8, Color: black})),
+		),
+		row.New(5.2).Add(
+			col.New(2).Add(text.New("Adres", props.Text{Size: 8, Style: fontstyle.Bold, Color: muted})),
+			col.New(4).Add(text.New(asciiSafe(": "+fallback(summary.Project.Address, "-")), props.Text{Size: 8, Color: black})),
+			col.New(2).Add(text.New("Birim Fiyatlar", props.Text{Size: 8, Style: fontstyle.Bold, Color: muted})),
+			col.New(4).Add(text.New(fmt.Sprintf(": Profil %s TL/mtul  |  Cam %s TL/m2", formatTR(summary.Project.ProfilePricePerMtul), formatTR(summary.Project.GlassPricePerM2)), props.Text{Size: 7.5, Color: black})),
+		),
+		row.New(3),
+	)
+
+	// 3. Centered Spaced Title: F I Y A T   T E K L I F I
+	m.AddRows(
+		row.New(8).Add(
+			col.New(12).Add(
+				text.New("F I Y A T   T E K L I F I", props.Text{
+					Top:   1,
 					Size:  12,
 					Style: fontstyle.Bold,
-					Color: white,
-				}),
-				text.New(asciiSafe(fmt.Sprintf("Proje: %s  |  Musteri: %s", summary.Project.Name, fallback(summary.Project.Customer, "-"))), props.Text{
-					Top:   9.5,
-					Left:  3,
-					Size:  8.5,
-					Color: &props.Color{Red: 203, Green: 213, Blue: 225},
-				}),
-			),
-			col.New(4).Add(
-				text.New(fmt.Sprintf("Tarih: %s", time.Now().Format("02.01.2006")), props.Text{
-					Top:   4,
-					Right: 3,
-					Size:  8.5,
-					Align: align.Right,
-					Color: white,
-				}),
-				text.New(fmt.Sprintf("Kat Sayisi: %d", summary.Project.FloorCount), props.Text{
-					Top:   9.5,
-					Right: 3,
-					Size:  8.5,
-					Align: align.Right,
-					Color: &props.Color{Red: 147, Green: 197, Blue: 253},
+					Align: align.Center,
+					Color: black,
 				}),
 			),
 		),
 	)
 
-	// KPI Summary Row
+	// 4. Pricing Table Header
 	m.AddRows(
+		row.New(6.5).Add(
+			col.New(5).Add(text.New("Aciklama", props.Text{Top: 1, Size: 8.5, Style: fontstyle.Bold, Color: black})),
+			col.New(2).Add(text.New("Metraj", props.Text{Top: 1, Size: 8.5, Style: fontstyle.Bold, Align: align.Right, Color: black})),
+			col.New(1).Add(text.New("Birim", props.Text{Top: 1, Size: 8.5, Style: fontstyle.Bold, Align: align.Center, Color: black})),
+			col.New(2).Add(text.New("Birim Tutar", props.Text{Top: 1, Size: 8.5, Style: fontstyle.Bold, Align: align.Right, Color: black})),
+			col.New(2).Add(text.New("Toplam Tutar", props.Text{Top: 1, Size: 8.5, Style: fontstyle.Bold, Align: align.Right, Color: black})),
+		),
+		line.NewRow(0.8),
+	)
+
+	// Pricing Line Items
+	for i, item := range summary.Pricing.Items {
+		bg := white
+		if i%2 == 1 {
+			bg = rowAlt
+		}
+		m.AddRows(
+			row.New(6).WithStyle(&props.Cell{BackgroundColor: bg}).Add(
+				col.New(5).Add(text.New(asciiSafe(item.Description), props.Text{Top: 1, Size: 8.5, Color: black})),
+				col.New(2).Add(text.New(formatTR(item.Quantity), props.Text{Top: 1, Size: 8.5, Align: align.Right, Color: black})),
+				col.New(1).Add(text.New(asciiSafe(item.Unit), props.Text{Top: 1, Size: 8.5, Align: align.Center, Color: muted})),
+				col.New(2).Add(text.New(fmt.Sprintf("x  %s TL", formatTR(item.UnitPrice)), props.Text{Top: 1, Size: 8.5, Align: align.Right, Color: black})),
+				col.New(2).Add(text.New(fmt.Sprintf("=  %s TL", formatTR(item.TotalPrice)), props.Text{Top: 1, Size: 8.5, Style: fontstyle.Bold, Align: align.Right, Color: black})),
+			),
+		)
+	}
+
+	m.AddRows(
+		line.NewRow(0.8),
+		row.New(2),
+	)
+
+	// 5. Totals & Summary Split Block (Left: Counts, Right: Subtotal / KDV / GENEL TOPLAM / CAMSIZ)
+	m.AddRows(
+		row.New(5.5).Add(
+			col.New(3).Add(text.New("Toplam Poz Adedi", props.Text{Size: 8.5, Color: black})),
+			col.New(3).Add(text.New(fmt.Sprintf(":  %d", len(summary.Windows)), props.Text{Size: 8.5, Style: fontstyle.Bold, Color: black})),
+			col.New(3).Add(text.New("Pozlar Toplami", props.Text{Size: 8.5, Align: align.Right, Color: black})),
+			col.New(3).Add(text.New(fmt.Sprintf("%s TL", formatTR(summary.Pricing.SubtotalTL)), props.Text{Size: 8.5, Align: align.Right, Color: black})),
+		),
+		row.New(5.5).Add(
+			col.New(3).Add(text.New("Toplam Dograma Adedi", props.Text{Size: 8.5, Color: black})),
+			col.New(3).Add(text.New(fmt.Sprintf(":  %d", summary.TotalWindowUnits), props.Text{Size: 8.5, Style: fontstyle.Bold, Color: black})),
+			col.New(3).Add(text.New(fmt.Sprintf("KDV orani %% %s", formatTR(summary.Pricing.VATRate)), props.Text{Size: 8.5, Align: align.Right, Color: black})),
+			col.New(3).Add(text.New(fmt.Sprintf("%s TL", formatTR(summary.Pricing.VATAmountTL)), props.Text{Size: 8.5, Align: align.Right, Color: black})),
+		),
+		row.New(6.5).Add(
+			col.New(3).Add(text.New("Toplam Profil / Cam", props.Text{Size: 8.5, Color: black})),
+			col.New(3).Add(text.New(fmt.Sprintf(":  %s mtul / %s m2", formatTR(summary.Pricing.TotalProfileMtul), formatTR(summary.TotalGlassAreaM2)), props.Text{Size: 8.5, Style: fontstyle.Bold, Color: blue})),
+			col.New(3).Add(text.New("GENEL TOPLAM", props.Text{Size: 9.5, Style: fontstyle.Bold, Align: align.Right, Color: black})),
+			col.New(3).Add(text.New(fmt.Sprintf("%s TL", formatTR(summary.Pricing.GrandTotalTL)), props.Text{Size: 9.5, Style: fontstyle.Bold, Align: align.Right, Color: black})),
+		),
+		row.New(7).Add(
+			col.New(6),
+			col.New(6).Add(
+				text.New(fmt.Sprintf("CAMSIZ TOPLAM (KDV DAHIL): %s TL", formatTR(summary.Pricing.WithoutGlassTotalTL)), props.Text{
+					Top:   1,
+					Size:  10,
+					Style: fontstyle.Bold,
+					Align: align.Right,
+					Color: accent,
+				}),
+			),
+		),
 		row.New(4),
-		row.New(14).WithStyle(&props.Cell{BackgroundColor: lightBg}).Add(
-			col.New(3).Add(
-				text.New("Toplam Pencere", props.Text{Top: 2, Size: 7.5, Align: align.Center, Color: mutedGray}),
-				text.New(fmt.Sprintf("%d Adet", summary.TotalWindowUnits), props.Text{Top: 6.5, Size: 11, Style: fontstyle.Bold, Align: align.Center, Color: darkSlate}),
-			),
-			col.New(3).Add(
-				text.New("Toplam Cam Parca", props.Text{Top: 2, Size: 7.5, Align: align.Center, Color: mutedGray}),
-				text.New(fmt.Sprintf("%d Adet", summary.TotalGlassPanes), props.Text{Top: 6.5, Size: 11, Style: fontstyle.Bold, Align: align.Center, Color: darkSlate}),
-			),
-			col.New(3).Add(
-				text.New("Net Cam Alani", props.Text{Top: 2, Size: 7.5, Align: align.Center, Color: mutedGray}),
-				text.New(fmt.Sprintf("%.3f m2", summary.TotalGlassAreaM2), props.Text{Top: 6.5, Size: 11, Style: fontstyle.Bold, Align: align.Center, Color: accentBlue}),
-			),
-			col.New(3).Add(
-				text.New("Kaba Bosluk Alani", props.Text{Top: 2, Size: 7.5, Align: align.Center, Color: mutedGray}),
-				text.New(fmt.Sprintf("%.3f m2", summary.TotalOpeningAreaM2), props.Text{Top: 6.5, Size: 11, Style: fontstyle.Bold, Align: align.Center, Color: darkSlate}),
-			),
-		),
-		row.New(5),
 	)
 
-	// Section 1: Window Schedule (Kat/Cephe bazli)
-	m.AddRows(
-		row.New(8).Add(
-			col.New(12).Add(
-				text.New("1. KAT VE CEPHE BAZLI PENCERE VE CAM LISTESI", props.Text{
-					Size:  10,
-					Style: fontstyle.Bold,
-					Color: darkSlate,
-				}),
-			),
-		),
-		row.New(7).WithStyle(&props.Cell{BackgroundColor: darkSlate}).Add(
-			col.New(1).Add(text.New("Kod", props.Text{Top: 1.5, Left: 1, Size: 7.5, Style: fontstyle.Bold, Color: white})),
-			col.New(2).Add(text.New("Kat / Cephe", props.Text{Top: 1.5, Size: 7.5, Style: fontstyle.Bold, Color: white})),
-			col.New(2).Add(text.New("Profil Modeli", props.Text{Top: 1.5, Size: 7.5, Style: fontstyle.Bold, Color: white})),
-			col.New(2).Add(text.New("Kasa Dis (mm)", props.Text{Top: 1.5, Size: 7.5, Style: fontstyle.Bold, Color: white})),
-			col.New(2).Add(text.New("Acilim Tipi", props.Text{Top: 1.5, Size: 7.5, Style: fontstyle.Bold, Color: white})),
-			col.New(2).Add(text.New("Net Cam (mm)", props.Text{Top: 1.5, Size: 7.5, Style: fontstyle.Bold, Color: white})),
-			col.New(1).Add(text.New("Adet/m2", props.Text{Top: 1.5, Size: 7.5, Style: fontstyle.Bold, Align: align.Right, Color: white})),
-		),
-	)
-
-	for i, w := range summary.Windows {
-		bg := white
-		if i%2 == 1 {
-			bg = lightBg
-		}
-		profileName := "-"
-		if w.Profile != nil {
-			profileName = fmt.Sprintf("%s %s", w.Profile.Brand, w.Profile.Model)
-		}
-		var paneStrs []string
-		for _, pane := range w.Calculation.Panes {
-			paneStrs = append(paneStrs, fmt.Sprintf("%dx%d", pane.WidthMM, pane.HeightMM))
-		}
-		floorLabel := fmt.Sprintf("%d. Kat", w.Floor)
-		if w.Floor == 0 {
-			floorLabel = "Zemin"
-		}
-
-		m.AddRows(
-			row.New(8).WithStyle(&props.Cell{BackgroundColor: bg}).Add(
-				col.New(1).Add(text.New(asciiSafe(w.Label), props.Text{Top: 1.5, Left: 1, Size: 7.5, Style: fontstyle.Bold})),
-				col.New(2).Add(text.New(asciiSafe(fmt.Sprintf("%s / %s", floorLabel, w.Facade)), props.Text{Top: 1.5, Size: 7.5})),
-				col.New(2).Add(text.New(asciiSafe(profileName), props.Text{Top: 1.5, Size: 7.5})),
-				col.New(2).Add(text.New(fmt.Sprintf("%dx%d", w.Calculation.FrameOuterWMM, w.Calculation.FrameOuterHMM), props.Text{Top: 1.5, Size: 7.5})),
-				col.New(2).Add(text.New(asciiSafe(w.Calculation.OpeningTypeLabel), props.Text{Top: 1.5, Size: 7.5})),
-				col.New(2).Add(text.New(strings.Join(paneStrs, ", "), props.Text{Top: 1.5, Size: 7.5, Style: fontstyle.Bold, Color: accentBlue})),
-				col.New(1).Add(text.New(fmt.Sprintf("%dx / %.2f", w.Quantity, w.Calculation.TotalGlassM2), props.Text{Top: 1.5, Size: 7.5, Align: align.Right})),
-			),
-		)
-	}
-
-	// Section 2: Grouped Glass Cutting List
-	m.AddRows(
-		row.New(6),
-		row.New(8).Add(
-			col.New(12).Add(
-				text.New("2. CAM URETIM / KESIM OZET LISTESI (EN x BOY x ADET)", props.Text{
-					Size:  10,
-					Style: fontstyle.Bold,
-					Color: darkSlate,
-				}),
-			),
-		),
-		row.New(7).WithStyle(&props.Cell{BackgroundColor: darkSlate}).Add(
-			col.New(4).Add(text.New("Profil Serisi", props.Text{Top: 1.5, Left: 1, Size: 8, Style: fontstyle.Bold, Color: white})),
-			col.New(3).Add(text.New("Net Cam Olcusu (mm)", props.Text{Top: 1.5, Size: 8, Style: fontstyle.Bold, Color: white})),
-			col.New(1).Add(text.New("Adet", props.Text{Top: 1.5, Size: 8, Style: fontstyle.Bold, Align: align.Center, Color: white})),
-			col.New(2).Add(text.New("Birim m2", props.Text{Top: 1.5, Size: 8, Style: fontstyle.Bold, Align: align.Right, Color: white})),
-			col.New(2).Add(text.New("Toplam m2", props.Text{Top: 1.5, Right: 1, Size: 8, Style: fontstyle.Bold, Align: align.Right, Color: white})),
-		),
-	)
-
-	for i, c := range summary.CuttingList {
-		bg := white
-		if i%2 == 1 {
-			bg = lightBg
-		}
-		m.AddRows(
-			row.New(7.5).WithStyle(&props.Cell{BackgroundColor: bg}).Add(
-				col.New(4).Add(text.New(asciiSafe(c.ProfileName), props.Text{Top: 1.5, Left: 1, Size: 8})),
-				col.New(3).Add(text.New(fmt.Sprintf("%d x %d mm", c.WidthMM, c.HeightMM), props.Text{Top: 1.5, Size: 8, Style: fontstyle.Bold, Color: accentBlue})),
-				col.New(1).Add(text.New(fmt.Sprintf("%d", c.Count), props.Text{Top: 1.5, Size: 8, Style: fontstyle.Bold, Align: align.Center})),
-				col.New(2).Add(text.New(fmt.Sprintf("%.3f", c.UnitAreaM2), props.Text{Top: 1.5, Size: 8, Align: align.Right})),
-				col.New(2).Add(text.New(fmt.Sprintf("%.3f", c.TotalAreaM2), props.Text{Top: 1.5, Right: 1, Size: 8, Style: fontstyle.Bold, Align: align.Right})),
-			),
-		)
-	}
-
-	// Section 3: Dimensioned Technical Cutting Schematics (all windows, 3 per row)
+	// 6. CAD-Style Technical Position Drawings Grid (3 per row, crisp white + black CAD lines + dimensions)
 	if len(summary.Windows) > 0 {
-		m.AddRows(
-			row.New(6),
-			row.New(8).Add(
-				col.New(12).Add(
-					text.New("3. OLCULU TEKNIK KESIM SEMALARI (KASA & NET CAM OLCULERI)", props.Text{
-						Size:  10,
-						Style: fontstyle.Bold,
-						Color: darkSlate,
-					}),
-				),
-			),
-		)
-
 		const perRow = 3
 		for start := 0; start < len(summary.Windows); start += perRow {
 			end := start + perRow
@@ -240,14 +255,14 @@ func (p *PDFService) GenerateProjectPDF(summary domain.ProjectSummary) ([]byte, 
 				end = len(summary.Windows)
 			}
 			chunk := summary.Windows[start:end]
-			diagramPNG, err := renderMiniSchematicPNG(chunk)
+			diagramPNG, err := renderCADPositionsRowPNG(chunk)
 			if err == nil && len(diagramPNG) > 0 {
 				m.AddRows(
-					row.New(56).Add(
+					row.New(64).Add(
 						col.New(12).Add(
 							imgcomp.NewFromBytes(diagramPNG, extension.Png, props.Rect{
 								Center:  true,
-								Percent: 98,
+								Percent: 100,
 							}),
 						),
 					),
@@ -257,17 +272,58 @@ func (p *PDFService) GenerateProjectPDF(summary domain.ProjectSummary) ([]byte, 
 		}
 	}
 
-	// Footer line
+	// 7. Compact Glass Factory Cutting List (En x Boy x Adet)
+	if len(summary.CuttingList) > 0 {
+		m.AddRows(
+			row.New(4),
+			line.NewRow(0.8),
+			row.New(7).Add(
+				col.New(12).Add(
+					text.New("CAM KESIM OZET LISTESI (NET EN x BOY x ADET)", props.Text{
+						Top:   1,
+						Size:  9,
+						Style: fontstyle.Bold,
+						Color: black,
+					}),
+				),
+			),
+			row.New(6).WithStyle(&props.Cell{BackgroundColor: rowAlt}).Add(
+				col.New(4).Add(text.New("Profil Serisi", props.Text{Top: 1, Left: 1, Size: 8, Style: fontstyle.Bold, Color: black})),
+				col.New(3).Add(text.New("Net Cam Olcusu (mm)", props.Text{Top: 1, Size: 8, Style: fontstyle.Bold, Color: black})),
+				col.New(1).Add(text.New("Adet", props.Text{Top: 1, Size: 8, Style: fontstyle.Bold, Align: align.Center, Color: black})),
+				col.New(2).Add(text.New("Birim m2", props.Text{Top: 1, Size: 8, Style: fontstyle.Bold, Align: align.Right, Color: black})),
+				col.New(2).Add(text.New("Toplam m2", props.Text{Top: 1, Right: 1, Size: 8, Style: fontstyle.Bold, Align: align.Right, Color: black})),
+			),
+		)
+
+		for i, c := range summary.CuttingList {
+			bg := white
+			if i%2 == 1 {
+				bg = rowAlt
+			}
+			m.AddRows(
+				row.New(5.8).WithStyle(&props.Cell{BackgroundColor: bg}).Add(
+					col.New(4).Add(text.New(asciiSafe(c.ProfileName), props.Text{Top: 0.8, Left: 1, Size: 8, Color: black})),
+					col.New(3).Add(text.New(fmt.Sprintf("%d x %d mm", c.WidthMM, c.HeightMM), props.Text{Top: 0.8, Size: 8, Style: fontstyle.Bold, Color: blue})),
+					col.New(1).Add(text.New(fmt.Sprintf("%d", c.Count), props.Text{Top: 0.8, Size: 8, Style: fontstyle.Bold, Align: align.Center, Color: black})),
+					col.New(2).Add(text.New(formatTR(c.UnitAreaM2), props.Text{Top: 0.8, Size: 8, Align: align.Right, Color: black})),
+					col.New(2).Add(text.New(formatTR(c.TotalAreaM2), props.Text{Top: 0.8, Right: 1, Size: 8, Style: fontstyle.Bold, Align: align.Right, Color: black})),
+				),
+			)
+		}
+	}
+
+	// Footer
 	m.AddRows(
 		row.New(4),
-		line.NewRow(1),
-		row.New(6).Add(
+		line.NewRow(0.5),
+		row.New(5.5).Add(
 			col.New(12).Add(
-				text.New("FrameScan tarafindan otomatik uretilmistir. Tum olculer milimetre (mm) cinsindendir.", props.Text{
+				text.New("FrameScan tarafindan otomatik olusturulmustur. Tum kasa ve net cam olculeri milimetre (mm) cinsindendir.", props.Text{
 					Top:   1,
 					Size:  7,
 					Align: align.Center,
-					Color: mutedGray,
+					Color: muted,
 				}),
 			),
 		),
@@ -287,55 +343,58 @@ func fallback(s, def string) string {
 	return s
 }
 
-// renderMiniSchematicPNG draws a crisp, dimensioned technical fabrication sheet
-// for up to 3 windows per row: outer frame width/height dimension lines, mullion,
-// sash swing triangles, and exact net glass cutting dimensions inside each pane.
-func renderMiniSchematicPNG(windows []domain.WindowWithCalc) ([]byte, error) {
+// renderCADPositionsRowPNG renders up to 3 windows in clean black-and-white CAD elevation
+// style matching professional Turkish PVC offer sheets (Poz header, double-line frames & sashes,
+// opening triangles, glass thickness + net glass dimensions inside panes, bottom & right dimension lines).
+func renderCADPositionsRowPNG(windows []domain.WindowWithCalc) ([]byte, error) {
 	const slots = 3
-	width, height := 960, 290
+	width, height := 1020, 320
 	img := image.NewRGBA(image.Rect(0, 0, width, height))
 
-	// Fill background
-	bg := color.RGBA{248, 250, 252, 255}
-	fillRect(img, 0, 0, width-1, height-1, bg)
+	white := color.RGBA{255, 255, 255, 255}
+	ink := color.RGBA{15, 23, 42, 255}
+	dimInk := color.RGBA{71, 85, 105, 255}
+	glassTint := color.RGBA{240, 249, 255, 255}
+	blueInk := color.RGBA{29, 78, 216, 255}
+	lightBorder := color.RGBA{226, 232, 240, 255}
 
-	cardBg := color.RGBA{255, 255, 255, 255}
-	cardBorder := color.RGBA{203, 213, 225, 255}
-	frameColor := color.RGBA{30, 41, 59, 255}
-	sashColor := color.RGBA{100, 116, 139, 255}
-	glassColor := color.RGBA{186, 230, 253, 255}
-	swingColor := color.RGBA{37, 99, 235, 255}
-	dimColor := color.RGBA{71, 85, 105, 255}
-	darkText := color.RGBA{15, 23, 42, 255}
-	pillBg := color.RGBA{15, 23, 42, 255}
-	pillText := color.RGBA{224, 242, 254, 255}
-	accentText := color.RGBA{37, 99, 235, 255}
+	fillRect(img, 0, 0, width-1, height-1, white)
 
 	slotW := width / slots
 	for i := 0; i < len(windows) && i < slots; i++ {
 		w := windows[i]
-		cardX0 := i*slotW + 8
-		cardY0 := 6
-		cardX1 := (i+1)*slotW - 8
-		cardY1 := height - 6
+		sx0 := i*slotW + 6
+		sx1 := (i+1)*slotW - 6
+		cx := (sx0 + sx1) / 2
 
-		fillRect(img, cardX0, cardY0, cardX1, cardY1, cardBg)
-		strokeRect(img, cardX0, cardY0, cardX1, cardY1, cardBorder)
+		// Subtle divider box
+		strokeRect(img, sx0, 4, sx1, height-4, lightBorder)
 
-		cx := (cardX0 + cardX1) / 2
-		cy := 152
+		// Top Position Title (e.g. "Poz: P-01 / Ad: 2 - Winsa Dorado 76")
+		profShort := "PVC"
+		glassSpec := "4+16+4"
+		if w.Profile != nil {
+			profShort = w.Profile.Brand + " " + w.Profile.Model
+			if idx := strings.IndexByte(w.Profile.GlassThickness, ' '); idx > 0 {
+				glassSpec = w.Profile.GlassThickness[:idx]
+			}
+		}
+		title := asciiSafe(fmt.Sprintf("Poz: %s / Ad: %d - %s", w.Label, w.Quantity, profShort))
+		if len(title) > 42 {
+			title = title[:42]
+		}
+		drawTextCentered(img, cx, 22, title, ink)
 
-		// Header: Window code + Floor / Facade + Quantity
 		floorTxt := fmt.Sprintf("%d.Kat", w.Floor)
 		if w.Floor == 0 {
 			floorTxt = "Zemin"
 		}
-		header := asciiSafe(fmt.Sprintf("%s (x%d) | %s - %s", w.Label, w.Quantity, floorTxt, w.Facade))
-		drawTextCentered(img, cx, cardY0+18, header, darkText)
+		subTitle := asciiSafe(fmt.Sprintf("%s / %s  |  %s", floorTxt, w.Facade, w.Calculation.OpeningTypeLabel))
+		drawTextCentered(img, cx, 36, subTitle, dimInk)
 
-		// Scale window proportionally inside 185x145 drawing area
-		maxW, maxH := 185.0, 145.0
-		aspect := float64(w.OpeningWidthMM) / float64(w.OpeningHeightMM)
+		// Scale window proportionally inside 200x185 CAD drawing box
+		maxW, maxH := 200.0, 185.0
+		aspect := float64(w.Calculation.FrameOuterWMM) / float64(w.Calculation.FrameOuterHMM)
 		var rw, rh int
 		if aspect >= maxW/maxH {
 			rw = int(maxW)
@@ -344,58 +403,54 @@ func renderMiniSchematicPNG(windows []domain.WindowWithCalc) ([]byte, error) {
 			rh = int(maxH)
 			rw = int(maxH * aspect)
 		}
-		if rw < 110 {
-			rw = 110
+		if rw < 118 {
+			rw = 118
 		}
-		if rh < 86 {
-			rh = 86
+		if rh < 100 {
+			rh = 100
 		}
 
-		// Shift slightly left to leave room for right-side height dimension label
-		x0 := cx - rw/2 - 16
-		y0 := cy - rh/2 + 4
+		// Shift slightly left to leave clean space for right vertical dimension line
+		x0 := cx - rw/2 - 18
+		y0 := 52 + (190-rh)/2
 		x1 := x0 + rw
 		y1 := y0 + rh
 
-		// Top Horizontal Dimension Line (Kasa Dis Eni)
-		dimY := y0 - 14
-		drawLine(img, x0, dimY, x1, dimY, dimColor)
-		drawLine(img, x0, dimY-4, x0, dimY+4, dimColor)
-		drawLine(img, x1, dimY-4, x1, dimY+4, dimColor)
-		drawTextCentered(img, (x0+x1)/2, dimY-6, fmt.Sprintf("Kasa: %d mm", w.Calculation.FrameOuterWMM), accentText)
-
-		// Right Vertical Dimension Line (Kasa Dis Boyu)
-		dimX := x1 + 12
-		drawLine(img, dimX, y0, dimX, y1, dimColor)
-		drawLine(img, dimX-4, y0, dimX+4, y0, dimColor)
-		drawLine(img, dimX-4, y1, dimX+4, y1, dimColor)
-		drawTextLeft(img, dimX+6, (y0+y1)/2+4, fmt.Sprintf("%d", w.Calculation.FrameOuterHMM), accentText)
-		drawTextLeft(img, dimX+6, (y0+y1)/2+16, "mm", dimColor)
-
-		// Outer PVC Frame
-		fillRect(img, x0, y0, x1, y1, frameColor)
+		// Double-line CAD outer frame
+		strokeRect(img, x0, y0, x1, y1, ink)
+		strokeRect(img, x0+1, y0+1, x1-1, y1-1, ink)
 		pad := 8
 		ix0, iy0, ix1, iy1 := x0+pad, y0+pad, x1-pad, y1-pad
+		strokeRect(img, ix0, iy0, ix1, iy1, ink)
 
+		// Draw panes & mullion
 		if w.Calculation.HasMullion && len(w.Calculation.Panes) >= 2 {
 			mid := (ix0 + ix1) / 2
 			mHalf := 4
-			drawBayWithLabel(img, ix0, iy0, mid-mHalf, iy1, w.Calculation.Panes[0], w.OpeningType, true, sashColor, glassColor, swingColor, pillBg, pillText)
-			drawBayWithLabel(img, mid+mHalf, iy0, ix1, iy1, w.Calculation.Panes[1], w.OpeningType, false, sashColor, glassColor, swingColor, pillBg, pillText)
-			fillRect(img, mid-mHalf, iy0, mid+mHalf, iy1, frameColor)
+			drawCADPane(img, ix0, iy0, mid-mHalf, iy1, w.Calculation.Panes[0], w.OpeningType, true, glassSpec, ink, glassTint, blueInk)
+			drawCADPane(img, mid+mHalf, iy0, ix1, iy1, w.Calculation.Panes[1], w.OpeningType, false, glassSpec, ink, glassTint, blueInk)
+			// Vertical mullion double lines
+			fillRect(img, mid-mHalf, iy0, mid+mHalf, iy1, white)
+			strokeRect(img, mid-mHalf, iy0, mid+mHalf, iy1, ink)
+			drawLine(img, mid, iy0, mid, iy1, dimInk)
+
+			// Sub-bay horizontal dimension line (first bottom row)
+			dimBayY := y1 + 14
+			drawDimH(img, x0, mid, dimBayY, fmt.Sprintf("%d", w.Calculation.FrameOuterWMM/2), dimInk)
+			drawDimH(img, mid, x1, dimBayY, fmt.Sprintf("%d", w.Calculation.FrameOuterWMM-w.Calculation.FrameOuterWMM/2), dimInk)
+			// Overall horizontal dimension line (second bottom row)
+			drawDimH(img, x0, x1, y1+32, fmt.Sprintf("%d", w.Calculation.FrameOuterWMM), ink)
 		} else if len(w.Calculation.Panes) > 0 {
-			drawBayWithLabel(img, ix0, iy0, ix1, iy1, w.Calculation.Panes[0], w.OpeningType, w.HingeSide != "right", sashColor, glassColor, swingColor, pillBg, pillText)
+			drawCADPane(img, ix0, iy0, ix1, iy1, w.Calculation.Panes[0], w.OpeningType, w.HingeSide != "right", glassSpec, ink, glassTint, blueInk)
+			// Overall horizontal dimension line
+			drawDimH(img, x0, x1, y1+20, fmt.Sprintf("%d", w.Calculation.FrameOuterWMM), ink)
 		}
 
-		// Footer: Profile & Opening Type
-		profName := "-"
-		if w.Profile != nil {
-			profName = fmt.Sprintf("%s %s", w.Profile.Brand, w.Profile.Model)
-		}
-		footer1 := asciiSafe(profName)
-		footer2 := asciiSafe(fmt.Sprintf("%s | Bosluk: %dx%d", w.Calculation.OpeningTypeLabel, w.OpeningWidthMM, w.OpeningHeightMM))
-		drawTextCentered(img, cx, cardY1-24, footer1, darkText)
-		drawTextCentered(img, cx, cardY1-10, footer2, dimColor)
+		// Right vertical dimension line (Frame Outer Height)
+		drawDimV(img, x1+16, y0, y1, fmt.Sprintf("%d", w.Calculation.FrameOuterHMM), ink)
+
+		// Bottom caption: Net Glass & Profile mtul
+		drawTextCentered(img, cx, height-12, fmt.Sprintf("Profil: %s mtul | Cam: %s m2", formatTR(w.Calculation.TotalProfileMtul), formatTR(w.Calculation.TotalGlassM2)), dimInk)
 	}
 
 	var buf bytes.Buffer
@@ -405,53 +460,87 @@ func renderMiniSchematicPNG(windows []domain.WindowWithCalc) ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-func drawBayWithLabel(
+func drawCADPane(
 	img *image.RGBA,
 	x0, y0, x1, y1 int,
 	pane domain.GlassPane,
 	openingType domain.OpeningType,
 	hingeLeft bool,
-	sashCol, glassCol, swingCol, pillBg, pillText color.RGBA,
+	glassSpec string,
+	ink, glassTint, blueInk color.RGBA,
 ) {
-	gx0, gy0, gx1, gy1 := x0, y0, x1, y1
+	gx0, gy0, gx1, gy1 := x0+2, y0+2, x1-2, y1-2
 	if pane.Operable {
-		fillRect(img, x0, y0, x1, y1, sashCol)
-		gx0, gy0, gx1, gy1 = x0+6, y0+6, x1-6, y1-6
-	}
-	fillRect(img, gx0, gy0, gx1, gy1, glassCol)
+		// Operable sash inner border
+		strokeRect(img, x0+3, y0+3, x1-3, y1-3, ink)
+		gx0, gy0, gx1, gy1 = x0+8, y0+8, x1-8, y1-8
+		strokeRect(img, gx0, gy0, gx1, gy1, ink)
 
+		// Small handle rectangle on opposite side of hinge
+		midY := (y0 + y1) / 2
+		if openingType != domain.OpeningVasistas {
+			if hingeLeft {
+				strokeRect(img, x1-6, midY-6, x1-2, midY+6, ink)
+			} else {
+				strokeRect(img, x0+2, midY-6, x0+6, midY+6, ink)
+			}
+		}
+	}
+
+	fillRect(img, gx0+1, gy0+1, gx1-1, gy1-1, glassTint)
+
+	// CAD Opening Triangles
 	if pane.Operable {
 		midY := (gy0 + gy1) / 2
 		midX := (gx0 + gx1) / 2
 		if openingType == domain.OpeningVasistas {
-			drawLine(img, gx0, gy1, midX, gy0, swingCol)
-			drawLine(img, gx1, gy1, midX, gy0, swingCol)
-		} else if hingeLeft {
-			drawLine(img, gx0, gy0, gx1, midY, swingCol)
-			drawLine(img, gx0, gy1, gx1, midY, swingCol)
+			drawLine(img, gx0, gy1, midX, gy0, ink)
+			drawLine(img, gx1, gy1, midX, gy0, ink)
 		} else {
-			drawLine(img, gx1, gy0, gx0, midY, swingCol)
-			drawLine(img, gx1, gy1, gx0, midY, swingCol)
+			if hingeLeft {
+				drawLine(img, gx0, gy0, gx1, midY, ink)
+				drawLine(img, gx0, gy1, gx1, midY, ink)
+			} else {
+				drawLine(img, gx1, gy0, gx0, midY, ink)
+				drawLine(img, gx1, gy1, gx0, midY, ink)
+			}
+			if openingType == domain.OpeningTiltTurn {
+				drawLine(img, gx0, gy1, midX, gy0, ink)
+				drawLine(img, gx1, gy1, midX, gy0, ink)
+			}
 		}
 	}
 
-	// Net glass cutting dimension badge centered inside pane
-	label := fmt.Sprintf("%dx%d", pane.WidthMM, pane.HeightMM)
-	textW := len(label) * 7
+	// Glass spec & Net Glass Cutting Dimensions centered inside pane
 	cx := (gx0 + gx1) / 2
 	cy := (gy0 + gy1) / 2
-	px0 := cx - textW/2 - 4
-	px1 := cx + textW/2 + 4
-	py0 := cy - 8
-	py1 := cy + 7
-	if px0 < gx0+1 {
-		px0 = gx0 + 1
+	netLabel := fmt.Sprintf("%dx%d", pane.WidthMM, pane.HeightMM)
+	// Small white halo behind text for readability over opening lines
+	tw := len(netLabel) * 7
+	fillRect(img, cx-tw/2-2, cy-8, cx+tw/2+2, cy+6, color.RGBA{255, 255, 255, 255})
+	drawTextCentered(img, cx, cy+3, netLabel, blueInk)
+
+	if gy1-gy0 > 54 {
+		drawTextCentered(img, cx, gy1-6, asciiSafe(glassSpec), ink)
 	}
-	if px1 > gx1-1 {
-		px1 = gx1 - 1
-	}
-	fillRect(img, px0, py0, px1, py1, pillBg)
-	drawTextCentered(img, cx, cy+4, label, pillText)
+}
+
+func drawDimH(img *image.RGBA, x0, x1, y int, label string, col color.RGBA) {
+	drawLine(img, x0, y, x1, y, col)
+	drawLine(img, x0, y-4, x0, y+4, col)
+	drawLine(img, x1, y-4, x1, y+4, col)
+	cx := (x0 + x1) / 2
+	tw := len(label) * 7
+	fillRect(img, cx-tw/2-3, y-6, cx+tw/2+3, y+6, color.RGBA{255, 255, 255, 255})
+	drawTextCentered(img, cx, y+4, label, col)
+}
+
+func drawDimV(img *image.RGBA, x, y0, y1 int, label string, col color.RGBA) {
+	drawLine(img, x, y0, x, y1, col)
+	drawLine(img, x-4, y0, x+4, y0, col)
+	drawLine(img, x-4, y1, x+4, y1, col)
+	cy := (y0 + y1) / 2
+	drawTextLeft(img, x+5, cy+4, label, col)
 }
 
 func strokeRect(img *image.RGBA, x0, y0, x1, y1 int, col color.RGBA) {
@@ -518,4 +607,3 @@ func abs(v int) int {
 	}
 	return v
 }
-

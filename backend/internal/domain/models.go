@@ -96,17 +96,20 @@ func (User) TableName() string { return "fs_users" }
 
 // Project represents a construction site / building project.
 type Project struct {
-	ID          uint      `gorm:"primaryKey" json:"id"`
-	UserID      *uint     `gorm:"index" json:"user_id,omitempty"`
-	Name        string    `gorm:"size:160;not null" json:"name"`
-	Customer    string    `gorm:"size:160" json:"customer"`
-	Address     string    `gorm:"size:255" json:"address"`
-	FloorCount  int       `gorm:"not null;default:3" json:"floor_count"`
-	Notes       string    `gorm:"type:text" json:"notes"`
-	ShareToken  string    `gorm:"index;size:64" json:"share_token,omitempty"`
-	Windows     []Window  `gorm:"foreignKey:ProjectID;constraint:OnDelete:CASCADE;" json:"windows,omitempty"`
-	CreatedAt   time.Time `json:"created_at"`
-	UpdatedAt   time.Time `json:"updated_at"`
+	ID                  uint      `gorm:"primaryKey" json:"id"`
+	UserID              *uint     `gorm:"index" json:"user_id,omitempty"`
+	Name                string    `gorm:"size:160;not null" json:"name"`
+	Customer            string    `gorm:"size:160" json:"customer"`
+	Address             string    `gorm:"size:255" json:"address"`
+	FloorCount          int       `gorm:"not null;default:3" json:"floor_count"`
+	GlassPricePerM2     float64   `gorm:"not null;default:1200" json:"glass_price_per_m2"`
+	ProfilePricePerMtul float64   `gorm:"not null;default:550" json:"profile_price_per_mtul"`
+	VATRate             float64   `gorm:"not null;default:20" json:"vat_rate"`
+	Notes               string    `gorm:"type:text" json:"notes"`
+	ShareToken          string    `gorm:"index;size:64" json:"share_token,omitempty"`
+	Windows             []Window  `gorm:"foreignKey:ProjectID;constraint:OnDelete:CASCADE;" json:"windows,omitempty"`
+	CreatedAt           time.Time `json:"created_at"`
+	UpdatedAt           time.Time `json:"updated_at"`
 }
 
 func (Project) TableName() string { return "fs_projects" }
@@ -149,7 +152,7 @@ type FormulaStep struct {
 	ResultMM   int    `json:"result_mm"`
 }
 
-// CalculationResult holds complete frame, sash, and net glass metrics for a window.
+// CalculationResult holds complete frame, sash, mtul, and net glass metrics for a window.
 type CalculationResult struct {
 	OpeningWidthMM   int           `json:"opening_width_mm"`
 	OpeningHeightMM  int           `json:"opening_height_mm"`
@@ -159,12 +162,41 @@ type CalculationResult struct {
 	FrameInnerHMM    int           `json:"frame_inner_h_mm"`
 	HasMullion       bool          `json:"has_mullion"`
 	MullionWidthMM   int           `json:"mullion_width_mm"`
+	FrameMtul        float64       `json:"frame_mtul"`         // Kasa toplam mtül (adet dahil)
+	MullionMtul      float64       `json:"mullion_mtul"`       // Orta kayıt toplam mtül (adet dahil)
+	SashMtul         float64       `json:"sash_mtul"`          // Kanat toplam mtül (adet dahil)
+	TotalProfileMtul float64       `json:"total_profile_mtul"` // Toplam PVC profil mtül (adet dahil)
 	Panes            []GlassPane   `json:"panes"`
 	SingleWindowM2   float64       `json:"single_window_m2"`
 	TotalGlassM2     float64       `json:"total_glass_m2"` // SingleWindowM2 * Quantity
 	TotalPaneCount   int           `json:"total_pane_count"`
 	FormulaSteps     []FormulaStep `json:"formula_steps"`
 	OpeningTypeLabel string        `json:"opening_type_label"`
+}
+
+// PricingLineItem represents one row in the Fiyat Teklifi pricing table.
+type PricingLineItem struct {
+	Description string  `json:"description"`
+	Quantity    float64 `json:"quantity"`
+	Unit        string  `json:"unit"` // "mtül" | "m²"
+	UnitPrice   float64 `json:"unit_price"`
+	TotalPrice  float64 `json:"total_price"`
+}
+
+// PricingSummary aggregates PVC mtül and glass m² costs with VAT.
+type PricingSummary struct {
+	Items               []PricingLineItem `json:"items"`
+	TotalFrameMtul      float64           `json:"total_frame_mtul"`
+	TotalMullionMtul    float64           `json:"total_mullion_mtul"`
+	TotalSashMtul       float64           `json:"total_sash_mtul"`
+	TotalProfileMtul    float64           `json:"total_profile_mtul"`
+	ProfileTotalTL      float64           `json:"profile_total_tl"`
+	GlassTotalTL        float64           `json:"glass_total_tl"`
+	SubtotalTL          float64           `json:"subtotal_tl"`
+	VATRate             float64           `json:"vat_rate"`
+	VATAmountTL         float64           `json:"vat_amount_tl"`
+	GrandTotalTL        float64           `json:"grand_total_tl"`
+	WithoutGlassTotalTL float64           `json:"without_glass_total_tl"`
 }
 
 // WindowWithCalc combines a Window with its live calculation.
@@ -183,11 +215,12 @@ type GlassCuttingGroup struct {
 	ProfileName string  `json:"profile_name"`
 }
 
-// ProjectSummary aggregates the full project with calculated windows and cutting list.
+// ProjectSummary aggregates the full project with calculated windows, cutting list, and pricing.
 type ProjectSummary struct {
 	Project            Project             `json:"project"`
 	Windows            []WindowWithCalc    `json:"windows"`
 	CuttingList        []GlassCuttingGroup `json:"cutting_list"`
+	Pricing            PricingSummary      `json:"pricing"`
 	TotalWindowUnits   int                 `json:"total_window_units"`
 	TotalGlassPanes    int                 `json:"total_glass_panes"`
 	TotalGlassAreaM2   float64             `json:"total_glass_area_m2"`

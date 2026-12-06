@@ -44,6 +44,9 @@ export interface Project {
   customer: string;
   address: string;
   floor_count: number;
+  glass_price_per_m2: number;
+  profile_price_per_mtul: number;
+  vat_rate: number;
   notes: string;
   share_token?: string;
   windows?: WindowItem[];
@@ -75,12 +78,39 @@ export interface CalculationResult {
   frame_inner_h_mm: number;
   has_mullion: boolean;
   mullion_width_mm: number;
+  frame_mtul: number;
+  mullion_mtul: number;
+  sash_mtul: number;
+  total_profile_mtul: number;
   panes: GlassPane[];
   single_window_m2: number;
   total_glass_m2: number;
   total_pane_count: number;
   formula_steps: FormulaStep[];
   opening_type_label: string;
+}
+
+export interface PricingLineItem {
+  description: string;
+  quantity: number;
+  unit: string;
+  unit_price: number;
+  total_price: number;
+}
+
+export interface PricingSummary {
+  items: PricingLineItem[];
+  total_frame_mtul: number;
+  total_mullion_mtul: number;
+  total_sash_mtul: number;
+  total_profile_mtul: number;
+  profile_total_tl: number;
+  glass_total_tl: number;
+  subtotal_tl: number;
+  vat_rate: number;
+  vat_amount_tl: number;
+  grand_total_tl: number;
+  without_glass_total_tl: number;
 }
 
 export interface WindowItem {
@@ -116,6 +146,7 @@ export interface ProjectSummary {
   project: Project;
   windows: WindowWithCalc[];
   cutting_list: GlassCuttingGroup[];
+  pricing: PricingSummary;
   total_window_units: number;
   total_glass_panes: number;
   total_glass_area_m2: number;

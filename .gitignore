@@ -25,3 +25,6 @@ frontend/.vite/
 .idea/
 .vscode/
 
+# Local sample PDFs
+*.pdf
+

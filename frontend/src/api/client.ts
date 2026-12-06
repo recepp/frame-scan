@@ -94,10 +94,26 @@ export const api = {
     customer: string;
     address: string;
     floor_count: number;
+    glass_price_per_m2?: number;
+    profile_price_per_mtul?: number;
+    vat_rate?: number;
     notes?: string;
   }) =>
     request<Project>('/api/projects', {
       method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  updateProjectPricing: (
+    projectId: number,
+    payload: {
+      glass_price_per_m2: number;
+      profile_price_per_mtul: number;
+      vat_rate: number;
+    }
+  ) =>
+    request<Project>(`/api/projects/${projectId}/pricing`, {
+      method: 'PUT',
       body: JSON.stringify(payload),
     }),
 

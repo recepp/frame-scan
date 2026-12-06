@@ -28,6 +28,7 @@ import { Building3DViewer } from './components/Building3DViewer';
 import { WindowDetailPanel } from './components/WindowDetailPanel';
 import { WindowFormModal } from './components/WindowFormModal';
 import { GlassSummaryTable } from './components/GlassSummaryTable';
+import { PricingSummaryCard } from './components/PricingSummaryCard';
 import { ShareReportView } from './components/ShareReportView';
 import { LoginView } from './components/LoginView';
 
@@ -54,6 +55,8 @@ const WorkspacePage: React.FC = () => {
   const [projCustomer, setProjCustomer] = useState('');
   const [projAddress, setProjAddress] = useState('');
   const [projFloors, setProjFloors] = useState(3);
+  const [projProfilePrice, setProjProfilePrice] = useState(550);
+  const [projGlassPrice, setProjGlassPrice] = useState(1200);
 
   useEffect(() => {
     const onUnauthorized = () => {
@@ -138,6 +141,9 @@ const WorkspacePage: React.FC = () => {
         customer: projCustomer,
         address: projAddress,
         floor_count: projFloors,
+        profile_price_per_mtul: projProfilePrice,
+        glass_price_per_m2: projGlassPrice,
+        vat_rate: 20,
       });
       setProjects((prev) => [created, ...prev]);
       setActiveProjectId(created.id);
@@ -186,6 +192,16 @@ const WorkspacePage: React.FC = () => {
   const handleDeleteWindow = async (windowId: number) => {
     if (!activeProjectId) return;
     await api.deleteWindow(activeProjectId, windowId);
+    await loadProjectSummary(activeProjectId);
+  };
+
+  const handleUpdatePricing = async (payload: {
+    glass_price_per_m2: number;
+    profile_price_per_mtul: number;
+    vat_rate: number;
+  }) => {
+    if (!activeProjectId) return;
+    await api.updateProjectPricing(activeProjectId, payload);
     await loadProjectSummary(activeProjectId);
   };
 
@@ -401,6 +417,34 @@ const WorkspacePage: React.FC = () => {
                     onChange={(e) => setProjFloors(Number(e.target.value))}
                     className="w-20 bg-slate-900 border border-slate-700 rounded px-2 py-1 text-xs text-slate-100 text-center"
                   />
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="block text-[10px] text-slate-400 mb-0.5">
+                      Profil (TL/mtül)
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      step="10"
+                      value={projProfilePrice}
+                      onChange={(e) => setProjProfilePrice(Number(e.target.value))}
+                      className="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1 text-xs text-slate-100 font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] text-slate-400 mb-0.5">
+                      Cam (TL/m²)
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      step="10"
+                      value={projGlassPrice}
+                      onChange={(e) => setProjGlassPrice(Number(e.target.value))}
+                      className="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1 text-xs text-slate-100 font-mono"
+                    />
+                  </div>
                 </div>
                 <button
                   type="submit"
@@ -640,6 +684,12 @@ const WorkspacePage: React.FC = () => {
                   onDelete={handleDeleteWindow}
                 />
               </div>
+
+              {/* Pricing / Offer Summary Card */}
+              <PricingSummaryCard
+                summary={summary}
+                onUpdatePricing={handleUpdatePricing}
+              />
 
               {/* Cutting List & Window Schedule */}
               <GlassSummaryTable

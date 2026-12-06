@@ -7,6 +7,7 @@ import { FacadeVisualizer } from './FacadeVisualizer';
 import { Building3DViewer } from './Building3DViewer';
 import { WindowDetailPanel } from './WindowDetailPanel';
 import { GlassSummaryTable } from './GlassSummaryTable';
+import { PricingSummaryCard } from './PricingSummaryCard';
 
 export const ShareReportView: React.FC = () => {
   const { token } = useParams<{ token: string }>();
@@ -151,6 +152,8 @@ export const ShareReportView: React.FC = () => {
 
           <WindowDetailPanel windowItem={selectedWindow} readOnly />
         </div>
+
+        <PricingSummaryCard summary={summary} readOnly />
 
         <GlassSummaryTable
           summary={summary}

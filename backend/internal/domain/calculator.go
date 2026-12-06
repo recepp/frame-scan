@@ -219,10 +219,45 @@ func CalculateWindowGlass(openingWMM, openingHMM int, profile PVCProfile, openin
 	for _, p := range res.Panes {
 		singleM2 += p.AreaM2
 	}
+
+	// Calculate PVC profile running meters (mtül) per window × quantity
+	qtyF := float64(quantity)
+	frameMtulSingle := 2.0 * float64(frameOuterW+frameOuterH) / 1000.0
+	mullionMtulSingle := 0.0
+	if res.HasMullion {
+		mullionMtulSingle = float64(frameInnerH) / 1000.0
+	}
+	sashMtulSingle := 0.0
+	switch openingType {
+	case OpeningSingleCasement, OpeningTiltTurn, OpeningVasistas:
+		sashW := frameInnerW + 2*profile.SashOverlapMM
+		sashH := frameInnerH + 2*profile.SashOverlapMM
+		sashMtulSingle = 2.0 * float64(sashW+sashH) / 1000.0
+	case OpeningDoubleCasement:
+		bayW := (frameInnerW - profile.MullionWidthMM) / 2
+		sashW := bayW + 2*profile.SashOverlapMM
+		sashH := frameInnerH + 2*profile.SashOverlapMM
+		sashMtulSingle = 2.0 * (2.0 * float64(sashW+sashH) / 1000.0)
+	case OpeningFixedPlusSash:
+		bayW := (frameInnerW - profile.MullionWidthMM) / 2
+		sashW := bayW + 2*profile.SashOverlapMM
+		sashH := frameInnerH + 2*profile.SashOverlapMM
+		sashMtulSingle = 2.0 * float64(sashW+sashH) / 1000.0
+	}
+
+	res.FrameMtul = round2(frameMtulSingle * qtyF)
+	res.MullionMtul = round2(mullionMtulSingle * qtyF)
+	res.SashMtul = round2(sashMtulSingle * qtyF)
+	res.TotalProfileMtul = round2(res.FrameMtul + res.MullionMtul + res.SashMtul)
+
 	res.SingleWindowM2 = round3(singleM2)
-	res.TotalGlassM2 = round3(singleM2 * float64(quantity))
+	res.TotalGlassM2 = round3(singleM2 * qtyF)
 	res.TotalPaneCount = len(res.Panes) * quantity
 	res.FormulaSteps = steps
 	return res, nil
+}
+
+func round2(v float64) float64 {
+	return math.Round(v*100) / 100
 }
 

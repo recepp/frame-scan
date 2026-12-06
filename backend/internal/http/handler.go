@@ -78,6 +78,7 @@ func (h *Handler) Router() http.Handler {
 			r.Post("/", h.createProject)
 			r.Route("/{id}", func(r chi.Router) {
 				r.Get("/", h.getProject)
+				r.Put("/pricing", h.updateProjectPricing)
 				r.Delete("/", h.deleteProject)
 				r.Post("/windows", h.addWindow)
 				r.Delete("/windows/{windowId}", h.deleteWindow)
@@ -211,6 +212,25 @@ func (h *Handler) getProject(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, summary)
+}
+
+func (h *Handler) updateProjectPricing(w http.ResponseWriter, r *http.Request) {
+	id, err := parseUintParam(r, "id")
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "geçersiz proje ID"})
+		return
+	}
+	var in service.UpdateProjectPricingInput
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "geçersiz JSON gövdesi"})
+		return
+	}
+	project, err := h.projects.UpdateProjectPricing(id, in)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, project)
 }
 
 func (h *Handler) deleteProject(w http.ResponseWriter, r *http.Request) {

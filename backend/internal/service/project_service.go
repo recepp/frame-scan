@@ -250,12 +250,14 @@ func (s *ProjectService) AddWindow(projectID, userID uint, isAdmin bool, in Upse
 	return domain.WindowWithCalc{Window: win, Calculation: calc}, nil
 }
 
-// Upper bounds for window input; they keep obviously wrong or abusive values out of the database.
+// Bounds for window input. Keep in sync with WINDOW_LIMITS in frontend/src/components/WindowFormModal.tsx.
 const (
-	maxOpeningWidthMM  = 20000
-	maxOpeningHeightMM = 10000
-	maxWindowQuantity  = 1000
-	maxAxisIndex       = 200
+	minOpeningMM       = 350
+	maxOpeningWidthMM  = 6000
+	maxOpeningHeightMM = 4000
+	maxWindowQuantity  = 500
+	maxAxisIndex       = 12
+	maxLowerTransomMM  = 1500
 	maxLabelLen        = 64
 )
 
@@ -263,8 +265,14 @@ func validateWindowBounds(in UpsertWindowInput, floorCount int) error {
 	if in.Floor < 0 || in.Floor >= floorCount {
 		return fmt.Errorf("%w: kat 0 ile %d arasında olmalıdır", ErrBadRequest, floorCount-1)
 	}
-	if in.OpeningWidthMM > maxOpeningWidthMM || in.OpeningHeightMM > maxOpeningHeightMM {
-		return fmt.Errorf("%w: boşluk ölçüsü en fazla %d x %d mm olabilir", ErrBadRequest, maxOpeningWidthMM, maxOpeningHeightMM)
+	if in.OpeningWidthMM < minOpeningMM || in.OpeningWidthMM > maxOpeningWidthMM {
+		return fmt.Errorf("%w: boşluk eni %d ile %d mm arasında olmalıdır", ErrBadRequest, minOpeningMM, maxOpeningWidthMM)
+	}
+	if in.OpeningHeightMM < minOpeningMM || in.OpeningHeightMM > maxOpeningHeightMM {
+		return fmt.Errorf("%w: boşluk boyu %d ile %d mm arasında olmalıdır", ErrBadRequest, minOpeningMM, maxOpeningHeightMM)
+	}
+	if in.LowerTransomMM < 0 || in.LowerTransomMM > maxLowerTransomMM {
+		return fmt.Errorf("%w: alt sabit parapet 0 ile %d mm arasında olmalıdır", ErrBadRequest, maxLowerTransomMM)
 	}
 	if in.Quantity > maxWindowQuantity {
 		return fmt.Errorf("%w: adet en fazla %d olabilir", ErrBadRequest, maxWindowQuantity)

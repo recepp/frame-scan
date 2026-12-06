@@ -45,6 +45,46 @@ interface WindowFormModalProps {
   }) => Promise<void>;
 }
 
+// Keep in sync with validateWindowBounds in backend/internal/service/project_service.go.
+const WINDOW_LIMITS = {
+  minOpeningMM: 350,
+  maxOpeningWidthMM: 6000,
+  maxOpeningHeightMM: 4000,
+  maxAxisIndex: 12,
+  maxQuantity: 500,
+  maxLowerTransomMM: 1500,
+} as const;
+
+const fmtInt = (v: number) => v.toLocaleString('tr-TR');
+
+/** Validates the numeric fields with Turkish messages instead of the browser's own (English) bubbles. */
+function validateWindowInput(v: {
+  openingWidth: number;
+  openingHeight: number;
+  axisIndex: number;
+  quantity: number;
+  lowerTransomMM: number;
+}): string | null {
+  const L = WINDOW_LIMITS;
+  const inRange = (x: number, min: number, max: number) => Number.isFinite(x) && x >= min && x <= max;
+  if (!inRange(v.openingWidth, L.minOpeningMM, L.maxOpeningWidthMM)) {
+    return `Boşluk eni ${fmtInt(L.minOpeningMM)} ile ${fmtInt(L.maxOpeningWidthMM)} mm arasında olmalıdır.`;
+  }
+  if (!inRange(v.openingHeight, L.minOpeningMM, L.maxOpeningHeightMM)) {
+    return `Boşluk boyu ${fmtInt(L.minOpeningMM)} ile ${fmtInt(L.maxOpeningHeightMM)} mm arasında olmalıdır.`;
+  }
+  if (!Number.isInteger(v.axisIndex) || !inRange(v.axisIndex, 1, L.maxAxisIndex)) {
+    return `Aks sırası 1 ile ${L.maxAxisIndex} arasında bir tam sayı olmalıdır.`;
+  }
+  if (!Number.isInteger(v.quantity) || !inRange(v.quantity, 1, L.maxQuantity)) {
+    return `Adet 1 ile ${L.maxQuantity} arasında bir tam sayı olmalıdır.`;
+  }
+  if (!inRange(v.lowerTransomMM, 0, L.maxLowerTransomMM)) {
+    return `Alt sabit parapet 0 ile ${fmtInt(L.maxLowerTransomMM)} mm arasında olmalıdır.`;
+  }
+  return null;
+}
+
 export const WindowFormModal: React.FC<WindowFormModalProps> = ({
   floorCount,
   profiles,
@@ -101,6 +141,17 @@ export const WindowFormModal: React.FC<WindowFormModalProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    const validationError = validateWindowInput({
+      openingWidth,
+      openingHeight,
+      axisIndex,
+      quantity,
+      lowerTransomMM: showParametricBuilder ? lowerTransomMM : 0,
+    });
+    if (validationError) {
+      setError(validationError);
+      return;
+    }
     setError(null);
     setSubmitting(true);
     try {
@@ -147,7 +198,7 @@ export const WindowFormModal: React.FC<WindowFormModalProps> = ({
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-5 space-y-4 max-h-[82vh] overflow-y-auto">
+        <form onSubmit={handleSubmit} noValidate className="p-5 space-y-4 max-h-[82vh] overflow-y-auto">
           {error && (
             <div className="p-2.5 rounded-lg bg-red-500/15 border border-red-500/40 text-red-300 text-xs">
               {error}
@@ -203,8 +254,8 @@ export const WindowFormModal: React.FC<WindowFormModalProps> = ({
               <label className="block text-xs text-slate-400 mb-1">Boşluk Eni (mm)</label>
               <input
                 type="number"
-                min={350}
-                max={6000}
+                min={WINDOW_LIMITS.minOpeningMM}
+                max={WINDOW_LIMITS.maxOpeningWidthMM}
                 value={openingWidth}
                 onChange={(e) => setOpeningWidth(Number(e.target.value))}
                 required
@@ -215,8 +266,8 @@ export const WindowFormModal: React.FC<WindowFormModalProps> = ({
               <label className="block text-xs text-slate-400 mb-1">Boşluk Boyu (mm)</label>
               <input
                 type="number"
-                min={350}
-                max={4000}
+                min={WINDOW_LIMITS.minOpeningMM}
+                max={WINDOW_LIMITS.maxOpeningHeightMM}
                 value={openingHeight}
                 onChange={(e) => setOpeningHeight(Number(e.target.value))}
                 required
@@ -224,11 +275,11 @@ export const WindowFormModal: React.FC<WindowFormModalProps> = ({
               />
             </div>
             <div>
-              <label className="block text-xs text-slate-400 mb-1">Aks Sırası (A1..A6)</label>
+              <label className="block text-xs text-slate-400 mb-1">Aks Sırası (A1..A{WINDOW_LIMITS.maxAxisIndex})</label>
               <input
                 type="number"
                 min={1}
-                max={12}
+                max={WINDOW_LIMITS.maxAxisIndex}
                 value={axisIndex}
                 onChange={(e) => setAxisIndex(Number(e.target.value))}
                 required
@@ -320,7 +371,7 @@ export const WindowFormModal: React.FC<WindowFormModalProps> = ({
               <input
                 type="number"
                 min={1}
-                max={500}
+                max={WINDOW_LIMITS.maxQuantity}
                 value={quantity}
                 onChange={(e) => setQuantity(Number(e.target.value))}
                 required
@@ -385,7 +436,7 @@ export const WindowFormModal: React.FC<WindowFormModalProps> = ({
                   <input
                     type="number"
                     min={0}
-                    max={1500}
+                    max={WINDOW_LIMITS.maxLowerTransomMM}
                     step={50}
                     value={lowerTransomMM}
                     onChange={(e) => setLowerTransomMM(Number(e.target.value))}

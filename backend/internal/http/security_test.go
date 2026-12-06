@@ -106,6 +106,8 @@ func TestAddWindowRejectsOutOfRangeInput(t *testing.T) {
 		"width too large":      win(0, 50000, 1400, 1),
 		"height too large":     win(0, 1200, 50000, 1),
 		"quantity too large":   win(0, 1200, 1400, 100000),
+		"width too small":      win(0, 100, 1400, 1),
+		"width above form max": win(0, 6001, 1400, 1),
 	}
 	for name, body := range cases {
 		if rec := doReq(router, http.MethodPost, path, strings.NewReader(body), tok); rec.Code != http.StatusBadRequest {

@@ -37,6 +37,7 @@ import { ShareReportView } from './components/ShareReportView';
 import { LoginView } from './components/LoginView';
 import { AdminDashboard } from './components/AdminDashboard';
 import { Footer } from './components/Footer';
+import { fmtM2 } from './utils/format';
 
 const WorkspacePage: React.FC = () => {
   const [user, setUser] = useState<User | null>(null);
@@ -707,7 +708,7 @@ const WorkspacePage: React.FC = () => {
                 <div className="bg-slate-900 border border-slate-800 rounded-xl p-3.5">
                   <div className="text-[11px] text-slate-400">Toplam Net Cam Alanı</div>
                   <div className="text-lg font-bold font-mono text-sky-400 mt-0.5">
-                    {summary.total_glass_area_m2.toFixed(3)} <span className="text-xs font-normal text-sky-300">m²</span>
+                    {fmtM2(summary.total_glass_area_m2)} <span className="text-xs font-normal text-sky-300">m²</span>
                   </div>
                 </div>
               </div>

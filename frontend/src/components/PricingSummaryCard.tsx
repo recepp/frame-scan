@@ -139,8 +139,31 @@ export const PricingSummaryCard: React.FC<PricingSummaryCardProps> = ({
         )}
       </div>
 
+      {/* Pricing Line Items — compact list on phones so the total stays visible */}
+      <ul className="sm:hidden divide-y divide-slate-800/70 text-xs">
+        {pricing.items.length === 0 ? (
+          <li className="px-4 py-6 text-center text-slate-500">
+            Maliyet hesabı için projeye pencere ekleyin.
+          </li>
+        ) : (
+          pricing.items.map((item, idx) => (
+            <li key={idx} className="px-4 py-3 flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <div className="text-slate-200 font-medium">{item.description}</div>
+                <div className="mt-0.5 font-mono text-[11px] text-slate-400">
+                  {fmtTL(item.quantity)} {item.unit} × {fmtTL(item.unit_price)} TL
+                </div>
+              </div>
+              <div className="shrink-0 text-right font-mono font-semibold text-slate-100">
+                {fmtTL(item.total_price)} TL
+              </div>
+            </li>
+          ))
+        )}
+      </ul>
+
       {/* Pricing Line Items Table */}
-      <div className="overflow-x-auto">
+      <div className="hidden sm:block overflow-x-auto">
         <table className="w-full text-xs text-left">
           <thead className="bg-slate-950/70 text-slate-400 border-b border-slate-800">
             <tr>
@@ -188,7 +211,7 @@ export const PricingSummaryCard: React.FC<PricingSummaryCardProps> = ({
         <div className="px-4 py-3 bg-slate-950/70 border-t border-slate-800 grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
           <div className="flex flex-col justify-center gap-1 text-slate-400">
             <div>
-              Camsız Toplam (KDV Dahil):{' '}
+              Profil Toplamı (Camsız, KDV Dahil):{' '}
               <span className="font-mono font-bold text-amber-400">
                 {fmtTL(pricing.without_glass_total_tl)} TL
               </span>

@@ -1,6 +1,7 @@
 import React from 'react';
 import { Layers, Ruler, Trash2, Calculator } from 'lucide-react';
 import type { WindowWithCalc } from '../types';
+import { fmtM2 } from '../utils/format';
 
 interface WindowDetailPanelProps {
   windowItem: WindowWithCalc | null;
@@ -202,7 +203,7 @@ export const WindowDetailPanel: React.FC<WindowDetailPanelProps> = ({
             </text>
             {/* Bottom Dimension */}
             <text x="160" y="165" textAnchor="middle" fill="#38bdf8" fontSize="9.5" fontWeight="600">
-              Toplam Net Cam: {calc.total_glass_m2} m² ({calc.total_pane_count} parça)
+              Toplam Net Cam: {fmtM2(calc.total_glass_m2, 3)} m² ({calc.total_pane_count} parça)
             </text>
           </svg>
         </div>

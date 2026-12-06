@@ -52,6 +52,15 @@ export const Building3DViewer: React.FC<Building3DViewerProps> = ({
   const buildingD = Math.max(8.4, Math.min(buildingW, 11.2));
   const buildingH = floors * floorHeight;
 
+  // Base framing was tuned for wide (desktop) viewers. On narrow viewers the horizontal
+  // field of view shrinks, so pull the camera back in proportion to keep the whole building in frame.
+  const cameraDistance = (aspect: number) => {
+    const base = Math.max(buildingW, buildingH, buildingD) * 1.3;
+    const wideAspect = 1.5;
+    const safeAspect = aspect > 0 && Number.isFinite(aspect) ? aspect : wideAspect;
+    return base * Math.min(2.2, Math.max(1, wideAspect / safeAspect));
+  };
+
   const moveCameraTo = (preset: CameraPreset) => {
     setActivePreset(preset);
     const cam = cameraRef.current;
@@ -59,7 +68,7 @@ export const Building3DViewer: React.FC<Building3DViewerProps> = ({
     if (!cam || !ctrl) return;
 
     const midY = buildingH / 2;
-    const dist = Math.max(buildingW, buildingH, buildingD) * 1.3;
+    const dist = cameraDistance(cam.aspect);
     ctrl.target.set(0, midY, 0);
 
     switch (preset) {
@@ -121,12 +130,14 @@ export const Building3DViewer: React.FC<Building3DViewerProps> = ({
     // Scene
     const scene = new THREE.Scene();
     scene.background = new THREE.Color('#070d19');
-    scene.fog = new THREE.Fog('#070d19', 35, 95);
 
     // Camera (restore saved camera position if available!)
     const camera = new THREE.PerspectiveCamera(42, width / height, 0.1, 200);
     const midY = buildingH / 2;
-    const dist = Math.max(buildingW, buildingH, buildingD) * 1.3;
+    const dist = cameraDistance(width / height);
+    // Start fog behind the building so a pulled-back (mobile) camera does not wash it out.
+    const fogNear = Math.max(35, dist * 1.25);
+    scene.fog = new THREE.Fog('#070d19', fogNear, fogNear + 60);
     if (savedCameraRef.current) {
       camera.position.copy(savedCameraRef.current.pos);
     } else {

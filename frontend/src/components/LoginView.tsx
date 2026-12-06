@@ -163,7 +163,8 @@ export const LoginView: React.FC<LoginViewProps> = ({ onAuthenticated }) => {
             )}
           </button>
 
-          {mode === 'login' && (
+          {/* The demo account exists only in local development; production builds hide this shortcut. */}
+          {import.meta.env.DEV && mode === 'login' && (
             <button
               type="button"
               onClick={fillDemo}

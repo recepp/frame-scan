@@ -423,7 +423,7 @@ export const FacadeVisualizer: React.FC<FacadeVisualizerProps> = ({
                 <rect
                   x={wx}
                   y={wy - 14}
-                  width={Math.max(34, win.label.length * 6.5 + 10)}
+                  width={Math.max(34, (win.label.length + (win.quantity > 1 ? ` ×${win.quantity}`.length : 0)) * 6 + 10)}
                   height={13}
                   rx="2.5"
                   fill={isSelected ? '#2563eb' : '#1e293b'}
@@ -569,27 +569,59 @@ const PaneSVG: React.FC<PaneSVGProps> = ({
         </>
       )}
 
-      {/* Net Glass Dimension Label */}
-      <rect
-        x={gx + 2}
-        y={gy + gh / 2 - 8}
-        width={Math.max(gw - 4, 24)}
-        height={16}
-        rx="2"
-        fill="#0f172a"
-        fillOpacity="0.78"
+      {/* Net Glass Dimension Label — one line when it fits, otherwise width over height so narrow bays stay readable */}
+      <PaneDimensionLabel
+        cx={gx + gw / 2}
+        cy={gy + gh / 2}
+        maxWidth={gw - 4}
+        widthMM={pane.width_mm}
+        heightMM={pane.height_mm}
       />
-      <text
-        x={gx + gw / 2}
-        y={gy + gh / 2 + 3}
-        textAnchor="middle"
-        fill="#7dd3fc"
-        fontSize={gw < 52 ? '7' : '8.5'}
-        fontWeight="700"
-      >
-        {pane.width_mm}×{pane.height_mm}
-      </text>
     </g>
   );
 };
 
+// Approximate advance width of a bold monospace-ish digit, as a fraction of font size.
+const CHAR_W = 0.7;
+
+const PaneDimensionLabel: React.FC<{
+  cx: number;
+  cy: number;
+  maxWidth: number;
+  widthMM: number;
+  heightMM: number;
+}> = ({ cx, cy, maxWidth, widthMM, heightMM }) => {
+  const oneLine = `${widthMM}×${heightMM}`;
+  const room = Math.max(maxWidth, 12);
+  const fitFont = (text: string, max: number) => Math.min(max, room / (text.length * CHAR_W));
+
+  const singleFont = fitFont(oneLine, 8.5);
+  if (singleFont >= 7) {
+    const boxW = Math.min(room, oneLine.length * CHAR_W * singleFont + 6);
+    return (
+      <g>
+        <title>{`Net cam: ${oneLine} mm`}</title>
+        <rect x={cx - boxW / 2} y={cy - 8} width={boxW} height={16} rx="2" fill="#0f172a" fillOpacity="0.78" />
+        <text x={cx} y={cy + 3} textAnchor="middle" fill="#7dd3fc" fontSize={singleFont} fontWeight="700">
+          {oneLine}
+        </text>
+      </g>
+    );
+  }
+
+  const top = `${widthMM}`;
+  const bottom = `×${heightMM}`;
+  const font = Math.max(5.5, fitFont(bottom.length > top.length ? bottom : top, 8));
+  const boxW = Math.min(room, Math.max(top.length, bottom.length) * CHAR_W * font + 4);
+  const lineH = font + 1.5;
+  return (
+    <g>
+      <title>{`Net cam: ${oneLine} mm`}</title>
+      <rect x={cx - boxW / 2} y={cy - lineH - 2} width={boxW} height={lineH * 2 + 4} rx="2" fill="#0f172a" fillOpacity="0.78" />
+      <text textAnchor="middle" fill="#7dd3fc" fontSize={font} fontWeight="700">
+        <tspan x={cx} y={cy - 1.5}>{top}</tspan>
+        <tspan x={cx} y={cy - 1.5 + lineH}>{bottom}</tspan>
+      </text>
+    </g>
+  );
+};

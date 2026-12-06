@@ -1,6 +1,7 @@
 import React from 'react';
 import { Scissors, Grid } from 'lucide-react';
 import type { ProjectSummary, WindowWithCalc } from '../types';
+import { fmtM2 } from '../utils/format';
 
 interface GlassSummaryTableProps {
   summary: ProjectSummary;
@@ -25,7 +26,7 @@ export const GlassSummaryTable: React.FC<GlassSummaryTableProps> = ({
             </h3>
           </div>
           <span className="text-xs font-mono text-sky-400 font-semibold">
-            Toplam: {summary.total_glass_area_m2.toFixed(3)} m²
+            Toplam: {fmtM2(summary.total_glass_area_m2)} m²
           </span>
         </div>
 
@@ -57,7 +58,7 @@ export const GlassSummaryTable: React.FC<GlassSummaryTableProps> = ({
                       {row.count}
                     </td>
                     <td className="px-4 py-2.5 text-right font-mono text-slate-200">
-                      {row.total_area_m2.toFixed(3)}
+                      {fmtM2(row.total_area_m2, 3)}
                     </td>
                   </tr>
                 ))
@@ -113,7 +114,7 @@ export const GlassSummaryTable: React.FC<GlassSummaryTableProps> = ({
                           : 'hover:bg-slate-800/50'
                       }`}
                     >
-                      <td className="px-3 py-2.5 font-semibold text-slate-100">
+                      <td className="px-3 py-2.5 font-semibold text-slate-100 whitespace-nowrap">
                         {w.label}
                         {w.quantity > 1 && (
                           <span className="ml-1 text-[10px] text-blue-400">×{w.quantity}</span>
@@ -122,7 +123,7 @@ export const GlassSummaryTable: React.FC<GlassSummaryTableProps> = ({
                       <td className="px-3 py-2.5 text-slate-300">
                         {floorLabel} / {w.facade}
                       </td>
-                      <td className="px-3 py-2.5 font-mono text-slate-400">
+                      <td className="px-3 py-2.5 font-mono text-slate-400 whitespace-nowrap">
                         {w.opening_width_mm}×{w.opening_height_mm}
                       </td>
                       <td className="px-3 py-2.5 font-mono text-sky-300">
@@ -131,7 +132,7 @@ export const GlassSummaryTable: React.FC<GlassSummaryTableProps> = ({
                           .join(', ')}
                       </td>
                       <td className="px-3 py-2.5 text-right font-mono text-slate-200">
-                        {w.calculation.total_glass_m2.toFixed(2)}
+                        {fmtM2(w.calculation.total_glass_m2)}
                       </td>
                     </tr>
                   );

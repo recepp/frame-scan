@@ -9,6 +9,7 @@ import { WindowDetailPanel } from './WindowDetailPanel';
 import { GlassSummaryTable } from './GlassSummaryTable';
 import { PricingSummaryCard } from './PricingSummaryCard';
 import { Footer } from './Footer';
+import { fmtM2 } from '../utils/format';
 
 export const ShareReportView: React.FC = () => {
   const { token } = useParams<{ token: string }>();
@@ -102,8 +103,8 @@ export const ShareReportView: React.FC = () => {
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
           <KpiCard label="Toplam Pencere" value={`${summary.total_window_units} Adet`} />
           <KpiCard label="Toplam Cam Parça" value={`${summary.total_glass_panes} Adet`} />
-          <KpiCard label="Net Cam Alanı" value={`${summary.total_glass_area_m2.toFixed(3)} m²`} highlight />
-          <KpiCard label="Kaba Boşluk Alanı" value={`${summary.total_opening_area_m2.toFixed(3)} m²`} />
+          <KpiCard label="Net Cam Alanı" value={`${fmtM2(summary.total_glass_area_m2)} m²`} highlight />
+          <KpiCard label="Kaba Boşluk Alanı" value={`${fmtM2(summary.total_opening_area_m2)} m²`} />
         </div>
 
         {/* Full-width Visualizer + Detail Panel Below */}

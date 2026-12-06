@@ -124,3 +124,37 @@ func TestCalculateWindowGlass_ValidationErrors(t *testing.T) {
 	}
 }
 
+func TestCalculateWindowGlass_FrenchBalconyAndTriple(t *testing.T) {
+	p := testRehauProfile()
+
+	// French Triple (3 upper bays + 1 bottom fixed parapet = 4 panes)
+	res, err := CalculateWindowGlass(2100, 2150, p, OpeningFrenchTriple, 1)
+	if err != nil {
+		t.Fatalf("french triple failed: %v", err)
+	}
+	if !res.HasTransom || res.Columns != 3 || len(res.Panes) != 4 {
+		t.Fatalf("expected HasTransom=true, Columns=3, 4 panes; got transom=%v cols=%d panes=%d", res.HasTransom, res.Columns, len(res.Panes))
+	}
+	if res.TotalProfileMtul <= 0 || res.TotalGlassM2 <= 0 {
+		t.Fatalf("expected positive mtul and glass m2")
+	}
+
+	// French Double (2 upper operable sashes + 1 bottom fixed = 3 panes)
+	res2, err := CalculateWindowGlass(1620, 2150, p, OpeningFrenchDouble, 2)
+	if err != nil {
+		t.Fatalf("french double failed: %v", err)
+	}
+	if !res2.HasTransom || res2.Columns != 2 || len(res2.Panes) != 3 || res2.TotalPaneCount != 6 {
+		t.Fatalf("unexpected french double result: cols=%d panes=%d total=%d", res2.Columns, len(res2.Panes), res2.TotalPaneCount)
+	}
+
+	// Sliding double
+	res3, err := CalculateWindowGlass(2000, 2100, p, OpeningSlidingDouble, 1)
+	if err != nil {
+		t.Fatalf("sliding double failed: %v", err)
+	}
+	if res3.Columns != 2 || len(res3.Panes) != 2 {
+		t.Fatalf("unexpected sliding double result")
+	}
+}
+

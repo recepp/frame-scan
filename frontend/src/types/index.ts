@@ -19,7 +19,12 @@ export type OpeningType =
   | 'tilt_turn'
   | 'vasistas'
   | 'double_casement'
-  | 'fixed_plus_sash';
+  | 'fixed_plus_sash'
+  | 'french_single'
+  | 'french_double'
+  | 'french_triple'
+  | 'triple_center_sash'
+  | 'sliding_double';
 
 export interface PVCProfile {
   id: number;
@@ -77,6 +82,10 @@ export interface CalculationResult {
   frame_inner_w_mm: number;
   frame_inner_h_mm: number;
   has_mullion: boolean;
+  mullion_count: number;
+  has_transom: boolean;
+  lower_bay_height_mm: number;
+  columns: number;
   mullion_width_mm: number;
   frame_mtul: number;
   mullion_mtul: number;
@@ -168,5 +177,10 @@ export const OPENING_OPTIONS: { value: OpeningType; label: string }[] = [
   { value: 'vasistas', label: 'Vasistas (Üstten Açılım)' },
   { value: 'double_casement', label: 'Çift Kanat + Orta Kayıt' },
   { value: 'fixed_plus_sash', label: 'Sabit + Açılır Kanat' },
+  { value: 'triple_center_sash', label: 'Üç Gözlü (Sabit + Açılır + Sabit)' },
+  { value: 'french_single', label: 'Fransız Balkon (Tek Kanat + Alt Sabit)' },
+  { value: 'french_double', label: 'Fransız Balkon (Çift Kanat + Alt Sabit)' },
+  { value: 'french_triple', label: 'Fransız Balkon (3 Göz + Alt Sabit)' },
+  { value: 'sliding_double', label: 'Sürme Sistem (Çift Kanat)' },
 ];
 

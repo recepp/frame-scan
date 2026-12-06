@@ -25,17 +25,32 @@ func ValidFacade(f Facade) bool {
 type OpeningType string
 
 const (
-	OpeningFixed          OpeningType = "fixed"           // Sabit
-	OpeningSingleCasement OpeningType = "single_casement" // Tek Açılım
-	OpeningTiltTurn       OpeningType = "tilt_turn"       // Çift Açılım (Tek Kanat)
-	OpeningVasistas       OpeningType = "vasistas"        // Vasistas (Üstten Açılım)
-	OpeningDoubleCasement OpeningType = "double_casement" // Çift Kanat + Orta Kayıt
-	OpeningFixedPlusSash  OpeningType = "fixed_plus_sash" // Sabit + Açılır Kanat (Orta Kayıtlı)
+	OpeningFixed            OpeningType = "fixed"              // Sabit
+	OpeningSingleCasement   OpeningType = "single_casement"    // Tek Açılım
+	OpeningTiltTurn         OpeningType = "tilt_turn"          // Çift Açılım (Tek Kanat)
+	OpeningVasistas         OpeningType = "vasistas"           // Vasistas (Üstten Açılım)
+	OpeningDoubleCasement   OpeningType = "double_casement"    // Çift Kanat + Orta Kayıt
+	OpeningFixedPlusSash    OpeningType = "fixed_plus_sash"    // Sabit + Açılır Kanat (Orta Kayıtlı)
+	OpeningFrenchSingle     OpeningType = "french_single"      // Fransız Balkon (Tek Kanat + Alt Sabit)
+	OpeningFrenchDouble     OpeningType = "french_double"      // Fransız Balkon (Çift Kanat + Alt Sabit)
+	OpeningFrenchTriple     OpeningType = "french_triple"      // Fransız Balkon (3 Göz + Alt Sabit)
+	OpeningTripleCenterSash OpeningType = "triple_center_sash" // Üç Gözlü (Sabit + Açılır + Sabit)
+	OpeningSlidingDouble    OpeningType = "sliding_double"     // Sürme Sistem (Çift Kanat)
 )
 
 func ValidOpeningType(o OpeningType) bool {
 	switch o {
-	case OpeningFixed, OpeningSingleCasement, OpeningTiltTurn, OpeningVasistas, OpeningDoubleCasement, OpeningFixedPlusSash:
+	case OpeningFixed,
+		OpeningSingleCasement,
+		OpeningTiltTurn,
+		OpeningVasistas,
+		OpeningDoubleCasement,
+		OpeningFixedPlusSash,
+		OpeningFrenchSingle,
+		OpeningFrenchDouble,
+		OpeningFrenchTriple,
+		OpeningTripleCenterSash,
+		OpeningSlidingDouble:
 		return true
 	default:
 		return false
@@ -56,6 +71,16 @@ func OpeningTypeLabelTR(o OpeningType) string {
 		return "Çift Kanat + Orta Kayıt"
 	case OpeningFixedPlusSash:
 		return "Sabit + Açılır Kanat"
+	case OpeningFrenchSingle:
+		return "Fransız Balkon (Tek Kanat + Alt Sabit)"
+	case OpeningFrenchDouble:
+		return "Fransız Balkon (Çift Kanat + Alt Sabit)"
+	case OpeningFrenchTriple:
+		return "Fransız Balkon (3 Göz + Alt Sabit)"
+	case OpeningTripleCenterSash:
+		return "Üç Gözlü (Sabit + Açılır + Sabit)"
+	case OpeningSlidingDouble:
+		return "Sürme Sistem (Çift Kanat)"
 	default:
 		return string(o)
 	}
@@ -161,6 +186,10 @@ type CalculationResult struct {
 	FrameInnerWMM    int           `json:"frame_inner_w_mm"`
 	FrameInnerHMM    int           `json:"frame_inner_h_mm"`
 	HasMullion       bool          `json:"has_mullion"`
+	MullionCount     int           `json:"mullion_count"`      // Vertical mullions (0, 1, or 2)
+	HasTransom       bool          `json:"has_transom"`        // Horizontal lower transom (Fransız balkon)
+	LowerBayHeightMM int           `json:"lower_bay_height_mm"` // Bottom fixed glass bay height if HasTransom
+	Columns          int           `json:"columns"`            // Upper bay columns (1, 2, or 3)
 	MullionWidthMM   int           `json:"mullion_width_mm"`
 	FrameMtul        float64       `json:"frame_mtul"`         // Kasa toplam mtül (adet dahil)
 	MullionMtul      float64       `json:"mullion_mtul"`       // Orta kayıt toplam mtül (adet dahil)

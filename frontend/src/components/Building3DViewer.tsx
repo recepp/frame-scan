@@ -312,12 +312,34 @@ export const Building3DViewer: React.FC<Building3DViewerProps> = ({
       rightBar.position.set(wM / 2 - frameThick / 2, 0, 0);
       group.add(topBar, botBar, leftBar, rightBar);
 
-      if (win.calculation.has_mullion) {
-        const mullion = new THREE.Mesh(
-          new THREE.BoxGeometry(0.08, hM - frameThick * 2, frameDepth * 0.9),
+      // Horizontal transom for French balconies
+      const transomY = -hM / 2 + hM * 0.36;
+      if (win.calculation.has_transom) {
+        const transom = new THREE.Mesh(
+          new THREE.BoxGeometry(wM - frameThick * 2, 0.075, frameDepth * 0.92),
           frameMat
         );
-        group.add(mullion);
+        transom.position.set(0, transomY, 0);
+        group.add(transom);
+      }
+
+      // 1 or 2 vertical mullions
+      const mCount = win.calculation.mullion_count || (win.calculation.has_mullion ? 1 : 0);
+      if (mCount > 0) {
+        const upperTop = hM / 2 - frameThick;
+        const upperBot = win.calculation.has_transom ? transomY : -hM / 2 + frameThick;
+        const mullionH = upperTop - upperBot;
+        const mullionCenterY = (upperTop + upperBot) / 2;
+        const innerSpan = wM - frameThick * 2;
+        for (let m = 1; m <= mCount; m++) {
+          const xPos = -innerSpan / 2 + (innerSpan * m) / (mCount + 1);
+          const mullion = new THREE.Mesh(
+            new THREE.BoxGeometry(0.075, mullionH, frameDepth * 0.9),
+            frameMat
+          );
+          mullion.position.set(xPos, mullionCenterY, 0);
+          group.add(mullion);
+        }
       }
 
       const glassMat = new THREE.MeshPhysicalMaterial({

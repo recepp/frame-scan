@@ -423,27 +423,69 @@ func renderCADPositionsRowPNG(windows []domain.WindowWithCalc) ([]byte, error) {
 		ix0, iy0, ix1, iy1 := x0+pad, y0+pad, x1-pad, y1-pad
 		strokeRect(img, ix0, iy0, ix1, iy1, ink)
 
-		// Draw panes & mullion
-		if w.Calculation.HasMullion && len(w.Calculation.Panes) >= 2 {
-			mid := (ix0 + ix1) / 2
-			mHalf := 4
-			drawCADPane(img, ix0, iy0, mid-mHalf, iy1, w.Calculation.Panes[0], w.OpeningType, true, glassSpec, ink, glassTint, blueInk)
-			drawCADPane(img, mid+mHalf, iy0, ix1, iy1, w.Calculation.Panes[1], w.OpeningType, false, glassSpec, ink, glassTint, blueInk)
-			// Vertical mullion double lines
-			fillRect(img, mid-mHalf, iy0, mid+mHalf, iy1, white)
-			strokeRect(img, mid-mHalf, iy0, mid+mHalf, iy1, ink)
-			drawLine(img, mid, iy0, mid, iy1, dimInk)
+		// Draw panes, optional horizontal transom (French balcony), and 1/2/3 vertical bays
+		upperY1 := iy1
+		upperPanes := w.Calculation.Panes
+		if w.Calculation.HasTransom && len(w.Calculation.Panes) >= 2 {
+			transomY := iy0 + int(float64(iy1-iy0)*0.63)
+			tHalf := 4
+			upperY1 = transomY - tHalf
+			lowerY0 := transomY + tHalf
+			bottomPane := w.Calculation.Panes[len(w.Calculation.Panes)-1]
+			upperPanes = w.Calculation.Panes[:len(w.Calculation.Panes)-1]
 
-			// Sub-bay horizontal dimension line (first bottom row)
-			dimBayY := y1 + 14
-			drawDimH(img, x0, mid, dimBayY, fmt.Sprintf("%d", w.Calculation.FrameOuterWMM/2), dimInk)
-			drawDimH(img, mid, x1, dimBayY, fmt.Sprintf("%d", w.Calculation.FrameOuterWMM-w.Calculation.FrameOuterWMM/2), dimInk)
-			// Overall horizontal dimension line (second bottom row)
-			drawDimH(img, x0, x1, y1+32, fmt.Sprintf("%d", w.Calculation.FrameOuterWMM), ink)
-		} else if len(w.Calculation.Panes) > 0 {
-			drawCADPane(img, ix0, iy0, ix1, iy1, w.Calculation.Panes[0], w.OpeningType, w.HingeSide != "right", glassSpec, ink, glassTint, blueInk)
-			// Overall horizontal dimension line
+			// Draw lower fixed French glass parapet
+			drawCADPane(img, ix0, lowerY0, ix1, iy1, bottomPane, domain.OpeningFixed, true, glassSpec, ink, glassTint, blueInk)
+			// Horizontal transom bar
+			fillRect(img, ix0, transomY-tHalf, ix1, transomY+tHalf, white)
+			strokeRect(img, ix0, transomY-tHalf, ix1, transomY+tHalf, ink)
+			drawLine(img, ix0, transomY, ix1, transomY, dimInk)
+		}
+
+		cols := w.Calculation.Columns
+		if cols < 1 {
+			cols = 1
+		}
+		if cols > len(upperPanes) && len(upperPanes) > 0 {
+			cols = len(upperPanes)
+		}
+
+		if cols == 1 && len(upperPanes) >= 1 {
+			drawCADPane(img, ix0, iy0, ix1, upperY1, upperPanes[0], w.OpeningType, w.HingeSide != "right", glassSpec, ink, glassTint, blueInk)
 			drawDimH(img, x0, x1, y1+20, fmt.Sprintf("%d", w.Calculation.FrameOuterWMM), ink)
+		} else if cols >= 2 {
+			mHalf := 3
+			innerSpan := ix1 - ix0
+			colStep := innerSpan / cols
+			for c := 0; c < cols; c++ {
+				bx0 := ix0 + c*colStep
+				bx1 := ix0 + (c+1)*colStep
+				if c == cols-1 {
+					bx1 = ix1
+				}
+				if c > 0 {
+					bx0 += mHalf
+				}
+				if c < cols-1 {
+					bx1 -= mHalf
+				}
+				hingeLeft := c == 0 || (cols == 3 && c == 1)
+				drawCADPane(img, bx0, iy0, bx1, upperY1, upperPanes[c], w.OpeningType, hingeLeft, glassSpec, ink, glassTint, blueInk)
+
+				// Vertical mullion between columns
+				if c < cols-1 {
+					mx := ix0 + (c+1)*colStep
+					fillRect(img, mx-mHalf, iy0, mx+mHalf, upperY1, white)
+					strokeRect(img, mx-mHalf, iy0, mx+mHalf, upperY1, ink)
+					drawLine(img, mx, iy0, mx, upperY1, dimInk)
+				}
+
+				// Sub-bay horizontal dimension line
+				subW := w.Calculation.FrameOuterWMM / cols
+				drawDimH(img, x0+c*((x1-x0)/cols), x0+(c+1)*((x1-x0)/cols), y1+14, fmt.Sprintf("%d", subW), dimInk)
+			}
+			// Overall horizontal dimension line
+			drawDimH(img, x0, x1, y1+32, fmt.Sprintf("%d", w.Calculation.FrameOuterWMM), ink)
 		}
 
 		// Right vertical dimension line (Frame Outer Height)

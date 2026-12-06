@@ -93,40 +93,108 @@ export const WindowDetailPanel: React.FC<WindowDetailPanelProps> = ({
               strokeWidth="1.5"
               rx="2"
             />
-            {/* Inner Opening */}
-            {calc.has_mullion && calc.panes.length === 2 ? (
-              <>
-                <rect x="68" y="42" width="88" height="86" fill="#0ea5e9" fillOpacity="0.3" stroke="#0284c7" strokeWidth="1" />
-                <rect x="156" y="42" width="8" height="86" fill="#cbd5e1" stroke="#334155" strokeWidth="1" />
-                <rect x="164" y="42" width="88" height="86" fill="#0ea5e9" fillOpacity="0.3" stroke="#0284c7" strokeWidth="1" />
-                <text x="112" y="83" textAnchor="middle" fill="#e0f2fe" fontSize="10" fontWeight="700">
-                  {calc.panes[0].width_mm}×{calc.panes[0].height_mm}
-                </text>
-                <text x="112" y="96" textAnchor="middle" fill="#7dd3fc" fontSize="8">
-                  {calc.panes[0].role}
-                </text>
-                <text x="208" y="83" textAnchor="middle" fill="#e0f2fe" fontSize="10" fontWeight="700">
-                  {calc.panes[1].width_mm}×{calc.panes[1].height_mm}
-                </text>
-                <text x="208" y="96" textAnchor="middle" fill="#7dd3fc" fontSize="8">
-                  {calc.panes[1].role}
-                </text>
-              </>
-            ) : (
-              <>
-                <rect x="68" y="42" width="184" height="86" fill="#0ea5e9" fillOpacity="0.3" stroke="#0284c7" strokeWidth="1" />
-                {calc.panes[0] && (
-                  <>
-                    <text x="160" y="83" textAnchor="middle" fill="#e0f2fe" fontSize="12" fontWeight="700">
-                      {calc.panes[0].width_mm} × {calc.panes[0].height_mm} mm
-                    </text>
-                    <text x="160" y="98" textAnchor="middle" fill="#7dd3fc" fontSize="9">
-                      {calc.panes[0].role} ({calc.panes[0].area_m2} m²)
-                    </text>
-                  </>
-                )}
-              </>
-            )}
+            {/* Inner Opening (1/2/3 cols + optional French lower transom) */}
+            {(() => {
+              const hasTransom = calc.has_transom && calc.panes.length >= 2;
+              const ix = 68;
+              const iy = 42;
+              const iw = 184;
+              const ih = 86;
+              const transomH = hasTransom ? 26 : 0;
+              const transomGap = hasTransom ? 5 : 0;
+              const upperH = ih - transomH - transomGap;
+              const upperPanes = hasTransom ? calc.panes.slice(0, calc.panes.length - 1) : calc.panes;
+              const bottomPane = hasTransom ? calc.panes[calc.panes.length - 1] : null;
+              const cols = Math.max(1, upperPanes.length);
+              const gap = cols > 1 ? 6 : 0;
+              const colW = (iw - gap * (cols - 1)) / cols;
+
+              return (
+                <>
+                  {upperPanes.map((pane, idx) => {
+                    const px = ix + idx * (colW + gap);
+                    return (
+                      <g key={pane.index}>
+                        <rect
+                          x={px}
+                          y={iy}
+                          width={colW}
+                          height={upperH}
+                          fill="#0ea5e9"
+                          fillOpacity="0.3"
+                          stroke="#0284c7"
+                          strokeWidth="1"
+                        />
+                        <text
+                          x={px + colW / 2}
+                          y={iy + upperH / 2 - 2}
+                          textAnchor="middle"
+                          fill="#e0f2fe"
+                          fontSize={cols === 3 ? '8' : cols === 2 ? '9.5' : '11.5'}
+                          fontWeight="700"
+                        >
+                          {pane.width_mm}×{pane.height_mm}
+                        </text>
+                        <text
+                          x={px + colW / 2}
+                          y={iy + upperH / 2 + 10}
+                          textAnchor="middle"
+                          fill="#7dd3fc"
+                          fontSize={cols === 3 ? '6.5' : '8'}
+                        >
+                          {pane.role}
+                        </text>
+                        {idx < cols - 1 && (
+                          <rect
+                            x={px + colW}
+                            y={iy}
+                            width={gap}
+                            height={upperH}
+                            fill="#cbd5e1"
+                            stroke="#334155"
+                            strokeWidth="0.8"
+                          />
+                        )}
+                      </g>
+                    );
+                  })}
+
+                  {hasTransom && bottomPane && (
+                    <g>
+                      <rect
+                        x={ix}
+                        y={iy + upperH}
+                        width={iw}
+                        height={transomGap}
+                        fill="#cbd5e1"
+                        stroke="#334155"
+                        strokeWidth="0.8"
+                      />
+                      <rect
+                        x={ix}
+                        y={iy + upperH + transomGap}
+                        width={iw}
+                        height={transomH}
+                        fill="#0ea5e9"
+                        fillOpacity="0.25"
+                        stroke="#0284c7"
+                        strokeWidth="1"
+                      />
+                      <text
+                        x={ix + iw / 2}
+                        y={iy + upperH + transomGap + transomH / 2 + 3}
+                        textAnchor="middle"
+                        fill="#e0f2fe"
+                        fontSize="9"
+                        fontWeight="700"
+                      >
+                        {bottomPane.width_mm}×{bottomPane.height_mm} (Alt Sabit)
+                      </text>
+                    </g>
+                  )}
+                </>
+              );
+            })()}
 
             {/* Top Dimension (Rough Opening Width) */}
             <text x="160" y="14" textAnchor="middle" fill="#94a3b8" fontSize="9.5" fontWeight="600">

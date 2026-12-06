@@ -195,7 +195,27 @@ export const WindowFormModal: React.FC<WindowFormModalProps> = ({
               <label className="block text-xs text-slate-400 mb-1">Açılım Tipi</label>
               <select
                 value={openingType}
-                onChange={(e) => setOpeningType(e.target.value as OpeningType)}
+                onChange={(e) => {
+                  const next = e.target.value as OpeningType;
+                  setOpeningType(next);
+                  // Suggest realistic standard mm dimensions when choosing French balcony / triple / sliding
+                  if (next === 'french_single') {
+                    setOpeningWidth(1000);
+                    setOpeningHeight(2150);
+                  } else if (next === 'french_double') {
+                    setOpeningWidth(1600);
+                    setOpeningHeight(2150);
+                  } else if (next === 'french_triple') {
+                    setOpeningWidth(2100);
+                    setOpeningHeight(2150);
+                  } else if (next === 'triple_center_sash') {
+                    setOpeningWidth(2100);
+                    setOpeningHeight(1400);
+                  } else if (next === 'sliding_double') {
+                    setOpeningWidth(2000);
+                    setOpeningHeight(2100);
+                  }
+                }}
                 className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-100 focus:outline-none focus:border-blue-500"
               >
                 {OPENING_OPTIONS.map((opt) => (

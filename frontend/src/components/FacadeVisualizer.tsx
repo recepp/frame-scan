@@ -330,54 +330,79 @@ export const FacadeVisualizer: React.FC<FacadeVisualizerProps> = ({
                   rx="1.5"
                 />
 
-                {/* Panes (with optional vertical mullion) */}
-                {win.calculation.has_mullion && win.calculation.panes.length === 2 ? (
-                  <>
-                    <PaneSVG
-                      x={ix}
-                      y={iy}
-                      w={iw / 2 - 2}
-                      h={ih}
-                      pane={win.calculation.panes[0]}
-                      openingType={win.opening_type}
-                      isLeft={true}
-                      selected={isSelected}
-                    />
-                    {/* Mullion */}
-                    <rect
-                      x={ix + iw / 2 - 2}
-                      y={iy}
-                      width={4}
-                      height={ih}
-                      fill={win.profile?.color_hex || '#cbd5e1'}
-                      stroke="#475569"
-                      strokeWidth="0.8"
-                    />
-                    <PaneSVG
-                      x={ix + iw / 2 + 2}
-                      y={iy}
-                      w={iw / 2 - 2}
-                      h={ih}
-                      pane={win.calculation.panes[1]}
-                      openingType={win.opening_type}
-                      isLeft={false}
-                      selected={isSelected}
-                    />
-                  </>
-                ) : (
-                  win.calculation.panes[0] && (
-                    <PaneSVG
-                      x={ix}
-                      y={iy}
-                      w={iw}
-                      h={ih}
-                      pane={win.calculation.panes[0]}
-                      openingType={win.opening_type}
-                      isLeft={win.hinge_side !== 'right'}
-                      selected={isSelected}
-                    />
-                  )
-                )}
+                {/* Panes (supports 1/2/3 columns and optional French balcony lower transom) */}
+                {(() => {
+                  const hasTransom = win.calculation.has_transom && win.calculation.panes.length >= 2;
+                  const transomH = hasTransom ? ih * 0.35 : 0;
+                  const transomGap = hasTransom ? 3.5 : 0;
+                  const upperH = ih - transomH - transomGap;
+                  const upperPanes = hasTransom
+                    ? win.calculation.panes.slice(0, win.calculation.panes.length - 1)
+                    : win.calculation.panes;
+                  const bottomPane = hasTransom
+                    ? win.calculation.panes[win.calculation.panes.length - 1]
+                    : null;
+                  const cols = Math.max(1, upperPanes.length);
+                  const mGap = cols > 1 ? 3 : 0;
+                  const colW = (iw - mGap * (cols - 1)) / cols;
+
+                  return (
+                    <>
+                      {upperPanes.map((pane, idx) => {
+                        const px = ix + idx * (colW + mGap);
+                        return (
+                          <React.Fragment key={pane.index}>
+                            <PaneSVG
+                              x={px}
+                              y={iy}
+                              w={colW}
+                              h={upperH}
+                              pane={pane}
+                              openingType={win.opening_type}
+                              isLeft={cols === 1 ? win.hinge_side !== 'right' : idx === 0 || (cols === 3 && idx === 1)}
+                              selected={isSelected}
+                            />
+                            {idx < cols - 1 && (
+                              <rect
+                                x={px + colW}
+                                y={iy}
+                                width={mGap}
+                                height={upperH}
+                                fill={win.profile?.color_hex || '#cbd5e1'}
+                                stroke="#475569"
+                                strokeWidth="0.6"
+                              />
+                            )}
+                          </React.Fragment>
+                        );
+                      })}
+
+                      {hasTransom && bottomPane && (
+                        <>
+                          <rect
+                            x={ix}
+                            y={iy + upperH}
+                            width={iw}
+                            height={transomGap}
+                            fill={win.profile?.color_hex || '#cbd5e1'}
+                            stroke="#475569"
+                            strokeWidth="0.6"
+                          />
+                          <PaneSVG
+                            x={ix}
+                            y={iy + upperH + transomGap}
+                            w={iw}
+                            h={transomH}
+                            pane={bottomPane}
+                            openingType="fixed"
+                            isLeft={true}
+                            selected={isSelected}
+                          />
+                        </>
+                      )}
+                    </>
+                  );
+                })()}
 
                 {/* Window Code Badge (top-left) */}
                 <rect

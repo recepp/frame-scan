@@ -73,8 +73,20 @@ func CalculateWindowGlass(openingWMM, openingHMM int, profile PVCProfile, openin
 		FrameOuterHMM:    frameOuterH,
 		FrameInnerWMM:    frameInnerW,
 		FrameInnerHMM:    frameInnerH,
+		Columns:          1,
 		OpeningTypeLabel: OpeningTypeLabelTR(openingType),
 	}
+
+	sashDims := func(bayW, bayH int) (int, int, int, int) {
+		sw := bayW + 2*profile.SashOverlapMM
+		sh := bayH + 2*profile.SashOverlapMM
+		gw := sw - 2*profile.SashWidthMM - profile.GlassClearanceMM
+		gh := sh - 2*profile.SashWidthMM - profile.GlassClearanceMM
+		return sw, sh, gw, gh
+	}
+
+	mullionMtulSingle := 0.0
+	sashMtulSingle := 0.0
 
 	switch openingType {
 	case OpeningFixed:
@@ -100,13 +112,11 @@ func CalculateWindowGlass(openingWMM, openingHMM int, profile PVCProfile, openin
 		}
 
 	case OpeningSingleCasement, OpeningTiltTurn, OpeningVasistas:
-		sashOuterW := frameInnerW + 2*profile.SashOverlapMM
-		sashOuterH := frameInnerH + 2*profile.SashOverlapMM
-		gw := sashOuterW - 2*profile.SashWidthMM - profile.GlassClearanceMM
-		gh := sashOuterH - 2*profile.SashWidthMM - profile.GlassClearanceMM
+		sashOuterW, sashOuterH, gw, gh := sashDims(frameInnerW, frameInnerH)
 		if gw <= 0 || gh <= 0 {
 			return CalculationResult{}, ErrOpeningTooSmall
 		}
+		sashMtulSingle = 2.0 * float64(sashOuterW+sashOuterH) / 1000.0
 		steps = append(steps,
 			FormulaStep{
 				Label:      "Kanat Dış Eni",
@@ -133,21 +143,29 @@ func CalculateWindowGlass(openingWMM, openingHMM int, profile PVCProfile, openin
 			{Index: 1, Role: OpeningTypeLabelTR(openingType), WidthMM: gw, HeightMM: gh, AreaM2: areaM2(gw, gh), Operable: true},
 		}
 
-	case OpeningDoubleCasement:
-		res.HasMullion = true
-		res.MullionWidthMM = profile.MullionWidthMM
-		bayInnerW := (frameInnerW - profile.MullionWidthMM) / 2
-		sashOuterW := bayInnerW + 2*profile.SashOverlapMM
-		sashOuterH := frameInnerH + 2*profile.SashOverlapMM
-		gw := sashOuterW - 2*profile.SashWidthMM - profile.GlassClearanceMM
-		gh := sashOuterH - 2*profile.SashWidthMM - profile.GlassClearanceMM
+	case OpeningDoubleCasement, OpeningSlidingDouble:
+		res.HasMullion = openingType == OpeningDoubleCasement
+		if res.HasMullion {
+			res.MullionCount = 1
+			res.MullionWidthMM = profile.MullionWidthMM
+			mullionMtulSingle = float64(frameInnerH) / 1000.0
+		}
+		res.Columns = 2
+
+		mullionDeduct := 0
+		if res.HasMullion {
+			mullionDeduct = profile.MullionWidthMM
+		}
+		bayInnerW := (frameInnerW - mullionDeduct) / 2
+		sashOuterW, sashOuterH, gw, gh := sashDims(bayInnerW, frameInnerH)
 		if bayInnerW <= 0 || gw <= 0 || gh <= 0 {
 			return CalculationResult{}, ErrOpeningTooSmall
 		}
+		sashMtulSingle = 2.0 * (2.0 * float64(sashOuterW+sashOuterH) / 1000.0)
 		steps = append(steps,
 			FormulaStep{
-				Label:      "Göz İç Eni (Orta Kayıtlı)",
-				Expression: fmt.Sprintf("(%d - %d orta kayıt) / 2", frameInnerW, profile.MullionWidthMM),
+				Label:      "Göz İç Eni (2 Kanat)",
+				Expression: fmt.Sprintf("(%d - %d) / 2", frameInnerW, mullionDeduct),
 				ResultMM:   bayInnerW,
 			},
 			FormulaStep{
@@ -167,26 +185,31 @@ func CalculateWindowGlass(openingWMM, openingHMM int, profile PVCProfile, openin
 			},
 		)
 		paneArea := areaM2(gw, gh)
+		leftRole, rightRole := "Sol Kanat", "Sağ Kanat"
+		if openingType == OpeningSlidingDouble {
+			leftRole, rightRole = "Sol Sürme Kanat", "Sağ Sürme Kanat"
+		}
 		res.Panes = []GlassPane{
-			{Index: 1, Role: "Sol Kanat", WidthMM: gw, HeightMM: gh, AreaM2: paneArea, Operable: true},
-			{Index: 2, Role: "Sağ Kanat", WidthMM: gw, HeightMM: gh, AreaM2: paneArea, Operable: true},
+			{Index: 1, Role: leftRole, WidthMM: gw, HeightMM: gh, AreaM2: paneArea, Operable: true},
+			{Index: 2, Role: rightRole, WidthMM: gw, HeightMM: gh, AreaM2: paneArea, Operable: true},
 		}
 
 	case OpeningFixedPlusSash:
 		res.HasMullion = true
+		res.MullionCount = 1
+		res.Columns = 2
 		res.MullionWidthMM = profile.MullionWidthMM
+		mullionMtulSingle = float64(frameInnerH) / 1000.0
+
 		bayInnerW := (frameInnerW - profile.MullionWidthMM) / 2
 		fixedGW := bayInnerW - profile.GlassClearanceMM
 		fixedGH := frameInnerH - profile.GlassClearanceMM
-
-		sashOuterW := bayInnerW + 2*profile.SashOverlapMM
-		sashOuterH := frameInnerH + 2*profile.SashOverlapMM
-		sashGW := sashOuterW - 2*profile.SashWidthMM - profile.GlassClearanceMM
-		sashGH := sashOuterH - 2*profile.SashWidthMM - profile.GlassClearanceMM
+		sashOuterW, sashOuterH, sashGW, sashGH := sashDims(bayInnerW, frameInnerH)
 
 		if bayInnerW <= 0 || fixedGW <= 0 || fixedGH <= 0 || sashGW <= 0 || sashGH <= 0 {
 			return CalculationResult{}, ErrOpeningTooSmall
 		}
+		sashMtulSingle = 2.0 * float64(sashOuterW+sashOuterH) / 1000.0
 		steps = append(steps,
 			FormulaStep{
 				Label:      "Göz İç Eni (Orta Kayıtlı)",
@@ -213,6 +236,170 @@ func CalculateWindowGlass(openingWMM, openingHMM int, profile PVCProfile, openin
 			{Index: 1, Role: "Sabit Göz", WidthMM: fixedGW, HeightMM: fixedGH, AreaM2: areaM2(fixedGW, fixedGH), Operable: false},
 			{Index: 2, Role: "Açılır Kanat", WidthMM: sashGW, HeightMM: sashGH, AreaM2: areaM2(sashGW, sashGH), Operable: true},
 		}
+
+	case OpeningTripleCenterSash:
+		res.HasMullion = true
+		res.MullionCount = 2
+		res.Columns = 3
+		res.MullionWidthMM = profile.MullionWidthMM
+		mullionMtulSingle = 2.0 * float64(frameInnerH) / 1000.0
+
+		bayInnerW := (frameInnerW - 2*profile.MullionWidthMM) / 3
+		fixedGW := bayInnerW - profile.GlassClearanceMM
+		fixedGH := frameInnerH - profile.GlassClearanceMM
+		sashOuterW, sashOuterH, sashGW, sashGH := sashDims(bayInnerW, frameInnerH)
+
+		if bayInnerW <= 0 || fixedGW <= 0 || fixedGH <= 0 || sashGW <= 0 || sashGH <= 0 {
+			return CalculationResult{}, ErrOpeningTooSmall
+		}
+		sashMtulSingle = 2.0 * float64(sashOuterW+sashOuterH) / 1000.0
+		steps = append(steps,
+			FormulaStep{
+				Label:      "Göz İç Eni (3 Göz, 2 Kayıt)",
+				Expression: fmt.Sprintf("(%d - 2×%d orta kayıt) / 3", frameInnerW, profile.MullionWidthMM),
+				ResultMM:   bayInnerW,
+			},
+			FormulaStep{
+				Label:      "Yan Sabit Camlar (x2)",
+				Expression: fmt.Sprintf("(%d - %d) × (%d - %d)", bayInnerW, profile.GlassClearanceMM, frameInnerH, profile.GlassClearanceMM),
+				ResultMM:   fixedGW,
+			},
+			FormulaStep{
+				Label:      "Orta Açılır Kanat Cam Eni",
+				Expression: fmt.Sprintf("(%d + 2×%d) - 2×%d - %d", bayInnerW, profile.SashOverlapMM, profile.SashWidthMM, profile.GlassClearanceMM),
+				ResultMM:   sashGW,
+			},
+		)
+		res.Panes = []GlassPane{
+			{Index: 1, Role: "Sol Sabit", WidthMM: fixedGW, HeightMM: fixedGH, AreaM2: areaM2(fixedGW, fixedGH), Operable: false},
+			{Index: 2, Role: "Orta Açılır", WidthMM: sashGW, HeightMM: sashGH, AreaM2: areaM2(sashGW, sashGH), Operable: true},
+			{Index: 3, Role: "Sağ Sabit", WidthMM: fixedGW, HeightMM: fixedGH, AreaM2: areaM2(fixedGW, fixedGH), Operable: false},
+		}
+
+	case OpeningFrenchSingle, OpeningFrenchDouble, OpeningFrenchTriple:
+		// Standard Turkish French balcony: lower fixed parapet (~35% height, clamped 500..850mm) + horizontal transom + upper bays
+		res.HasTransom = true
+		res.MullionWidthMM = profile.MullionWidthMM
+		lowerH := int(math.Round(float64(frameInnerH) * 0.36))
+		if lowerH > 800 {
+			lowerH = 800
+		}
+		if lowerH < 250 {
+			lowerH = frameInnerH / 3
+		}
+		upperH := frameInnerH - profile.MullionWidthMM - lowerH
+		if upperH <= 0 || lowerH <= 0 {
+			return CalculationResult{}, ErrOpeningTooSmall
+		}
+		res.LowerBayHeightMM = lowerH
+
+		// Horizontal transom bar length
+		mullionMtulSingle = float64(frameInnerW) / 1000.0
+
+		// Bottom fixed glass pane (full width)
+		botGW := frameInnerW - profile.GlassClearanceMM
+		botGH := lowerH - profile.GlassClearanceMM
+		if botGW <= 0 || botGH <= 0 {
+			return CalculationResult{}, ErrOpeningTooSmall
+		}
+
+		steps = append(steps,
+			FormulaStep{
+				Label:      "Alt Sabit Parapet Yüksekliği",
+				Expression: fmt.Sprintf("Fransız yatay kayıt altı (~%d mm)", lowerH),
+				ResultMM:   lowerH,
+			},
+			FormulaStep{
+				Label:      "Üst Açılım Bölgesi Yüksekliği",
+				Expression: fmt.Sprintf("%d - %d (yatay kayıt) - %d (alt sabit)", frameInnerH, profile.MullionWidthMM, lowerH),
+				ResultMM:   upperH,
+			},
+		)
+
+		switch openingType {
+		case OpeningFrenchSingle:
+			res.Columns = 1
+			sashOuterW, sashOuterH, gw, gh := sashDims(frameInnerW, upperH)
+			if gw <= 0 || gh <= 0 {
+				return CalculationResult{}, ErrOpeningTooSmall
+			}
+			sashMtulSingle = 2.0 * float64(sashOuterW+sashOuterH) / 1000.0
+			steps = append(steps,
+				FormulaStep{
+					Label:      "Üst Kanat Net Cam",
+					Expression: fmt.Sprintf("(%d+2×%d)-2×%d-%d × (%d+2×%d)-2×%d-%d", frameInnerW, profile.SashOverlapMM, profile.SashWidthMM, profile.GlassClearanceMM, upperH, profile.SashOverlapMM, profile.SashWidthMM, profile.GlassClearanceMM),
+					ResultMM:   gw,
+				},
+			)
+			res.Panes = []GlassPane{
+				{Index: 1, Role: "Üst Kanat (Çift Açılım)", WidthMM: gw, HeightMM: gh, AreaM2: areaM2(gw, gh), Operable: true},
+				{Index: 2, Role: "Alt Sabit (Fransız)", WidthMM: botGW, HeightMM: botGH, AreaM2: areaM2(botGW, botGH), Operable: false},
+			}
+
+		case OpeningFrenchDouble:
+			res.HasMullion = true
+			res.MullionCount = 1
+			res.Columns = 2
+			mullionMtulSingle += float64(upperH) / 1000.0
+
+			bayW := (frameInnerW - profile.MullionWidthMM) / 2
+			sashOuterW, sashOuterH, gw, gh := sashDims(bayW, upperH)
+			if bayW <= 0 || gw <= 0 || gh <= 0 {
+				return CalculationResult{}, ErrOpeningTooSmall
+			}
+			sashMtulSingle = 2.0 * (2.0 * float64(sashOuterW+sashOuterH) / 1000.0)
+			steps = append(steps,
+				FormulaStep{
+					Label:      "Üst Göz Eni (2 Kanat)",
+					Expression: fmt.Sprintf("(%d - %d dikey kayıt) / 2", frameInnerW, profile.MullionWidthMM),
+					ResultMM:   bayW,
+				},
+				FormulaStep{
+					Label:      "Üst Kanatlar Net Cam (x2)",
+					Expression: fmt.Sprintf("%d × %d mm", gw, gh),
+					ResultMM:   gw,
+				},
+			)
+			pArea := areaM2(gw, gh)
+			res.Panes = []GlassPane{
+				{Index: 1, Role: "Üst Sol Kanat", WidthMM: gw, HeightMM: gh, AreaM2: pArea, Operable: true},
+				{Index: 2, Role: "Üst Sağ Kanat", WidthMM: gw, HeightMM: gh, AreaM2: pArea, Operable: true},
+				{Index: 3, Role: "Alt Sabit (Fransız)", WidthMM: botGW, HeightMM: botGH, AreaM2: areaM2(botGW, botGH), Operable: false},
+			}
+
+		case OpeningFrenchTriple:
+			res.HasMullion = true
+			res.MullionCount = 2
+			res.Columns = 3
+			mullionMtulSingle += 2.0 * float64(upperH) / 1000.0
+
+			bayW := (frameInnerW - 2*profile.MullionWidthMM) / 3
+			fixedGW := bayW - profile.GlassClearanceMM
+			fixedGH := upperH - profile.GlassClearanceMM
+			sashOuterW, sashOuterH, sashGW, sashGH := sashDims(bayW, upperH)
+			if bayW <= 0 || fixedGW <= 0 || fixedGH <= 0 || sashGW <= 0 || sashGH <= 0 {
+				return CalculationResult{}, ErrOpeningTooSmall
+			}
+			sashMtulSingle = 2.0 * float64(sashOuterW+sashOuterH) / 1000.0
+			steps = append(steps,
+				FormulaStep{
+					Label:      "Üst Göz Eni (3 Göz, 2 Kayıt)",
+					Expression: fmt.Sprintf("(%d - 2×%d dikey kayıt) / 3", frameInnerW, profile.MullionWidthMM),
+					ResultMM:   bayW,
+				},
+				FormulaStep{
+					Label:      "Üst Orta Kanat Net Cam",
+					Expression: fmt.Sprintf("%d × %d mm", sashGW, sashGH),
+					ResultMM:   sashGW,
+				},
+			)
+			res.Panes = []GlassPane{
+				{Index: 1, Role: "Üst Sol Sabit", WidthMM: fixedGW, HeightMM: fixedGH, AreaM2: areaM2(fixedGW, fixedGH), Operable: false},
+				{Index: 2, Role: "Üst Orta Kanat", WidthMM: sashGW, HeightMM: sashGH, AreaM2: areaM2(sashGW, sashGH), Operable: true},
+				{Index: 3, Role: "Üst Sağ Sabit", WidthMM: fixedGW, HeightMM: fixedGH, AreaM2: areaM2(fixedGW, fixedGH), Operable: false},
+				{Index: 4, Role: "Alt Sabit (Fransız)", WidthMM: botGW, HeightMM: botGH, AreaM2: areaM2(botGW, botGH), Operable: false},
+			}
+		}
 	}
 
 	var singleM2 float64
@@ -223,27 +410,6 @@ func CalculateWindowGlass(openingWMM, openingHMM int, profile PVCProfile, openin
 	// Calculate PVC profile running meters (mtül) per window × quantity
 	qtyF := float64(quantity)
 	frameMtulSingle := 2.0 * float64(frameOuterW+frameOuterH) / 1000.0
-	mullionMtulSingle := 0.0
-	if res.HasMullion {
-		mullionMtulSingle = float64(frameInnerH) / 1000.0
-	}
-	sashMtulSingle := 0.0
-	switch openingType {
-	case OpeningSingleCasement, OpeningTiltTurn, OpeningVasistas:
-		sashW := frameInnerW + 2*profile.SashOverlapMM
-		sashH := frameInnerH + 2*profile.SashOverlapMM
-		sashMtulSingle = 2.0 * float64(sashW+sashH) / 1000.0
-	case OpeningDoubleCasement:
-		bayW := (frameInnerW - profile.MullionWidthMM) / 2
-		sashW := bayW + 2*profile.SashOverlapMM
-		sashH := frameInnerH + 2*profile.SashOverlapMM
-		sashMtulSingle = 2.0 * (2.0 * float64(sashW+sashH) / 1000.0)
-	case OpeningFixedPlusSash:
-		bayW := (frameInnerW - profile.MullionWidthMM) / 2
-		sashW := bayW + 2*profile.SashOverlapMM
-		sashH := frameInnerH + 2*profile.SashOverlapMM
-		sashMtulSingle = 2.0 * float64(sashW+sashH) / 1000.0
-	}
 
 	res.FrameMtul = round2(frameMtulSingle * qtyF)
 	res.MullionMtul = round2(mullionMtulSingle * qtyF)

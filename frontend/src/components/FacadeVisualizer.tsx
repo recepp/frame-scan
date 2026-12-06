@@ -1,4 +1,5 @@
 import React from 'react';
+import { Plus } from 'lucide-react';
 import type { Facade, WindowWithCalc } from '../types';
 import { FACADES } from '../types';
 
@@ -9,6 +10,7 @@ interface FacadeVisualizerProps {
   onFacadeChange: (f: Facade) => void;
   selectedWindowId: number | null;
   onSelectWindow: (win: WindowWithCalc) => void;
+  onAddWindow?: () => void;
 }
 
 export const FacadeVisualizer: React.FC<FacadeVisualizerProps> = ({
@@ -18,6 +20,7 @@ export const FacadeVisualizer: React.FC<FacadeVisualizerProps> = ({
   onFacadeChange,
   selectedWindowId,
   onSelectWindow,
+  onAddWindow,
 }) => {
   const facadeWindows = windows.filter((w) => w.facade === activeFacade);
 
@@ -64,33 +67,45 @@ export const FacadeVisualizer: React.FC<FacadeVisualizerProps> = ({
           </p>
         </div>
 
-        <div className="flex items-center gap-1.5 bg-slate-950 p-1 rounded-lg border border-slate-800">
-          {FACADES.map((f) => {
-            const active = f === activeFacade;
-            return (
-              <button
-                key={f}
-                type="button"
-                onClick={() => onFacadeChange(f)}
-                className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors flex items-center gap-1.5 cursor-pointer ${
-                  active
-                    ? 'bg-blue-600 text-white shadow-sm'
-                    : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800'
-                }`}
-              >
-                <span>{f}</span>
-                <span
-                  className={`px-1.5 py-0.5 rounded text-[10px] ${
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-1.5 bg-slate-950 p-1 rounded-lg border border-slate-800">
+            {FACADES.map((f) => {
+              const active = f === activeFacade;
+              return (
+                <button
+                  key={f}
+                  type="button"
+                  onClick={() => onFacadeChange(f)}
+                  className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors flex items-center gap-1.5 cursor-pointer ${
                     active
-                      ? 'bg-blue-500/40 text-blue-50'
-                      : 'bg-slate-800 text-slate-400'
+                      ? 'bg-blue-600 text-white shadow-sm'
+                      : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800'
                   }`}
                 >
-                  {facadeCounts[f]}
-                </span>
-              </button>
-            );
-          })}
+                  <span>{f}</span>
+                  <span
+                    className={`px-1.5 py-0.5 rounded text-[10px] ${
+                      active
+                        ? 'bg-blue-500/40 text-blue-50'
+                        : 'bg-slate-800 text-slate-400'
+                    }`}
+                  >
+                    {facadeCounts[f]}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          {onAddWindow && (
+            <button
+              type="button"
+              onClick={onAddWindow}
+              className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold flex items-center gap-1 cursor-pointer shadow-sm"
+            >
+              <Plus className="w-3.5 h-3.5" /> Pencere Ekle
+            </button>
+          )}
         </div>
       </div>
 

@@ -13,6 +13,8 @@ import {
   Box,
   Layers,
   Shield,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
 import { api, getAuthToken, setAuthToken } from './api/client';
 import type {
@@ -46,6 +48,7 @@ const WorkspacePage: React.FC = () => {
   const [activeFacade, setActiveFacade] = useState<Facade>('Güney');
   const [viewMode, setViewMode] = useState<'3d' | '2d'>('3d');
   const [activeTab, setActiveTab] = useState<'workspace' | 'admin'>('workspace');
+  const [sidebarOpen, setSidebarOpen] = useState(true);
   const [selectedWindow, setSelectedWindow] = useState<WindowWithCalc | null>(null);
 
   const [showNewProject, setShowNewProject] = useState(false);
@@ -256,7 +259,21 @@ const WorkspacePage: React.FC = () => {
       {/* Top Navbar */}
       <header className="border-b border-slate-800 bg-slate-900/95 sticky top-0 z-30 backdrop-blur-xs">
         <div className="max-w-[1600px] mx-auto px-3 sm:px-6 min-h-14 py-2 flex items-center justify-between gap-2 sm:gap-4">
-          <div className="flex items-center gap-2.5 min-w-0">
+          <div className="flex items-center gap-2 min-w-0">
+            {activeTab === 'workspace' && (
+              <button
+                type="button"
+                onClick={() => setSidebarOpen((v) => !v)}
+                title={sidebarOpen ? 'Sol Menüyü Gizle' : 'Şantiyeler ve Profilleri Aç'}
+                className="p-1.5 rounded-lg bg-slate-800/90 hover:bg-slate-700 border border-slate-700 text-slate-200 flex items-center gap-1 cursor-pointer shrink-0 transition-colors"
+              >
+                {sidebarOpen ? (
+                  <ChevronLeft className="w-4 h-4 text-sky-400" />
+                ) : (
+                  <ChevronRight className="w-4 h-4 text-sky-400" />
+                )}
+              </button>
+            )}
             <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-blue-500 to-sky-400 flex items-center justify-center shadow-sm shrink-0">
               <Building2 className="w-4.5 h-4.5 text-slate-950" />
             </div>
@@ -292,14 +309,6 @@ const WorkspacePage: React.FC = () => {
             {/* Desktop Action Buttons */}
             {activeTab === 'workspace' && summary && (
               <div className="hidden sm:flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setShowWindowModal(true)}
-                  className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
-                >
-                  <Plus className="w-3.5 h-3.5" /> Pencere Ekle
-                </button>
-
                 <a
                   href={api.getProjectPDFUrl(summary.project.id)}
                   target="_blank"
@@ -346,21 +355,12 @@ const WorkspacePage: React.FC = () => {
 
         {/* Mobile Action Bar */}
         {activeTab === 'workspace' && summary && (
-          <div className="sm:hidden border-t border-slate-800/80 px-3 py-2 grid grid-cols-3 gap-2 bg-slate-900/95">
-            <button
-              type="button"
-              onClick={() => setShowWindowModal(true)}
-              className="py-2 px-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold flex items-center justify-center gap-1 cursor-pointer"
-            >
-              <Plus className="w-3.5 h-3.5 shrink-0" />
-              <span className="truncate">Pencere</span>
-            </button>
-
+          <div className="sm:hidden border-t border-slate-800/80 px-3 py-2 grid grid-cols-2 gap-2 bg-slate-900/95">
             <a
               href={api.getProjectPDFUrl(summary.project.id)}
               target="_blank"
               rel="noreferrer"
-              className="py-2 px-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-100 text-xs font-medium flex items-center justify-center gap-1"
+              className="py-2 px-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-100 text-xs font-medium flex items-center justify-center gap-1.5"
             >
               <FileDown className="w-3.5 h-3.5 text-sky-400 shrink-0" />
               <span className="truncate">PDF İndir</span>
@@ -369,7 +369,7 @@ const WorkspacePage: React.FC = () => {
             <button
               type="button"
               onClick={handleShare}
-              className="py-2 px-2 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/40 text-emerald-300 text-xs font-medium flex items-center justify-center gap-1 cursor-pointer"
+              className="py-2 px-2 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/40 text-emerald-300 text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer"
             >
               {copied ? (
                 <>
@@ -379,7 +379,7 @@ const WorkspacePage: React.FC = () => {
               ) : (
                 <>
                   <Share2 className="w-3.5 h-3.5 shrink-0" />
-                  <span className="truncate">Paylaş</span>
+                  <span className="truncate">Raporu Paylaş</span>
                 </>
               )}
             </button>
@@ -401,7 +401,8 @@ const WorkspacePage: React.FC = () => {
         </div>
       ) : (
       <div className="max-w-[1600px] w-full mx-auto flex-1 grid grid-cols-1 lg:grid-cols-12 gap-5 p-4 sm:p-6">
-        {/* Left Sidebar: Projects */}
+        {/* Left Sidebar: Projects & Profile Catalog (collapsible via top-left arrow) */}
+        {sidebarOpen && (
         <aside className="lg:col-span-3 xl:col-span-2 flex flex-col gap-3">
           <div className="bg-slate-900 border border-slate-800 rounded-xl p-3 flex flex-col gap-2">
             <div className="flex items-center justify-between px-1">
@@ -570,9 +571,10 @@ const WorkspacePage: React.FC = () => {
             </div>
           </div>
         </aside>
+        )}
 
         {/* Main Workspace */}
-        <main className="lg:col-span-9 xl:col-span-10 space-y-5">
+        <main className={`${sidebarOpen ? 'lg:col-span-9 xl:col-span-10' : 'lg:col-span-12'} space-y-5`}>
           {error && (
             <div className="p-3 rounded-lg bg-red-500/15 border border-red-500/40 text-red-300 text-xs flex justify-between items-center">
               <span>{error}</span>
@@ -713,6 +715,7 @@ const WorkspacePage: React.FC = () => {
                       floorCount={summary.project.floor_count}
                       windows={summary.windows}
                       selectedWindowId={selectedWindow?.id ?? null}
+                      onAddWindow={() => setShowWindowModal(true)}
                       onSelectWindow={(w) => {
                         setActiveFacade(w.facade);
                         setSelectedWindow(w);
@@ -725,6 +728,7 @@ const WorkspacePage: React.FC = () => {
                       activeFacade={activeFacade}
                       onFacadeChange={setActiveFacade}
                       selectedWindowId={selectedWindow?.id ?? null}
+                      onAddWindow={() => setShowWindowModal(true)}
                       onSelectWindow={(w) => setSelectedWindow(w)}
                     />
                   )}

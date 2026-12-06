@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { RotateCw, Compass, Box } from 'lucide-react';
+import { RotateCw, Compass, Box, Plus } from 'lucide-react';
 import type { Facade, WindowWithCalc } from '../types';
 
 interface Building3DViewerProps {
@@ -9,6 +9,7 @@ interface Building3DViewerProps {
   windows: WindowWithCalc[];
   selectedWindowId: number | null;
   onSelectWindow: (win: WindowWithCalc) => void;
+  onAddWindow?: () => void;
 }
 
 type CameraPreset = 'iso' | 'Güney' | 'Kuzey' | 'Doğu' | 'Batı';
@@ -25,6 +26,7 @@ export const Building3DViewer: React.FC<Building3DViewerProps> = ({
   windows,
   selectedWindowId,
   onSelectWindow,
+  onAddWindow,
 }) => {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const controlsRef = useRef<OrbitControls | null>(null);
@@ -528,6 +530,17 @@ export const Building3DViewer: React.FC<Building3DViewerProps> = ({
             <RotateCw className={`w-3 h-3 sm:w-3.5 sm:h-3.5 ${autoRotate ? 'animate-spin' : ''}`} />
             <span>Döndür</span>
           </button>
+
+          {onAddWindow && (
+            <button
+              type="button"
+              onClick={onAddWindow}
+              className="px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-[10px] sm:text-xs font-semibold flex items-center gap-1 cursor-pointer shrink-0 shadow-sm"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Pencere Ekle</span>
+            </button>
+          )}
         </div>
       </div>
 

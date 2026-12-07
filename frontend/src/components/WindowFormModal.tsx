@@ -1,7 +1,16 @@
 import React, { useMemo, useState } from 'react';
 import { X, Plus, Grid, Copy, AlertTriangle, Pencil } from 'lucide-react';
 import type { Facade, OpeningType, PVCProfile, WindowWithCalc } from '../types';
-import { DEFAULT_COLOR_CODE, FACADES, OPENING_OPTIONS, PROFILE_COLORS, profileColor } from '../types';
+import type { SashType } from '../types';
+import {
+  DEFAULT_COLOR_CODE,
+  FACADES,
+  OPENING_OPTIONS,
+  PRESET_SASHES,
+  PROFILE_COLORS,
+  SASH_TYPE_OPTIONS,
+  profileColor,
+} from '../types';
 
 type BayType = 'fixed' | 'single_casement' | 'tilt_turn' | 'vasistas';
 
@@ -46,6 +55,7 @@ interface WindowFormModalProps {
     bay_config?: string;
     hinge_side: string;
     color: string;
+    sash_types?: string;
     quantity: number;
   }) => Promise<void>;
 }
@@ -114,6 +124,8 @@ export const WindowFormModal: React.FC<WindowFormModalProps> = ({
   const [profileId, setProfileId] = useState<number>(profiles[0]?.id || 1);
   const [openingType, setOpeningType] = useState<OpeningType>('double_casement');
   const [hingeSide, setHingeSide] = useState('left');
+  // Opening of each operable sash in preset types (e.g. left tek açılım, right çift açılım).
+  const [sashTypes, setSashTypes] = useState<SashType[]>(PRESET_SASHES.double_casement!.defaults);
   // New windows start in the colour of the last window added to the project.
   const [colorCode, setColorCode] = useState<string>(
     existingWindows[existingWindows.length - 1]?.color || DEFAULT_COLOR_CODE
@@ -147,6 +159,11 @@ export const WindowFormModal: React.FC<WindowFormModalProps> = ({
     setOpeningType(w.opening_type);
     setHingeSide(w.hinge_side || 'left');
     setColorCode(w.color || DEFAULT_COLOR_CODE);
+    const preset = PRESET_SASHES[w.opening_type];
+    if (preset) {
+      const saved = (w.sash_types || '').split(',').filter(Boolean) as SashType[];
+      setSashTypes(preset.defaults.map((d, i) => saved[i] ?? d));
+    }
     const hasGrid = w.opening_type === 'custom_grid' || (w.column_count ?? 0) > 0 || !!w.bay_config;
     setUseCustomGrid(hasGrid);
     if (hasGrid) {
@@ -197,6 +214,7 @@ export const WindowFormModal: React.FC<WindowFormModalProps> = ({
     openingType === 'french_triple';
 
   const showParametricBuilder = openingType === 'custom_grid' || useCustomGrid;
+  const presetSashes = showParametricBuilder ? undefined : PRESET_SASHES[openingType];
 
   const handleColsChange = (nextCols: number) => {
     setColumnCount(nextCols);
@@ -248,6 +266,7 @@ export const WindowFormModal: React.FC<WindowFormModalProps> = ({
           : {}),
         hinge_side: hingeSide,
         color: colorCode,
+        ...(presetSashes ? { sash_types: sashTypes.slice(0, presetSashes.names.length).join(',') } : {}),
         quantity: 1,
       });
       if (keepOpen) {
@@ -501,6 +520,8 @@ export const WindowFormModal: React.FC<WindowFormModalProps> = ({
                 onChange={(e) => {
                   const next = e.target.value as OpeningType;
                   setOpeningType(next);
+                  const nextPreset = PRESET_SASHES[next];
+                  if (nextPreset) setSashTypes(nextPreset.defaults);
                   if (next === 'french_single') {
                     setOpeningWidth(1000);
                     setOpeningHeight(2150);
@@ -639,6 +660,44 @@ export const WindowFormModal: React.FC<WindowFormModalProps> = ({
                   </div>
                 )}
               </div>
+            </div>
+          )}
+
+          {presetSashes && (
+            <div className="space-y-1.5" data-testid="sash-types">
+              <label className="block text-xs text-slate-400">Açılır Kanat Açılımı</label>
+              {presetSashes.names.map((name, idx) => (
+                <div key={name} className="flex items-center gap-2">
+                  <span className="w-28 shrink-0 text-[11px] text-slate-300 truncate">{name}</span>
+                  <div className="flex-1 grid grid-cols-3 gap-1" role="radiogroup" aria-label={`${name} açılımı`}>
+                    {SASH_TYPE_OPTIONS.map((opt) => {
+                      const active = (sashTypes[idx] ?? presetSashes.defaults[idx]) === opt.value;
+                      return (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          role="radio"
+                          aria-checked={active}
+                          onClick={() =>
+                            setSashTypes((prev) => {
+                              const nextTypes = presetSashes.defaults.map((d, i) => prev[i] ?? d);
+                              nextTypes[idx] = opt.value;
+                              return nextTypes;
+                            })
+                          }
+                          className={`py-1.5 rounded-lg text-[11px] font-medium border cursor-pointer ${
+                            active
+                              ? 'bg-blue-600/20 border-blue-500 text-blue-300'
+                              : 'bg-slate-950 border-slate-700 text-slate-400 hover:text-slate-200'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
             </div>
           )}
 

@@ -198,6 +198,7 @@ const WorkspacePage: React.FC = () => {
     bay_config?: string;
     hinge_side: string;
     color: string;
+    sash_types?: string;
     quantity: number;
   }) => {
     if (!activeProjectId) return;

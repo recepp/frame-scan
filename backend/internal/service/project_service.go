@@ -176,6 +176,7 @@ type UpsertWindowInput struct {
 	BayConfig       string             `json:"bay_config"`
 	HingeSide       string             `json:"hinge_side"`
 	Color           string             `json:"color"`
+	SashTypes       string             `json:"sash_types"`
 	Quantity        int                `json:"quantity"`
 }
 
@@ -221,6 +222,18 @@ func (s *ProjectService) AddWindow(projectID, userID uint, isAdmin bool, in Upse
 	if !domain.ValidColor(in.Color) {
 		return domain.WindowWithCalc{}, fmt.Errorf("%w: geçersiz profil rengi (%s)", ErrBadRequest, in.Color)
 	}
+	in.SashTypes = strings.TrimSpace(in.SashTypes)
+	if in.SashTypes != "" {
+		parts := strings.Split(in.SashTypes, ",")
+		if len(parts) > domain.OperableSashCount(in.OpeningType) {
+			return domain.WindowWithCalc{}, fmt.Errorf("%w: bu açılım tipi için en fazla %d kanat seçilebilir", ErrBadRequest, domain.OperableSashCount(in.OpeningType))
+		}
+		for _, t := range parts {
+			if !domain.ValidSashType(strings.TrimSpace(t)) {
+				return domain.WindowWithCalc{}, fmt.Errorf("%w: geçersiz kanat açılımı (%s)", ErrBadRequest, t)
+			}
+		}
+	}
 	label := strings.TrimSpace(in.Label)
 	if label == "" {
 		var count int64
@@ -243,6 +256,7 @@ func (s *ProjectService) AddWindow(projectID, userID uint, isAdmin bool, in Upse
 		BayConfig:       strings.TrimSpace(in.BayConfig),
 		HingeSide:       in.HingeSide,
 		Color:           in.Color,
+		SashTypes:       in.SashTypes,
 		Quantity:        in.Quantity,
 	}
 

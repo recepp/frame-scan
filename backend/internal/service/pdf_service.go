@@ -469,7 +469,11 @@ func renderCADPositionsRowPNG(windows []domain.WindowWithCalc) ([]byte, error) {
 		}
 
 		if cols == 1 && len(upperPanes) >= 1 {
-			drawCADPane(img, ix0, iy0, ix1, upperY1, upperPanes[0], w.OpeningType, w.HingeSide != "right", glassSpec, ink, glassTint, blueInk)
+			paneType := w.OpeningType
+			if bt := upperPanes[0].BayType; bt != "" {
+				paneType = domain.OpeningType(bt)
+			}
+			drawCADPane(img, ix0, iy0, ix1, upperY1, upperPanes[0], paneType, w.HingeSide != "right", glassSpec, ink, glassTint, blueInk)
 			drawDimH(img, x0, x1, y1+20, fmt.Sprintf("%d", w.Calculation.FrameOuterWMM), ink)
 		} else if cols >= 2 {
 			mHalf := 3

@@ -27,6 +27,7 @@ export const GlassSummaryTable: React.FC<GlassSummaryTableProps> = ({
         w.opening_type,
         w.hinge_side,
         w.color ?? '',
+        w.sash_types ?? '',
         w.column_count ?? 0,
         w.lower_transom_mm ?? 0,
         w.bay_config ?? '',

@@ -139,6 +139,7 @@ export const api = {
       bay_config?: string;
       hinge_side?: string;
       color?: string;
+      sash_types?: string;
       quantity: number;
     }
   ) =>

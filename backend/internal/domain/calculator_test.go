@@ -197,3 +197,35 @@ func TestProfileColors(t *testing.T) {
 		t.Fatalf("empty colour should fall back to %s", DefaultColorCode)
 	}
 }
+
+func TestCalculateWindowGlass_SashTypes(t *testing.T) {
+	p := testRehauProfile()
+
+	// Double casement: left tek açılım, right çift açılım; glass sizes unchanged.
+	res, err := CalculateWindowGlassWithConfig(Window{
+		OpeningWidthMM: 1800, OpeningHeightMM: 1500, OpeningType: OpeningDoubleCasement,
+		SashTypes: "single_casement,tilt_turn", Quantity: 1,
+	}, p)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if res.Panes[0].BayType != "single_casement" || res.Panes[1].BayType != "tilt_turn" {
+		t.Fatalf("unexpected sash types: %q, %q", res.Panes[0].BayType, res.Panes[1].BayType)
+	}
+	if res.Panes[1].Role != "Sağ Kanat (Çift Açılım)" {
+		t.Fatalf("unexpected role: %q", res.Panes[1].Role)
+	}
+	if res.Panes[1].WidthMM != 675 || res.Panes[1].HeightMM != 1240 {
+		t.Fatalf("sash type must not change glass size, got %dx%d", res.Panes[1].WidthMM, res.Panes[1].HeightMM)
+	}
+
+	// Defaults: fixed + sash is tek açılım, French single is çift açılım, fixed panes untyped.
+	res2, _ := CalculateWindowGlass(1800, 1500, p, OpeningFixedPlusSash, 1)
+	if res2.Panes[0].BayType != "" || res2.Panes[1].BayType != "single_casement" {
+		t.Fatalf("unexpected defaults: %q, %q", res2.Panes[0].BayType, res2.Panes[1].BayType)
+	}
+	res3, _ := CalculateWindowGlass(1000, 2150, p, OpeningFrenchSingle, 1)
+	if res3.Panes[0].BayType != "tilt_turn" {
+		t.Fatalf("french single should default to tilt_turn, got %q", res3.Panes[0].BayType)
+	}
+}

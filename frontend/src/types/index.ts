@@ -144,6 +144,8 @@ export interface WindowItem {
   hinge_side: string;
   /** Profile colour code, see PROFILE_COLORS. */
   color?: string;
+  /** CSV opening per operable sash of a preset, e.g. "single_casement,tilt_turn". */
+  sash_types?: string;
   quantity: number;
 }
 
@@ -251,3 +253,24 @@ export const DEFAULT_COLOR_CODE = 'beyaz';
 export function profileColor(code?: string | null): ProfileColor {
   return PROFILE_COLORS.find((c) => c.code === code) ?? PROFILE_COLORS[0];
 }
+
+export type SashType = 'single_casement' | 'tilt_turn' | 'vasistas';
+
+export const SASH_TYPE_OPTIONS: { value: SashType; label: string }[] = [
+  { value: 'single_casement', label: 'Tek Açılım' },
+  { value: 'tilt_turn', label: 'Çift Açılım' },
+  { value: 'vasistas', label: 'Vasistas' },
+];
+
+/**
+ * Operable sashes (left to right) of preset opening types whose opening can be chosen per sash.
+ * Keep in sync with OperableSashCount / defaultSashType in backend/internal/domain/calculator.go.
+ */
+export const PRESET_SASHES: Partial<Record<OpeningType, { names: string[]; defaults: SashType[] }>> = {
+  double_casement: { names: ['Sol Kanat', 'Sağ Kanat'], defaults: ['single_casement', 'single_casement'] },
+  french_double: { names: ['Üst Sol Kanat', 'Üst Sağ Kanat'], defaults: ['single_casement', 'single_casement'] },
+  fixed_plus_sash: { names: ['Açılır Kanat'], defaults: ['single_casement'] },
+  triple_center_sash: { names: ['Orta Kanat'], defaults: ['single_casement'] },
+  french_single: { names: ['Üst Kanat'], defaults: ['tilt_turn'] },
+  french_triple: { names: ['Üst Orta Kanat'], defaults: ['single_casement'] },
+};

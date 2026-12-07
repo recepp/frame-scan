@@ -515,7 +515,7 @@ func CalculateWindowGlassWithConfig(win Window, profile PVCProfile) (Calculation
 				},
 			)
 			res.Panes = []GlassPane{
-				{Index: 1, Role: "Üst Kanat (Çift Açılım)", WidthMM: gw, HeightMM: gh, AreaM2: areaM2(gw, gh), Operable: true},
+				{Index: 1, Role: "Üst Kanat", WidthMM: gw, HeightMM: gh, AreaM2: areaM2(gw, gh), Operable: true},
 				{Index: 2, Role: "Alt Sabit (Fransız)", WidthMM: botGW, HeightMM: botGH, AreaM2: areaM2(botGW, botGH), Operable: false},
 			}
 
@@ -585,6 +585,8 @@ func CalculateWindowGlassWithConfig(win Window, profile PVCProfile) (Calculation
 		}
 	}
 
+	applySashTypes(res.Panes, openingType, win.SashTypes)
+
 	var singleM2 float64
 	for _, p := range res.Panes {
 		singleM2 += p.AreaM2
@@ -610,3 +612,67 @@ func round2(v float64) float64 {
 	return math.Round(v*100) / 100
 }
 
+
+// sashTypeLabels are the opening options a single operable sash can have.
+var sashTypeLabels = map[string]string{
+	"single_casement": "Tek Açılım",
+	"tilt_turn":       "Çift Açılım",
+	"vasistas":        "Vasistas",
+}
+
+// ValidSashType reports whether t is an opening option for an operable sash.
+func ValidSashType(t string) bool {
+	_, ok := sashTypeLabels[t]
+	return ok
+}
+
+// OperableSashCount returns how many operable sashes a preset opening type has whose
+// opening (tek açılım / çift açılım / vasistas) can be chosen per sash.
+func OperableSashCount(o OpeningType) int {
+	switch o {
+	case OpeningDoubleCasement, OpeningFrenchDouble:
+		return 2
+	case OpeningFixedPlusSash, OpeningTripleCenterSash, OpeningFrenchSingle, OpeningFrenchTriple:
+		return 1
+	default:
+		return 0
+	}
+}
+
+func defaultSashType(o OpeningType) string {
+	switch o {
+	case OpeningSingleCasement, OpeningTiltTurn, OpeningVasistas:
+		return string(o)
+	case OpeningFrenchSingle:
+		return "tilt_turn"
+	default:
+		return "single_casement"
+	}
+}
+
+// applySashTypes sets the opening option of each operable pane of a preset window from the
+// CSV sashTypes (one entry per operable sash, left to right) and names it in the pane role.
+// Sliding sashes keep no type. Glass sizes do not depend on the opening option.
+func applySashTypes(panes []GlassPane, o OpeningType, sashTypes string) {
+	if o == OpeningSlidingDouble {
+		return
+	}
+	parts := strings.Split(strings.TrimSpace(sashTypes), ",")
+	n := 0
+	for i := range panes {
+		if !panes[i].Operable {
+			continue
+		}
+		t := defaultSashType(o)
+		if OperableSashCount(o) > 0 && n < len(parts) {
+			if v := strings.TrimSpace(parts[n]); ValidSashType(v) {
+				t = v
+			}
+		}
+		n++
+		panes[i].BayType = t
+		if OperableSashCount(o) > 0 {
+			panes[i].Role = fmt.Sprintf("%s (%s)", panes[i].Role, sashTypeLabels[t])
+		}
+	}
+}

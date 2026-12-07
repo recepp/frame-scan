@@ -162,6 +162,7 @@ type Window struct {
 	LowerTransomMM  int         `gorm:"not null;default:0" json:"lower_transom_mm"` // Custom bottom fixed parapet height mm
 	BayConfig       string      `gorm:"size:255" json:"bay_config"`                 // CSV per-bay types, e.g. "fixed,tilt_turn,tilt_turn,fixed"
 	HingeSide       string      `gorm:"size:16;not null;default:'left'" json:"hinge_side"` // left | right | bottom
+	SashTypes       string      `gorm:"size:64" json:"sash_types"`                      // CSV opening per operable sash of a preset, e.g. "single_casement,tilt_turn"
 	Color           string      `gorm:"size:32;not null;default:'beyaz'" json:"color"`       // Profil rengi kodu (bkz. ProfileColors)
 	Quantity        int         `gorm:"not null;default:1" json:"quantity"`
 	CreatedAt       time.Time   `json:"created_at"`

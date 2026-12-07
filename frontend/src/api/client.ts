@@ -138,6 +138,7 @@ export const api = {
       lower_transom_mm?: number;
       bay_config?: string;
       hinge_side?: string;
+      color?: string;
       quantity: number;
     }
   ) =>

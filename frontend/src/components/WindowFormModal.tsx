@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { X, Plus, Grid, Copy, AlertTriangle, Pencil } from 'lucide-react';
 import type { Facade, OpeningType, PVCProfile, WindowWithCalc } from '../types';
-import { FACADES, OPENING_OPTIONS } from '../types';
+import { DEFAULT_COLOR_CODE, FACADES, OPENING_OPTIONS, PROFILE_COLORS, profileColor } from '../types';
 
 type BayType = 'fixed' | 'single_casement' | 'tilt_turn' | 'vasistas';
 
@@ -45,6 +45,7 @@ interface WindowFormModalProps {
     lower_transom_mm?: number;
     bay_config?: string;
     hinge_side: string;
+    color: string;
     quantity: number;
   }) => Promise<void>;
 }
@@ -113,6 +114,10 @@ export const WindowFormModal: React.FC<WindowFormModalProps> = ({
   const [profileId, setProfileId] = useState<number>(profiles[0]?.id || 1);
   const [openingType, setOpeningType] = useState<OpeningType>('double_casement');
   const [hingeSide, setHingeSide] = useState('left');
+  // New windows start in the colour of the last window added to the project.
+  const [colorCode, setColorCode] = useState<string>(
+    existingWindows[existingWindows.length - 1]?.color || DEFAULT_COLOR_CODE
+  );
 
   // Parametric multi-bay builder state
   const [useCustomGrid, setUseCustomGrid] = useState(false);
@@ -141,6 +146,7 @@ export const WindowFormModal: React.FC<WindowFormModalProps> = ({
     setProfileId(w.profile_id);
     setOpeningType(w.opening_type);
     setHingeSide(w.hinge_side || 'left');
+    setColorCode(w.color || DEFAULT_COLOR_CODE);
     const hasGrid = w.opening_type === 'custom_grid' || (w.column_count ?? 0) > 0 || !!w.bay_config;
     setUseCustomGrid(hasGrid);
     if (hasGrid) {
@@ -182,6 +188,7 @@ export const WindowFormModal: React.FC<WindowFormModalProps> = ({
     return pr ? `${pr.brand} ${pr.model}` : 'Profil';
   })();
   const openingLabel = OPENING_OPTIONS.find((o) => o.value === openingType)?.label ?? openingType;
+  const selectedColor = profileColor(colorCode);
 
   const isFrenchOrCustom =
     openingType === 'custom_grid' ||
@@ -240,6 +247,7 @@ export const WindowFormModal: React.FC<WindowFormModalProps> = ({
             }
           : {}),
         hinge_side: hingeSide,
+        color: colorCode,
         quantity: 1,
       });
       if (keepOpen) {
@@ -381,7 +389,13 @@ export const WindowFormModal: React.FC<WindowFormModalProps> = ({
                 <div className="text-slate-100 font-medium truncate">
                   <span className="font-mono">{openingWidth}×{openingHeight}</span> · {profileName}
                 </div>
-                <div className="text-slate-400 truncate">{openingLabel}</div>
+                <div className="text-slate-400 truncate flex items-center gap-1.5">
+                  <span
+                    className="inline-block w-2.5 h-2.5 rounded-sm border border-slate-500 shrink-0"
+                    style={{ backgroundColor: selectedColor.hex }}
+                  />
+                  {selectedColor.label} · {openingLabel}
+                </div>
               </div>
               <button
                 type="button"
@@ -449,6 +463,34 @@ export const WindowFormModal: React.FC<WindowFormModalProps> = ({
                   ))}
               </optgroup>
             </select>
+          </div>
+
+          <div>
+            <label className="block text-xs text-slate-400 mb-1">
+              Profil Rengi: <span className="text-slate-200">{selectedColor.label}</span>
+              {selectedColor.ral && <span className="text-slate-500"> · RAL {selectedColor.ral}</span>}
+            </label>
+            <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Profil rengi">
+              {PROFILE_COLORS.map((c) => (
+                <button
+                  key={c.code}
+                  type="button"
+                  role="radio"
+                  aria-checked={colorCode === c.code}
+                  onClick={() => setColorCode(c.code)}
+                  title={c.ral ? `${c.label} (RAL ${c.ral})` : c.label}
+                  data-testid={`color-${c.code}`}
+                  className={`w-8 h-8 rounded-md border-2 cursor-pointer transition-transform ${
+                    colorCode === c.code
+                      ? 'border-blue-400 ring-2 ring-blue-500/40 scale-105'
+                      : 'border-slate-600 hover:border-slate-400'
+                  }`}
+                  style={{ backgroundColor: c.hex }}
+                >
+                  <span className="sr-only">{c.label}</span>
+                </button>
+              ))}
+            </div>
           </div>
 
           <div>

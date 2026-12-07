@@ -175,6 +175,7 @@ type UpsertWindowInput struct {
 	LowerTransomMM  int                `json:"lower_transom_mm"`
 	BayConfig       string             `json:"bay_config"`
 	HingeSide       string             `json:"hinge_side"`
+	Color           string             `json:"color"`
 	Quantity        int                `json:"quantity"`
 }
 
@@ -213,6 +214,13 @@ func (s *ProjectService) AddWindow(projectID, userID uint, isAdmin bool, in Upse
 	if in.HingeSide == "" {
 		in.HingeSide = "left"
 	}
+	in.Color = strings.TrimSpace(in.Color)
+	if in.Color == "" {
+		in.Color = domain.DefaultColorCode
+	}
+	if !domain.ValidColor(in.Color) {
+		return domain.WindowWithCalc{}, fmt.Errorf("%w: geçersiz profil rengi (%s)", ErrBadRequest, in.Color)
+	}
 	label := strings.TrimSpace(in.Label)
 	if label == "" {
 		var count int64
@@ -234,6 +242,7 @@ func (s *ProjectService) AddWindow(projectID, userID uint, isAdmin bool, in Upse
 		LowerTransomMM:  in.LowerTransomMM,
 		BayConfig:       strings.TrimSpace(in.BayConfig),
 		HingeSide:       in.HingeSide,
+		Color:           in.Color,
 		Quantity:        in.Quantity,
 	}
 

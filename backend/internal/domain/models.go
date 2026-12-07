@@ -106,6 +106,7 @@ type PVCProfile struct {
 	SashOverlapMM    int       `gorm:"not null" json:"sash_overlap_mm"`    // Kanat binme payı
 	MullionWidthMM   int       `gorm:"not null" json:"mullion_width_mm"`   // Orta kayıt kalınlığı
 	GlassClearanceMM int       `gorm:"not null" json:"glass_clearance_mm"` // Cam takoz/conta boşluğu (toplam)
+	GlassRebateMM    int       `gorm:"not null;default:20" json:"glass_rebate_mm"` // Cam yuvası derinliği (görünen profil çizgisinden, her yandan)
 	GlassThickness   string    `gorm:"size:32;not null;default:'4+16+4 Isıcam'" json:"glass_thickness"`
 	CreatedAt        time.Time `json:"created_at"`
 }
@@ -161,6 +162,7 @@ type Window struct {
 	LowerTransomMM  int         `gorm:"not null;default:0" json:"lower_transom_mm"` // Custom bottom fixed parapet height mm
 	BayConfig       string      `gorm:"size:255" json:"bay_config"`                 // CSV per-bay types, e.g. "fixed,tilt_turn,tilt_turn,fixed"
 	HingeSide       string      `gorm:"size:16;not null;default:'left'" json:"hinge_side"` // left | right | bottom
+	Color           string      `gorm:"size:32;not null;default:'beyaz'" json:"color"`       // Profil rengi kodu (bkz. ProfileColors)
 	Quantity        int         `gorm:"not null;default:1" json:"quantity"`
 	CreatedAt       time.Time   `json:"created_at"`
 	UpdatedAt       time.Time   `json:"updated_at"`

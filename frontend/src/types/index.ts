@@ -42,6 +42,7 @@ export interface PVCProfile {
   sash_overlap_mm: number;
   mullion_width_mm: number;
   glass_clearance_mm: number;
+  glass_rebate_mm: number;
   glass_thickness: string;
 }
 
@@ -68,6 +69,7 @@ export interface GlassPane {
   height_mm: number;
   area_m2: number;
   operable: boolean;
+  bay_type?: string;
 }
 
 export interface FormulaStep {
@@ -140,6 +142,8 @@ export interface WindowItem {
   lower_transom_mm?: number;
   bay_config?: string;
   hinge_side: string;
+  /** Profile colour code, see PROFILE_COLORS. */
+  color?: string;
   quantity: number;
 }
 
@@ -221,3 +225,29 @@ export const OPENING_OPTIONS: { value: OpeningType; label: string }[] = [
   { value: 'sliding_double', label: 'Sürme Sistem (Çift Kanat)' },
 ];
 
+
+export interface ProfileColor {
+  code: string;
+  label: string;
+  ral?: string;
+  hex: string;
+}
+
+// Keep in sync with ProfileColors in backend/internal/domain/colors.go.
+export const PROFILE_COLORS: ProfileColor[] = [
+  { code: 'beyaz', label: 'Beyaz', ral: '9016', hex: '#F4F4F1' },
+  { code: 'krem', label: 'Krem', ral: '9001', hex: '#E9E0D2' },
+  { code: 'gri', label: 'Gri', ral: '7040', hex: '#9AA0A5' },
+  { code: 'antrasit', label: 'Antrasit', ral: '7016', hex: '#383E42' },
+  { code: 'siyah', label: 'Siyah', ral: '9005', hex: '#1C1C1C' },
+  { code: 'eloksal', label: 'Eloksal (Gümüş)', ral: '9006', hex: '#A5A8A6' },
+  { code: 'altin_mese', label: 'Altın Meşe', hex: '#B07A3A' },
+  { code: 'ceviz', label: 'Ceviz', hex: '#5C3A21' },
+];
+
+export const DEFAULT_COLOR_CODE = 'beyaz';
+
+/** Returns the colour for a code, falling back to white for unknown or missing codes. */
+export function profileColor(code?: string | null): ProfileColor {
+  return PROFILE_COLORS.find((c) => c.code === code) ?? PROFILE_COLORS[0];
+}

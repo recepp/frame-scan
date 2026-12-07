@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RotateCw, Compass, Box, Plus } from 'lucide-react';
 import type { Facade, WindowWithCalc } from '../types';
+import { profileColor } from '../types';
 
 interface Building3DViewerProps {
   floorCount: number;
@@ -107,9 +108,9 @@ export const Building3DViewer: React.FC<Building3DViewerProps> = ({
   useEffect(() => {
     for (const ref of visualRefs.current) {
       const isSelected = ref.win.id === selectedWindowId;
-      ref.frameMat.color.set(isSelected ? '#60a5fa' : ref.win.profile?.color_hex || '#e2e8f0');
+      ref.frameMat.color.set(profileColor(ref.win.color).hex);
       ref.frameMat.emissive.set(isSelected ? '#1d4ed8' : '#000000');
-      ref.frameMat.emissiveIntensity = isSelected ? 0.35 : 0;
+      ref.frameMat.emissiveIntensity = isSelected ? 0.25 : 0;
 
       ref.glassMat.color.set(isSelected ? '#38bdf8' : '#0ea5e9');
       ref.glassMat.emissive.set(isSelected ? '#0284c7' : '#0369a1');
@@ -306,11 +307,12 @@ export const Building3DViewer: React.FC<Building3DViewerProps> = ({
 
       const isAlu = win.profile?.material === 'Alüminyum';
       const frameMat = new THREE.MeshStandardMaterial({
-        color: isSelected ? '#60a5fa' : win.profile?.color_hex || '#e2e8f0',
-        roughness: isAlu ? 0.25 : 0.35,
-        metalness: isAlu ? 0.72 : 0.15,
+        color: profileColor(win.color).hex,
+        // Powder coat / foil finishes are mostly matte; only anodised (eloksal) reads as metal.
+        roughness: isAlu ? 0.3 : 0.4,
+        metalness: win.color === 'eloksal' ? 0.7 : isAlu ? 0.3 : 0.1,
         emissive: new THREE.Color(isSelected ? '#1d4ed8' : '#000000'),
-        emissiveIntensity: isSelected ? 0.35 : 0,
+        emissiveIntensity: isSelected ? 0.25 : 0,
       });
 
       const frameThick = 0.075;
@@ -327,7 +329,11 @@ export const Building3DViewer: React.FC<Building3DViewerProps> = ({
       group.add(topBar, botBar, leftBar, rightBar);
 
       // Horizontal transom for French balconies
-      const transomY = -hM / 2 + hM * 0.36;
+      const lowerRatio =
+        win.calculation.frame_inner_h_mm > 0 && win.calculation.lower_bay_height_mm > 0
+          ? win.calculation.lower_bay_height_mm / win.calculation.frame_inner_h_mm
+          : 0.36;
+      const transomY = -hM / 2 + hM * lowerRatio;
       if (win.calculation.has_transom) {
         const transom = new THREE.Mesh(
           new THREE.BoxGeometry(wM - frameThick * 2, 0.075, frameDepth * 0.92),

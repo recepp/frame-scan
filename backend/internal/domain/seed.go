@@ -18,6 +18,7 @@ func DefaultPVCProfiles() []PVCProfile {
 			SashOverlapMM:    8,
 			MullionWidthMM:   82,
 			GlassClearanceMM: 8,
+			GlassRebateMM:    20,
 			GlassThickness:   "4+16+4 Isıcam",
 		},
 		{
@@ -34,6 +35,7 @@ func DefaultPVCProfiles() []PVCProfile {
 			SashOverlapMM:    8,
 			MullionWidthMM:   86,
 			GlassClearanceMM: 8,
+			GlassRebateMM:    20,
 			GlassThickness:   "4+16+4 Konfor",
 		},
 		{
@@ -50,6 +52,7 @@ func DefaultPVCProfiles() []PVCProfile {
 			SashOverlapMM:    8,
 			MullionWidthMM:   88,
 			GlassClearanceMM: 8,
+			GlassRebateMM:    20,
 			GlassThickness:   "4+14+4+14+4 Üçlü",
 		},
 		{
@@ -66,6 +69,7 @@ func DefaultPVCProfiles() []PVCProfile {
 			SashOverlapMM:    8,
 			MullionWidthMM:   84,
 			GlassClearanceMM: 8,
+			GlassRebateMM:    20,
 			GlassThickness:   "4+16+4 Isıcam",
 		},
 		// Aluminum Series (Shopfront / Vitrin & Thermal Break)
@@ -83,6 +87,7 @@ func DefaultPVCProfiles() []PVCProfile {
 			SashOverlapMM:    8,
 			MullionWidthMM:   66,
 			GlassClearanceMM: 8,
+			GlassRebateMM:    20,
 			GlassThickness:   "4+16+4 Temperli",
 		},
 		{
@@ -99,6 +104,7 @@ func DefaultPVCProfiles() []PVCProfile {
 			SashOverlapMM:    8,
 			MullionWidthMM:   70,
 			GlassClearanceMM: 8,
+			GlassRebateMM:    20,
 			GlassThickness:   "4+16+4 Konfor",
 		},
 		{
@@ -115,6 +121,7 @@ func DefaultPVCProfiles() []PVCProfile {
 			SashOverlapMM:    8,
 			MullionWidthMM:   62,
 			GlassClearanceMM: 8,
+			GlassRebateMM:    20,
 			GlassThickness:   "6+12+6 Lamine/Temperli",
 		},
 	}

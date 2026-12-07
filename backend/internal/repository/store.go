@@ -73,6 +73,11 @@ func (s *Store) SeedProfiles() error {
 			}
 		} else if err != nil {
 			return err
+		} else if existing.GlassRebateMM <= 0 {
+			// Rows created before the glazing-rebate column existed.
+			if updErr := s.DB.Model(&existing).Update("glass_rebate_mm", p.GlassRebateMM).Error; updErr != nil {
+				return fmt.Errorf("failed to update profile %s: %w", p.Code, updErr)
+			}
 		}
 	}
 	return nil

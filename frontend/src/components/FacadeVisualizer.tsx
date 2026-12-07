@@ -1,7 +1,7 @@
 import React from 'react';
 import { Plus } from 'lucide-react';
-import type { Facade, WindowWithCalc } from '../types';
-import { FACADES } from '../types';
+import type { Facade, OpeningType, WindowWithCalc } from '../types';
+import { FACADES, profileColor } from '../types';
 
 interface FacadeVisualizerProps {
   floorCount: number;
@@ -339,7 +339,7 @@ export const FacadeVisualizer: React.FC<FacadeVisualizerProps> = ({
                   y={wy}
                   width={wPx}
                   height={hPx}
-                  fill={win.profile?.color_hex || '#e2e8f0'}
+                  fill={profileColor(win.color).hex}
                   stroke={isSelected ? '#2563eb' : '#334155'}
                   strokeWidth="1.5"
                   rx="1.5"
@@ -348,7 +348,11 @@ export const FacadeVisualizer: React.FC<FacadeVisualizerProps> = ({
                 {/* Panes (supports 1/2/3 columns and optional French balcony lower transom) */}
                 {(() => {
                   const hasTransom = win.calculation.has_transom && win.calculation.panes.length >= 2;
-                  const transomH = hasTransom ? ih * 0.35 : 0;
+                  const lowerRatio =
+                    win.calculation.frame_inner_h_mm > 0 && win.calculation.lower_bay_height_mm > 0
+                      ? win.calculation.lower_bay_height_mm / win.calculation.frame_inner_h_mm
+                      : 0.36;
+                  const transomH = hasTransom ? ih * lowerRatio : 0;
                   const transomGap = hasTransom ? 3.5 : 0;
                   const upperH = ih - transomH - transomGap;
                   const upperPanes = hasTransom
@@ -373,7 +377,7 @@ export const FacadeVisualizer: React.FC<FacadeVisualizerProps> = ({
                               w={colW}
                               h={upperH}
                               pane={pane}
-                              openingType={win.opening_type}
+                              openingType={(pane.bay_type as OpeningType | undefined) || win.opening_type}
                               isLeft={cols === 1 ? win.hinge_side !== 'right' : idx === 0 || (cols === 3 && idx === 1)}
                               selected={isSelected}
                             />
@@ -383,7 +387,7 @@ export const FacadeVisualizer: React.FC<FacadeVisualizerProps> = ({
                                 y={iy}
                                 width={mGap}
                                 height={upperH}
-                                fill={win.profile?.color_hex || '#cbd5e1'}
+                                fill={profileColor(win.color).hex}
                                 stroke="#475569"
                                 strokeWidth="0.6"
                               />
@@ -399,7 +403,7 @@ export const FacadeVisualizer: React.FC<FacadeVisualizerProps> = ({
                             y={iy + upperH}
                             width={iw}
                             height={transomGap}
-                            fill={win.profile?.color_hex || '#cbd5e1'}
+                            fill={profileColor(win.color).hex}
                             stroke="#475569"
                             strokeWidth="0.6"
                           />

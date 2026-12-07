@@ -93,11 +93,15 @@ func CalculateWindowGlassWithConfig(win Window, profile PVCProfile) (Calculation
 		OpeningTypeLabel: OpeningTypeLabelTR(openingType),
 	}
 
+	// The glass is larger than the visible light opening: it sits in the profile's glazing
+	// rebate on every side. Net cam = ışık ölçüsü + 2 × cam yuvası − toplam takoz/conta boşluğu.
+	glassAllowance := 2*profile.GlassRebateMM - profile.GlassClearanceMM
+
 	sashDims := func(bayW, bayH int) (int, int, int, int) {
 		sw := bayW + 2*profile.SashOverlapMM
 		sh := bayH + 2*profile.SashOverlapMM
-		gw := sw - 2*profile.SashWidthMM - profile.GlassClearanceMM
-		gh := sh - 2*profile.SashWidthMM - profile.GlassClearanceMM
+		gw := sw - 2*profile.SashWidthMM + glassAllowance
+		gh := sh - 2*profile.SashWidthMM + glassAllowance
 		return sw, sh, gw, gh
 	}
 
@@ -193,8 +197,8 @@ func CalculateWindowGlassWithConfig(win Window, profile PVCProfile) (Calculation
 		for i := 0; i < cols; i++ {
 			bt := bayTypes[i]
 			if bt == "fixed" {
-				gw := bayInnerW - profile.GlassClearanceMM
-				gh := upperH - profile.GlassClearanceMM
+				gw := bayInnerW + glassAllowance
+				gh := upperH + glassAllowance
 				if gw <= 0 || gh <= 0 {
 					return CalculationResult{}, ErrOpeningTooSmall
 				}
@@ -227,8 +231,8 @@ func CalculateWindowGlassWithConfig(win Window, profile PVCProfile) (Calculation
 		}
 
 		if res.HasTransom {
-			botGW := frameInnerW - profile.GlassClearanceMM
-			botGH := lowerH - profile.GlassClearanceMM
+			botGW := frameInnerW + glassAllowance
+			botGH := lowerH + glassAllowance
 			if botGW <= 0 || botGH <= 0 {
 				return CalculationResult{}, ErrOpeningTooSmall
 			}
@@ -269,20 +273,20 @@ func CalculateWindowGlassWithConfig(win Window, profile PVCProfile) (Calculation
 
 	switch openingType {
 	case OpeningFixed:
-		gw := frameInnerW - profile.GlassClearanceMM
-		gh := frameInnerH - profile.GlassClearanceMM
+		gw := frameInnerW + glassAllowance
+		gh := frameInnerH + glassAllowance
 		if gw <= 0 || gh <= 0 {
 			return CalculationResult{}, ErrOpeningTooSmall
 		}
 		steps = append(steps,
 			FormulaStep{
 				Label:      "Net Cam Eni (Sabit)",
-				Expression: fmt.Sprintf("%d - %d (cam boşluğu)", frameInnerW, profile.GlassClearanceMM),
+				Expression: fmt.Sprintf("%d + 2 × %d (cam yuvası) - %d (takoz)", frameInnerW, profile.GlassRebateMM, profile.GlassClearanceMM),
 				ResultMM:   gw,
 			},
 			FormulaStep{
 				Label:      "Net Cam Boyu (Sabit)",
-				Expression: fmt.Sprintf("%d - %d (cam boşluğu)", frameInnerH, profile.GlassClearanceMM),
+				Expression: fmt.Sprintf("%d + 2 × %d (cam yuvası) - %d (takoz)", frameInnerH, profile.GlassRebateMM, profile.GlassClearanceMM),
 				ResultMM:   gh,
 			},
 		)
@@ -309,12 +313,12 @@ func CalculateWindowGlassWithConfig(win Window, profile PVCProfile) (Calculation
 			},
 			FormulaStep{
 				Label:      "Net Cam Eni (Kanat)",
-				Expression: fmt.Sprintf("%d - 2 × %d (kanat) - %d (cam boşluğu)", sashOuterW, profile.SashWidthMM, profile.GlassClearanceMM),
+				Expression: fmt.Sprintf("%d - 2 × %d (kanat) + 2 × %d (cam yuvası) - %d (takoz)", sashOuterW, profile.SashWidthMM, profile.GlassRebateMM, profile.GlassClearanceMM),
 				ResultMM:   gw,
 			},
 			FormulaStep{
 				Label:      "Net Cam Boyu (Kanat)",
-				Expression: fmt.Sprintf("%d - 2 × %d (kanat) - %d (cam boşluğu)", sashOuterH, profile.SashWidthMM, profile.GlassClearanceMM),
+				Expression: fmt.Sprintf("%d - 2 × %d (kanat) + 2 × %d (cam yuvası) - %d (takoz)", sashOuterH, profile.SashWidthMM, profile.GlassRebateMM, profile.GlassClearanceMM),
 				ResultMM:   gh,
 			},
 		)
@@ -354,12 +358,12 @@ func CalculateWindowGlassWithConfig(win Window, profile PVCProfile) (Calculation
 			},
 			FormulaStep{
 				Label:      "Net Cam Eni (Her Kanat)",
-				Expression: fmt.Sprintf("%d - 2 × %d (kanat) - %d (cam boşluğu)", sashOuterW, profile.SashWidthMM, profile.GlassClearanceMM),
+				Expression: fmt.Sprintf("%d - 2 × %d (kanat) + 2 × %d (cam yuvası) - %d (takoz)", sashOuterW, profile.SashWidthMM, profile.GlassRebateMM, profile.GlassClearanceMM),
 				ResultMM:   gw,
 			},
 			FormulaStep{
 				Label:      "Net Cam Boyu (Her Kanat)",
-				Expression: fmt.Sprintf("(%d + 2 × %d) - 2 × %d - %d", frameInnerH, profile.SashOverlapMM, profile.SashWidthMM, profile.GlassClearanceMM),
+				Expression: fmt.Sprintf("(%d + 2×%d) - 2×%d + 2×%d - %d", frameInnerH, profile.SashOverlapMM, profile.SashWidthMM, profile.GlassRebateMM, profile.GlassClearanceMM),
 				ResultMM:   gh,
 			},
 		)
@@ -381,8 +385,8 @@ func CalculateWindowGlassWithConfig(win Window, profile PVCProfile) (Calculation
 		mullionMtulSingle = float64(frameInnerH) / 1000.0
 
 		bayInnerW := (frameInnerW - profile.MullionWidthMM) / 2
-		fixedGW := bayInnerW - profile.GlassClearanceMM
-		fixedGH := frameInnerH - profile.GlassClearanceMM
+		fixedGW := bayInnerW + glassAllowance
+		fixedGH := frameInnerH + glassAllowance
 		sashOuterW, sashOuterH, sashGW, sashGH := sashDims(bayInnerW, frameInnerH)
 
 		if bayInnerW <= 0 || fixedGW <= 0 || fixedGH <= 0 || sashGW <= 0 || sashGH <= 0 {
@@ -397,17 +401,17 @@ func CalculateWindowGlassWithConfig(win Window, profile PVCProfile) (Calculation
 			},
 			FormulaStep{
 				Label:      "Sabit Göz Cam Ölçüsü",
-				Expression: fmt.Sprintf("(%d - %d) × (%d - %d)", bayInnerW, profile.GlassClearanceMM, frameInnerH, profile.GlassClearanceMM),
+				Expression: fmt.Sprintf("(%d + %d) × (%d + %d) (2×cam yuvası - takoz)", bayInnerW, glassAllowance, frameInnerH, glassAllowance),
 				ResultMM:   fixedGW,
 			},
 			FormulaStep{
 				Label:      "Açılır Kanat Cam Eni",
-				Expression: fmt.Sprintf("(%d + 2×%d) - 2×%d - %d", bayInnerW, profile.SashOverlapMM, profile.SashWidthMM, profile.GlassClearanceMM),
+				Expression: fmt.Sprintf("(%d + 2×%d) - 2×%d + 2×%d - %d", bayInnerW, profile.SashOverlapMM, profile.SashWidthMM, profile.GlassRebateMM, profile.GlassClearanceMM),
 				ResultMM:   sashGW,
 			},
 			FormulaStep{
 				Label:      "Açılır Kanat Cam Boyu",
-				Expression: fmt.Sprintf("(%d + 2×%d) - 2×%d - %d", frameInnerH, profile.SashOverlapMM, profile.SashWidthMM, profile.GlassClearanceMM),
+				Expression: fmt.Sprintf("(%d + 2×%d) - 2×%d + 2×%d - %d", frameInnerH, profile.SashOverlapMM, profile.SashWidthMM, profile.GlassRebateMM, profile.GlassClearanceMM),
 				ResultMM:   sashGH,
 			},
 		)
@@ -424,8 +428,8 @@ func CalculateWindowGlassWithConfig(win Window, profile PVCProfile) (Calculation
 		mullionMtulSingle = 2.0 * float64(frameInnerH) / 1000.0
 
 		bayInnerW := (frameInnerW - 2*profile.MullionWidthMM) / 3
-		fixedGW := bayInnerW - profile.GlassClearanceMM
-		fixedGH := frameInnerH - profile.GlassClearanceMM
+		fixedGW := bayInnerW + glassAllowance
+		fixedGH := frameInnerH + glassAllowance
 		sashOuterW, sashOuterH, sashGW, sashGH := sashDims(bayInnerW, frameInnerH)
 
 		if bayInnerW <= 0 || fixedGW <= 0 || fixedGH <= 0 || sashGW <= 0 || sashGH <= 0 {
@@ -440,12 +444,12 @@ func CalculateWindowGlassWithConfig(win Window, profile PVCProfile) (Calculation
 			},
 			FormulaStep{
 				Label:      "Yan Sabit Camlar (x2)",
-				Expression: fmt.Sprintf("(%d - %d) × (%d - %d)", bayInnerW, profile.GlassClearanceMM, frameInnerH, profile.GlassClearanceMM),
+				Expression: fmt.Sprintf("(%d + %d) × (%d + %d) (2×cam yuvası - takoz)", bayInnerW, glassAllowance, frameInnerH, glassAllowance),
 				ResultMM:   fixedGW,
 			},
 			FormulaStep{
 				Label:      "Orta Açılır Kanat Cam Eni",
-				Expression: fmt.Sprintf("(%d + 2×%d) - 2×%d - %d", bayInnerW, profile.SashOverlapMM, profile.SashWidthMM, profile.GlassClearanceMM),
+				Expression: fmt.Sprintf("(%d + 2×%d) - 2×%d + 2×%d - %d", bayInnerW, profile.SashOverlapMM, profile.SashWidthMM, profile.GlassRebateMM, profile.GlassClearanceMM),
 				ResultMM:   sashGW,
 			},
 		)
@@ -456,7 +460,7 @@ func CalculateWindowGlassWithConfig(win Window, profile PVCProfile) (Calculation
 		}
 
 	case OpeningFrenchSingle, OpeningFrenchDouble, OpeningFrenchTriple:
-		// Standard Turkish French balcony: lower fixed parapet (~35% height, clamped 500..850mm) + horizontal transom + upper bays
+		// Standard Turkish French balcony: lower fixed parapet (~36% of frame inner height, max 800mm) + horizontal transom + upper bays
 		res.HasTransom = true
 		res.MullionWidthMM = profile.MullionWidthMM
 		lowerH := int(math.Round(float64(frameInnerH) * 0.36))
@@ -476,8 +480,8 @@ func CalculateWindowGlassWithConfig(win Window, profile PVCProfile) (Calculation
 		mullionMtulSingle = float64(frameInnerW) / 1000.0
 
 		// Bottom fixed glass pane (full width)
-		botGW := frameInnerW - profile.GlassClearanceMM
-		botGH := lowerH - profile.GlassClearanceMM
+		botGW := frameInnerW + glassAllowance
+		botGH := lowerH + glassAllowance
 		if botGW <= 0 || botGH <= 0 {
 			return CalculationResult{}, ErrOpeningTooSmall
 		}
@@ -506,7 +510,7 @@ func CalculateWindowGlassWithConfig(win Window, profile PVCProfile) (Calculation
 			steps = append(steps,
 				FormulaStep{
 					Label:      "Üst Kanat Net Cam",
-					Expression: fmt.Sprintf("(%d+2×%d)-2×%d-%d × (%d+2×%d)-2×%d-%d", frameInnerW, profile.SashOverlapMM, profile.SashWidthMM, profile.GlassClearanceMM, upperH, profile.SashOverlapMM, profile.SashWidthMM, profile.GlassClearanceMM),
+					Expression: fmt.Sprintf("%d × %d mm (kanat ışığı + 2×%d cam yuvası - %d takoz)", gw, gh, profile.GlassRebateMM, profile.GlassClearanceMM),
 					ResultMM:   gw,
 				},
 			)
@@ -553,8 +557,8 @@ func CalculateWindowGlassWithConfig(win Window, profile PVCProfile) (Calculation
 			mullionMtulSingle += 2.0 * float64(upperH) / 1000.0
 
 			bayW := (frameInnerW - 2*profile.MullionWidthMM) / 3
-			fixedGW := bayW - profile.GlassClearanceMM
-			fixedGH := upperH - profile.GlassClearanceMM
+			fixedGW := bayW + glassAllowance
+			fixedGH := upperH + glassAllowance
 			sashOuterW, sashOuterH, sashGW, sashGH := sashDims(bayW, upperH)
 			if bayW <= 0 || fixedGW <= 0 || fixedGH <= 0 || sashGW <= 0 || sashGH <= 0 {
 				return CalculationResult{}, ErrOpeningTooSmall

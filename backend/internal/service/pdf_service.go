@@ -140,6 +140,11 @@ func (p *PDFService) GenerateProjectPDF(summary domain.ProjectSummary) ([]byte, 
 	)
 
 	// 2. Customer & Offer Info Grid
+	colorLine := asciiSafe(": " + colorUsageSummary(summary.Windows))
+	colorRowHeight := 5.2
+	if len(colorLine) > 100 {
+		colorRowHeight = 9 // wraps onto a second line
+	}
 	m.AddRows(
 		row.New(5.2).Add(
 			col.New(2).Add(text.New("Proje / Santiye", props.Text{Size: 8, Style: fontstyle.Bold, Color: muted})),
@@ -158,6 +163,10 @@ func (p *PDFService) GenerateProjectPDF(summary domain.ProjectSummary) ([]byte, 
 			col.New(4).Add(text.New(asciiSafe(": "+fallback(summary.Project.Address, "-")), props.Text{Size: 8, Color: black})),
 			col.New(2).Add(text.New("Birim Fiyatlar", props.Text{Size: 8, Style: fontstyle.Bold, Color: muted})),
 			col.New(4).Add(text.New(fmt.Sprintf(": Profil %s TL/mtul  |  Cam %s TL/m2", formatTR(summary.Project.ProfilePricePerMtul), formatTR(summary.Project.GlassPricePerM2)), props.Text{Size: 7.5, Color: black})),
+		),
+		row.New(colorRowHeight).Add(
+			col.New(2).Add(text.New("Profil Renkleri", props.Text{Size: 8, Style: fontstyle.Bold, Color: muted})),
+			col.New(10).Add(text.New(colorLine, props.Text{Size: 8, Color: black})),
 		),
 		row.New(3),
 	)
@@ -416,6 +425,11 @@ func renderCADPositionsRowPNG(windows []domain.WindowWithCalc) ([]byte, error) {
 		x1 := x0 + rw
 		y1 := y0 + rh
 
+		// Frame finish (colour) fills the profile band; panes paint glass over it.
+		pc := domain.FindProfileColor(w.Color)
+		frameFill := hexToRGBA(pc.Hex)
+		fillRect(img, x0, y0, x1, y1, frameFill)
+
 		// Double-line CAD outer frame
 		strokeRect(img, x0, y0, x1, y1, ink)
 		strokeRect(img, x0+1, y0+1, x1-1, y1-1, ink)
@@ -427,7 +441,11 @@ func renderCADPositionsRowPNG(windows []domain.WindowWithCalc) ([]byte, error) {
 		upperY1 := iy1
 		upperPanes := w.Calculation.Panes
 		if w.Calculation.HasTransom && len(w.Calculation.Panes) >= 2 {
-			transomY := iy0 + int(float64(iy1-iy0)*0.63)
+			lowerRatio := 0.36
+			if w.Calculation.FrameInnerHMM > 0 && w.Calculation.LowerBayHeightMM > 0 {
+				lowerRatio = float64(w.Calculation.LowerBayHeightMM) / float64(w.Calculation.FrameInnerHMM)
+			}
+			transomY := iy1 - int(float64(iy1-iy0)*lowerRatio)
 			tHalf := 4
 			upperY1 = transomY - tHalf
 			lowerY0 := transomY + tHalf
@@ -437,7 +455,7 @@ func renderCADPositionsRowPNG(windows []domain.WindowWithCalc) ([]byte, error) {
 			// Draw lower fixed French glass parapet
 			drawCADPane(img, ix0, lowerY0, ix1, iy1, bottomPane, domain.OpeningFixed, true, glassSpec, ink, glassTint, blueInk)
 			// Horizontal transom bar
-			fillRect(img, ix0, transomY-tHalf, ix1, transomY+tHalf, white)
+			fillRect(img, ix0, transomY-tHalf, ix1, transomY+tHalf, frameFill)
 			strokeRect(img, ix0, transomY-tHalf, ix1, transomY+tHalf, ink)
 			drawLine(img, ix0, transomY, ix1, transomY, dimInk)
 		}
@@ -470,18 +488,22 @@ func renderCADPositionsRowPNG(windows []domain.WindowWithCalc) ([]byte, error) {
 					bx1 -= mHalf
 				}
 				hingeLeft := c == 0 || (cols == 3 && c == 1)
-				drawCADPane(img, bx0, iy0, bx1, upperY1, upperPanes[c], w.OpeningType, hingeLeft, glassSpec, ink, glassTint, blueInk)
+				paneType := w.OpeningType
+				if bt := upperPanes[c].BayType; bt != "" {
+					paneType = domain.OpeningType(bt)
+				}
+				drawCADPane(img, bx0, iy0, bx1, upperY1, upperPanes[c], paneType, hingeLeft, glassSpec, ink, glassTint, blueInk)
 
 				// Vertical mullion between columns
 				if c < cols-1 {
 					mx := ix0 + (c+1)*colStep
-					fillRect(img, mx-mHalf, iy0, mx+mHalf, upperY1, white)
+					fillRect(img, mx-mHalf, iy0, mx+mHalf, upperY1, frameFill)
 					strokeRect(img, mx-mHalf, iy0, mx+mHalf, upperY1, ink)
 					drawLine(img, mx, iy0, mx, upperY1, dimInk)
 				}
 
-				// Sub-bay horizontal dimension line
-				subW := w.Calculation.FrameOuterWMM / cols
+				// Sub-bay horizontal dimension line: outer edge (or mullion axis) to mullion axis
+				subW := bayAxisWidthMM(w.Calculation, c, cols)
 				drawDimH(img, x0+c*((x1-x0)/cols), x0+(c+1)*((x1-x0)/cols), y1+14, fmt.Sprintf("%d", subW), dimInk)
 			}
 			// Overall horizontal dimension line
@@ -490,6 +512,17 @@ func renderCADPositionsRowPNG(windows []domain.WindowWithCalc) ([]byte, error) {
 
 		// Right vertical dimension line (Frame Outer Height)
 		drawDimV(img, x1+16, y0, y1, fmt.Sprintf("%d", w.Calculation.FrameOuterHMM), ink)
+
+		// Colour swatch + name
+		colorTxt := asciiSafe("Renk: " + pc.Label)
+		if pc.RAL != "" {
+			colorTxt += " (RAL " + pc.RAL + ")"
+		}
+		tw := len(colorTxt) * 7
+		swX := cx - (tw+16)/2
+		fillRect(img, swX, height-35, swX+10, height-25, frameFill)
+		strokeRect(img, swX, height-35, swX+10, height-25, ink)
+		drawTextLeft(img, swX+16, height-26, colorTxt, ink)
 
 		// Bottom caption: Net Glass & Profile mtul
 		drawTextCentered(img, cx, height-12, fmt.Sprintf("Profil: %s mtul | Cam: %s m2", formatTR(w.Calculation.TotalProfileMtul), formatTR(w.Calculation.TotalGlassM2)), dimInk)
@@ -648,4 +681,57 @@ func abs(v int) int {
 		return -v
 	}
 	return v
+}
+
+// bayAxisWidthMM returns the width of column c measured from the frame's outer edge or the
+// adjoining mullion axis, so the sub-dimensions add up to the frame outer width.
+func bayAxisWidthMM(calc domain.CalculationResult, c, cols int) int {
+	if cols <= 1 {
+		return calc.FrameOuterWMM
+	}
+	frame := (calc.FrameOuterWMM - calc.FrameInnerWMM) / 2
+	mullion := calc.MullionWidthMM
+	bay := (calc.FrameInnerWMM - (cols-1)*mullion) / cols
+	if c == 0 || c == cols-1 {
+		w := frame + bay + mullion/2
+		if c == cols-1 {
+			// absorb integer rounding so the chain closes exactly
+			w = calc.FrameOuterWMM - (cols-2)*(bay+mullion) - (frame + bay + mullion/2)
+		}
+		return w
+	}
+	return bay + mullion
+}
+
+// colorUsageSummary lists the frame colours used in the project with their unit counts.
+func colorUsageSummary(windows []domain.WindowWithCalc) string {
+	counts := map[string]int{}
+	for _, w := range windows {
+		counts[domain.FindProfileColor(w.Color).Code] += w.Quantity
+	}
+	if len(counts) == 0 {
+		return "-"
+	}
+	parts := make([]string, 0, len(counts))
+	for _, c := range domain.ProfileColors {
+		if n, ok := counts[c.Code]; ok {
+			label := c.Label
+			if c.RAL != "" {
+				label += " (RAL " + c.RAL + ")"
+			}
+			parts = append(parts, fmt.Sprintf("%s: %d adet", label, n))
+		}
+	}
+	return strings.Join(parts, "  |  ")
+}
+
+func hexToRGBA(hex string) color.RGBA {
+	hex = strings.TrimPrefix(hex, "#")
+	var r, g, b uint8
+	if len(hex) == 6 {
+		if _, err := fmt.Sscanf(hex, "%02x%02x%02x", &r, &g, &b); err == nil {
+			return color.RGBA{r, g, b, 255}
+		}
+	}
+	return color.RGBA{244, 244, 241, 255}
 }

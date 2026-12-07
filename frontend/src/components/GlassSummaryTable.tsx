@@ -1,6 +1,7 @@
 import React, { useMemo } from 'react';
 import { Scissors, Grid } from 'lucide-react';
 import type { ProjectSummary, WindowWithCalc } from '../types';
+import { profileColor } from '../types';
 import { fmtM2 } from '../utils/format';
 
 interface GlassSummaryTableProps {
@@ -25,6 +26,7 @@ export const GlassSummaryTable: React.FC<GlassSummaryTableProps> = ({
         w.profile_id,
         w.opening_type,
         w.hinge_side,
+        w.color ?? '',
         w.column_count ?? 0,
         w.lower_transom_mm ?? 0,
         w.bay_config ?? '',
@@ -115,6 +117,7 @@ export const GlassSummaryTable: React.FC<GlassSummaryTableProps> = ({
                 <th className="px-3 py-2.5 font-medium">Kod</th>
                 <th className="px-3 py-2.5 font-medium text-right">Adet</th>
                 <th className="px-3 py-2.5 font-medium">Konumlar</th>
+                <th className="px-3 py-2.5 font-medium">Renk</th>
                 <th className="px-3 py-2.5 font-medium">Boşluk / Kasa</th>
                 <th className="px-3 py-2.5 font-medium">Net Cam</th>
                 <th className="px-3 py-2.5 font-medium text-right">m²</th>
@@ -123,7 +126,7 @@ export const GlassSummaryTable: React.FC<GlassSummaryTableProps> = ({
             <tbody className="divide-y divide-slate-800/70">
               {summary.windows.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="px-4 py-6 text-center text-slate-500">
+                  <td colSpan={7} className="px-4 py-6 text-center text-slate-500">
                     Projeye henüz pencere eklenmedi.
                   </td>
                 </tr>
@@ -167,6 +170,15 @@ export const GlassSummaryTable: React.FC<GlassSummaryTableProps> = ({
                             </button>
                           ))}
                         </div>
+                      </td>
+                      <td className="px-3 py-2.5 text-slate-300 whitespace-nowrap">
+                        <span className="inline-flex items-center gap-1.5">
+                          <span
+                            className="inline-block w-3 h-3 rounded-sm border border-slate-500"
+                            style={{ backgroundColor: profileColor(w.color).hex }}
+                          />
+                          {profileColor(w.color).label}
+                        </span>
                       </td>
                       <td className="px-3 py-2.5 font-mono text-slate-400 whitespace-nowrap">
                         {w.opening_width_mm}×{w.opening_height_mm}

@@ -1,6 +1,7 @@
 import React from 'react';
 import { Layers, Ruler, Trash2, Calculator, Copy } from 'lucide-react';
 import type { WindowWithCalc } from '../types';
+import { profileColor } from '../types';
 import { fmtM2 } from '../utils/format';
 
 interface WindowDetailPanelProps {
@@ -51,6 +52,14 @@ export const WindowDetailPanel: React.FC<WindowDetailPanelProps> = ({
           </div>
           <p className="text-xs text-slate-400 mt-1">
             {profile ? `${profile.brand} ${profile.model}` : 'Profil'} — {calc.opening_type_label}
+          </p>
+          <p className="text-xs text-slate-400 mt-1 flex items-center gap-1.5" data-testid="window-color">
+            <span
+              className="inline-block w-3 h-3 rounded-sm border border-slate-500"
+              style={{ backgroundColor: profileColor(windowItem.color).hex }}
+            />
+            Renk: <span className="text-slate-200">{profileColor(windowItem.color).label}</span>
+            {profileColor(windowItem.color).ral && <span>· RAL {profileColor(windowItem.color).ral}</span>}
           </p>
         </div>
 
@@ -104,7 +113,7 @@ export const WindowDetailPanel: React.FC<WindowDetailPanelProps> = ({
               y="30"
               width="212"
               height="110"
-              fill={profile?.color_hex || '#e2e8f0'}
+              fill={profileColor(windowItem.color).hex}
               stroke="#334155"
               strokeWidth="1.5"
               rx="2"
@@ -166,7 +175,7 @@ export const WindowDetailPanel: React.FC<WindowDetailPanelProps> = ({
                             y={iy}
                             width={gap}
                             height={upperH}
-                            fill="#cbd5e1"
+                            fill={profileColor(windowItem.color).hex}
                             stroke="#334155"
                             strokeWidth="0.8"
                           />
@@ -182,7 +191,7 @@ export const WindowDetailPanel: React.FC<WindowDetailPanelProps> = ({
                         y={iy + upperH}
                         width={iw}
                         height={transomGap}
-                        fill="#cbd5e1"
+                        fill={profileColor(windowItem.color).hex}
                         stroke="#334155"
                         strokeWidth="0.8"
                       />
@@ -254,6 +263,10 @@ export const WindowDetailPanel: React.FC<WindowDetailPanelProps> = ({
               <div className="flex justify-between bg-slate-900 px-2 py-1.5 rounded">
                 <span className="text-slate-400">Cam Takoz/Conta</span>
                 <span className="font-mono text-slate-200">{profile.glass_clearance_mm} mm</span>
+              </div>
+              <div className="flex justify-between bg-slate-900 px-2 py-1.5 rounded">
+                <span className="text-slate-400">Cam Yuvası</span>
+                <span className="font-mono text-slate-200">{profile.glass_rebate_mm} mm</span>
               </div>
             </div>
           </div>

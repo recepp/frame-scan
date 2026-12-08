@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Receipt, Save, Check } from 'lucide-react';
+import { btn, fieldSm } from '../ui';
 import type { ProjectSummary } from '../types';
 
 interface PricingSummaryCardProps {
@@ -60,15 +61,15 @@ export const PricingSummaryCard: React.FC<PricingSummaryCardProps> = ({
   const { pricing } = summary;
 
   return (
-    <div className="bg-slate-900 border border-slate-800 rounded-xl overflow-hidden">
-      <div className="px-4 py-3 border-b border-slate-800 flex flex-wrap items-center justify-between gap-3">
+    <div className="bg-surface border border-line rounded-xl overflow-hidden">
+      <div className="px-4 py-3 border-b border-line flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
-          <Receipt className="w-4 h-4 text-amber-400" />
+          <Receipt className="w-4 h-4 text-fg-subtle" />
           <div>
-            <h3 className="text-sm font-semibold text-slate-100">
+            <h3 className="text-sm font-semibold text-fg">
               Fiyat Teklifi & Metraj Tablosu
             </h3>
-            <p className="text-[11px] text-slate-400">
+            <p className="text-[11px] text-fg-muted">
               Toplam PVC Profil: {fmtTL(pricing.total_profile_mtul)} mtül · Net Cam:{' '}
               {fmtTL(summary.total_glass_area_m2)} m²
             </p>
@@ -81,7 +82,7 @@ export const PricingSummaryCard: React.FC<PricingSummaryCardProps> = ({
             className="flex flex-wrap items-end gap-2 w-full lg:w-auto"
           >
             <div className="flex-1 sm:flex-initial min-w-[110px]">
-              <label className="block text-[10px] text-slate-400 mb-0.5">
+              <label className="block text-[11px] text-fg-subtle mb-1">
                 Profil (TL/mtül)
               </label>
               <input
@@ -90,11 +91,11 @@ export const PricingSummaryCard: React.FC<PricingSummaryCardProps> = ({
                 step="10"
                 value={profilePrice}
                 onChange={(e) => setProfilePrice(Number(e.target.value))}
-                className="w-full sm:w-28 bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-100 font-mono focus:outline-none focus:border-blue-500"
+                className={`${fieldSm} sm:w-28 tabular-nums`}
               />
             </div>
             <div className="flex-1 sm:flex-initial min-w-[110px]">
-              <label className="block text-[10px] text-slate-400 mb-0.5">
+              <label className="block text-[11px] text-fg-subtle mb-1">
                 Cam (TL/m²)
               </label>
               <input
@@ -103,11 +104,11 @@ export const PricingSummaryCard: React.FC<PricingSummaryCardProps> = ({
                 step="10"
                 value={glassPrice}
                 onChange={(e) => setGlassPrice(Number(e.target.value))}
-                className="w-full sm:w-28 bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-100 font-mono focus:outline-none focus:border-blue-500"
+                className={`${fieldSm} sm:w-28 tabular-nums`}
               />
             </div>
             <div className="w-20">
-              <label className="block text-[10px] text-slate-400 mb-0.5">
+              <label className="block text-[11px] text-fg-subtle mb-1">
                 KDV (%)
               </label>
               <input
@@ -117,13 +118,13 @@ export const PricingSummaryCard: React.FC<PricingSummaryCardProps> = ({
                 step="1"
                 value={vatRate}
                 onChange={(e) => setVatRate(Number(e.target.value))}
-                className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-100 font-mono focus:outline-none focus:border-blue-500"
+                className={`${fieldSm} tabular-nums`}
               />
             </div>
             <button
               type="submit"
               disabled={saving}
-              className="px-3 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-300 text-xs font-semibold flex items-center gap-1.5 cursor-pointer h-[32px]"
+              className={btn.secondary}
             >
               {saved ? (
                 <>
@@ -140,21 +141,21 @@ export const PricingSummaryCard: React.FC<PricingSummaryCardProps> = ({
       </div>
 
       {/* Pricing Line Items — compact list on phones so the total stays visible */}
-      <ul className="sm:hidden divide-y divide-slate-800/70 text-xs">
+      <ul className="sm:hidden divide-y divide-line/70 text-xs">
         {pricing.items.length === 0 ? (
-          <li className="px-4 py-6 text-center text-slate-500">
+          <li className="px-4 py-6 text-center text-fg-subtle">
             Maliyet hesabı için projeye pencere ekleyin.
           </li>
         ) : (
           pricing.items.map((item, idx) => (
             <li key={idx} className="px-4 py-3 flex items-start justify-between gap-3">
               <div className="min-w-0">
-                <div className="text-slate-200 font-medium">{item.description}</div>
-                <div className="mt-0.5 font-mono text-[11px] text-slate-400">
+                <div className="text-fg font-medium">{item.description}</div>
+                <div className="mt-0.5 font-mono text-[11px] text-fg-muted">
                   {fmtTL(item.quantity)} {item.unit} × {fmtTL(item.unit_price)} TL
                 </div>
               </div>
-              <div className="shrink-0 text-right font-mono font-semibold text-slate-100">
+              <div className="shrink-0 text-right font-mono font-semibold text-fg">
                 {fmtTL(item.total_price)} TL
               </div>
             </li>
@@ -165,7 +166,7 @@ export const PricingSummaryCard: React.FC<PricingSummaryCardProps> = ({
       {/* Pricing Line Items Table */}
       <div className="hidden sm:block overflow-x-auto">
         <table className="w-full text-xs text-left">
-          <thead className="bg-slate-950/70 text-slate-400 border-b border-slate-800">
+          <thead className="bg-inset/70 text-fg-muted border-b border-line">
             <tr>
               <th className="px-4 py-2.5 font-medium">Açıklama</th>
               <th className="px-4 py-2.5 font-medium text-right">Metraj</th>
@@ -174,29 +175,29 @@ export const PricingSummaryCard: React.FC<PricingSummaryCardProps> = ({
               <th className="px-4 py-2.5 font-medium text-right">Toplam Tutar</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-800/70">
+          <tbody className="divide-y divide-line/70">
             {pricing.items.length === 0 ? (
               <tr>
-                <td colSpan={5} className="px-4 py-6 text-center text-slate-500">
+                <td colSpan={5} className="px-4 py-6 text-center text-fg-subtle">
                   Maliyet hesabı için projeye pencere ekleyin.
                 </td>
               </tr>
             ) : (
               pricing.items.map((item, idx) => (
-                <tr key={idx} className="hover:bg-slate-800/40">
-                  <td className="px-4 py-2.5 text-slate-200 font-medium">
+                <tr key={idx} className="hover:bg-hover/40">
+                  <td className="px-4 py-2.5 text-fg font-medium">
                     {item.description}
                   </td>
-                  <td className="px-4 py-2.5 text-right font-mono text-slate-200">
+                  <td className="px-4 py-2.5 text-right font-mono text-fg">
                     {fmtTL(item.quantity)}
                   </td>
-                  <td className="px-3 py-2.5 text-center text-slate-400">
+                  <td className="px-3 py-2.5 text-center text-fg-muted">
                     {item.unit}
                   </td>
-                  <td className="px-4 py-2.5 text-right font-mono text-slate-300">
+                  <td className="px-4 py-2.5 text-right font-mono text-fg-muted">
                     {fmtTL(item.unit_price)} TL
                   </td>
-                  <td className="px-4 py-2.5 text-right font-mono font-semibold text-slate-100">
+                  <td className="px-4 py-2.5 text-right font-mono font-semibold text-fg">
                     {fmtTL(item.total_price)} TL
                   </td>
                 </tr>
@@ -208,11 +209,11 @@ export const PricingSummaryCard: React.FC<PricingSummaryCardProps> = ({
 
       {/* Totals Strip */}
       {pricing.items.length > 0 && (
-        <div className="px-4 py-3 bg-slate-950/70 border-t border-slate-800 grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-          <div className="flex flex-col justify-center gap-1 text-slate-400">
+        <div className="px-4 py-3 bg-inset/70 border-t border-line grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+          <div className="flex flex-col justify-center gap-1 text-fg-muted">
             <div>
               Profil Toplamı (Camsız, KDV Dahil):{' '}
-              <span className="font-mono font-bold text-amber-400">
+              <span className="font-mono font-semibold text-fg">
                 {fmtTL(pricing.without_glass_total_tl)} TL
               </span>
             </div>
@@ -223,10 +224,10 @@ export const PricingSummaryCard: React.FC<PricingSummaryCardProps> = ({
           </div>
 
           <div className="sm:text-right flex flex-col justify-center">
-            <div className="text-[11px] uppercase tracking-wider text-slate-400">
+            <div className="text-[11px] uppercase tracking-wider text-fg-muted">
               GENEL TOPLAM (KDV DAHİL)
             </div>
-            <div className="text-xl font-bold font-mono text-emerald-400">
+            <div className="text-2xl font-semibold tabular-nums tracking-tight text-fg">
               {fmtTL(pricing.grand_total_tl)} TL
             </div>
           </div>

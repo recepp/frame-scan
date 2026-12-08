@@ -99,6 +99,8 @@ export const api = {
     profile_price_per_mtul?: number;
     vat_rate?: number;
     notes?: string;
+    default_profile_id?: number | null;
+    default_color?: string;
   }) =>
     request<Project>('/api/projects', {
       method: 'POST',
@@ -114,6 +116,15 @@ export const api = {
     }
   ) =>
     request<Project>(`/api/projects/${projectId}/pricing`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
+
+  updateProjectDefaults: (
+    projectId: number,
+    payload: { default_profile_id: number | null; default_color: string }
+  ) =>
+    request<Project>(`/api/projects/${projectId}/defaults`, {
       method: 'PUT',
       body: JSON.stringify(payload),
     }),

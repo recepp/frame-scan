@@ -55,20 +55,20 @@ export const FacadeVisualizer: React.FC<FacadeVisualizerProps> = ({
   const pxPerMM = 0.052;
 
   return (
-    <div className="bg-slate-900 border border-slate-800 rounded-xl overflow-hidden flex flex-col">
+    <div className="bg-surface border border-line rounded-xl overflow-hidden flex flex-col">
       {/* Facade Toolbar */}
-      <div className="px-4 py-3 border-b border-slate-800 flex flex-wrap items-center justify-between gap-3 bg-slate-900/90">
+      <div className="px-4 py-3 border-b border-line flex flex-wrap items-center justify-between gap-3 bg-surface/90">
         <div>
-          <h2 className="text-sm font-semibold text-slate-100">
+          <h2 className="text-sm font-semibold text-fg">
             İnşaat Cephe & Kat Modeli
           </h2>
-          <p className="text-xs text-slate-400">
+          <p className="text-xs text-fg-muted">
             Kesit detayı ve net cam formülünü incelemek için pencereye tıklayın
           </p>
         </div>
 
         <div className="flex flex-col sm:flex-row sm:items-center gap-2 w-full sm:w-auto">
-          <div className="grid grid-cols-4 sm:flex items-center gap-1 bg-slate-950 p-1 rounded-lg border border-slate-800 w-full sm:w-auto">
+          <div className="grid grid-cols-4 sm:flex items-center gap-1 bg-inset p-1 rounded-lg border border-line w-full sm:w-auto">
             {FACADES.map((f) => {
               const active = f === activeFacade;
               return (
@@ -78,16 +78,16 @@ export const FacadeVisualizer: React.FC<FacadeVisualizerProps> = ({
                   onClick={() => onFacadeChange(f)}
                   className={`px-2 sm:px-3 py-1.5 rounded-md text-xs font-medium transition-colors flex items-center justify-center gap-1 cursor-pointer ${
                     active
-                      ? 'bg-blue-600 text-white shadow-sm'
-                      : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800'
+                      ? 'bg-primary text-primary-fg shadow-sm'
+                      : 'text-fg-muted hover:text-fg hover:bg-hover'
                   }`}
                 >
                   <span>{f}</span>
                   <span
                     className={`px-1.5 py-0.5 rounded text-[10px] ${
                       active
-                        ? 'bg-blue-500/40 text-blue-50'
-                        : 'bg-slate-800 text-slate-400'
+                        ? 'bg-accent/20 text-accent'
+                        : 'bg-hover text-fg-muted'
                     }`}
                   >
                     {facadeCounts[f]}
@@ -101,7 +101,7 @@ export const FacadeVisualizer: React.FC<FacadeVisualizerProps> = ({
             <button
               type="button"
               onClick={onAddWindow}
-              className="w-full sm:w-auto px-3 py-2 sm:py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer shadow-sm"
+              className="w-full sm:w-auto px-3 py-2 sm:py-1.5 rounded-lg bg-primary hover:bg-primary-hover text-primary-fg text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer shadow-sm"
             >
               <Plus className="w-3.5 h-3.5" /> Pencere Ekle
             </button>
@@ -110,7 +110,7 @@ export const FacadeVisualizer: React.FC<FacadeVisualizerProps> = ({
       </div>
 
       {/* Architectural SVG Elevation */}
-      <div className="p-4 overflow-x-auto bg-[#0a101f] flex justify-center">
+      <div className="p-4 overflow-x-auto bg-[var(--draw-bg)] flex justify-center">
         <svg
           viewBox={`0 0 ${svgW} ${svgH}`}
           className="w-full max-w-[920px] h-auto select-none"
@@ -119,13 +119,13 @@ export const FacadeVisualizer: React.FC<FacadeVisualizerProps> = ({
         >
           <defs>
             <linearGradient id="glassGrad" x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0%" stopColor="#38bdf8" stopOpacity="0.38" />
-              <stop offset="50%" stopColor="#0ea5e9" stopOpacity="0.22" />
-              <stop offset="100%" stopColor="#bae6fd" stopOpacity="0.45" />
+              <stop offset="0%" stopColor="var(--draw-glass-a)" stopOpacity="0.75" />
+              <stop offset="50%" stopColor="var(--draw-glass-b)" stopOpacity="0.6" />
+              <stop offset="100%" stopColor="var(--draw-glass-a)" stopOpacity="0.8" />
             </linearGradient>
             <linearGradient id="glassSelected" x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0%" stopColor="#60a5fa" stopOpacity="0.62" />
-              <stop offset="100%" stopColor="#93c5fd" stopOpacity="0.72" />
+              <stop offset="0%" stopColor="var(--draw-sel)" stopOpacity="0.45" />
+              <stop offset="100%" stopColor="var(--draw-sel)" stopOpacity="0.6" />
             </linearGradient>
             <pattern
               id="blueprintGrid"
@@ -136,7 +136,7 @@ export const FacadeVisualizer: React.FC<FacadeVisualizerProps> = ({
               <path
                 d="M 24 0 L 0 0 0 24"
                 fill="none"
-                stroke="#1e293b"
+                stroke="var(--draw-grid)"
                 strokeWidth="0.6"
               />
             </pattern>
@@ -148,15 +148,15 @@ export const FacadeVisualizer: React.FC<FacadeVisualizerProps> = ({
           {/* Roof / Parapet Cap */}
           <polygon
             points={`${marginLeft - 10},${marginTop} ${marginLeft + buildingW + 10},${marginTop} ${marginLeft + buildingW},${marginTop - 16} ${marginLeft},${marginTop - 16}`}
-            fill="#1e293b"
-            stroke="#475569"
+            fill="var(--draw-slab)"
+            stroke="var(--draw-wall-edge)"
             strokeWidth="1.5"
           />
           <text
             x={marginLeft + buildingW / 2}
             y={marginTop - 5}
             textAnchor="middle"
-            fill="#94a3b8"
+            fill="var(--draw-text)"
             fontSize="10"
             fontWeight="600"
             letterSpacing="1.2"
@@ -170,8 +170,8 @@ export const FacadeVisualizer: React.FC<FacadeVisualizerProps> = ({
             y={marginTop}
             width={buildingW}
             height={buildingH}
-            fill="#111827"
-            stroke="#475569"
+            fill="var(--draw-wall)"
+            stroke="var(--draw-wall-edge)"
             strokeWidth="2"
           />
 
@@ -187,7 +187,7 @@ export const FacadeVisualizer: React.FC<FacadeVisualizerProps> = ({
                     y1={marginTop}
                     x2={sepX}
                     y2={marginTop + buildingH}
-                    stroke="#1e293b"
+                    stroke="var(--draw-wall-edge)"
                     strokeDasharray="4 4"
                     strokeWidth="1"
                   />
@@ -196,15 +196,15 @@ export const FacadeVisualizer: React.FC<FacadeVisualizerProps> = ({
                   cx={axX}
                   cy={marginTop + buildingH + 24}
                   r="11"
-                  fill="#0f172a"
-                  stroke="#3b82f6"
+                  fill="var(--draw-label-bg)"
+                  stroke="var(--draw-line)"
                   strokeWidth="1.2"
                 />
                 <text
                   x={axX}
                   y={marginTop + buildingH + 28}
                   textAnchor="middle"
-                  fill="#93c5fd"
+                  fill="var(--draw-text-strong)"
                   fontSize="10"
                   fontWeight="700"
                 >
@@ -229,8 +229,8 @@ export const FacadeVisualizer: React.FC<FacadeVisualizerProps> = ({
                   y={yBottom - 6}
                   width={buildingW}
                   height={6}
-                  fill="#1e293b"
-                  stroke="#334155"
+                  fill="var(--draw-slab)"
+                  stroke="var(--draw-line)"
                   strokeWidth="0.8"
                 />
                 {/* Elevation marker on left */}
@@ -239,14 +239,14 @@ export const FacadeVisualizer: React.FC<FacadeVisualizerProps> = ({
                   y1={yBottom}
                   x2={marginLeft}
                   y2={yBottom}
-                  stroke="#334155"
+                  stroke="var(--draw-line)"
                   strokeDasharray="3 3"
                 />
                 <text
                   x={marginLeft - 10}
                   y={yTop + floorHeight / 2 - 4}
                   textAnchor="end"
-                  fill="#e2e8f0"
+                  fill="var(--draw-text-strong)"
                   fontSize="10"
                   fontWeight="700"
                 >
@@ -256,7 +256,7 @@ export const FacadeVisualizer: React.FC<FacadeVisualizerProps> = ({
                   x={marginLeft - 10}
                   y={yTop + floorHeight / 2 + 10}
                   textAnchor="end"
-                  fill="#64748b"
+                  fill="var(--draw-text)"
                   fontSize="9"
                 >
                   +{elevationM}m
@@ -271,8 +271,8 @@ export const FacadeVisualizer: React.FC<FacadeVisualizerProps> = ({
             y1={marginTop + buildingH}
             x2={marginLeft + buildingW + 24}
             y2={marginTop + buildingH}
-            stroke="#64748b"
-            strokeWidth="2.5"
+            stroke="var(--draw-text-strong)"
+            strokeWidth="2"
           />
 
           {/* Render Windows on this Facade */}
@@ -316,7 +316,7 @@ export const FacadeVisualizer: React.FC<FacadeVisualizerProps> = ({
                     height={hPx + 8}
                     rx="4"
                     fill="none"
-                    stroke="#3b82f6"
+                    stroke="var(--draw-sel)"
                     strokeWidth="2"
                   />
                 )}
@@ -328,7 +328,7 @@ export const FacadeVisualizer: React.FC<FacadeVisualizerProps> = ({
                   width={wPx + 3}
                   height={hPx + 3}
                   fill="none"
-                  stroke="#64748b"
+                  stroke="var(--draw-line)"
                   strokeDasharray="2 2"
                   strokeWidth="0.8"
                 />
@@ -340,7 +340,7 @@ export const FacadeVisualizer: React.FC<FacadeVisualizerProps> = ({
                   width={wPx}
                   height={hPx}
                   fill={profileColor(win.color).hex}
-                  stroke={isSelected ? '#2563eb' : '#334155'}
+                  stroke={isSelected ? 'var(--draw-sel)' : 'var(--draw-line)'}
                   strokeWidth="1.5"
                   rx="1.5"
                 />
@@ -388,7 +388,7 @@ export const FacadeVisualizer: React.FC<FacadeVisualizerProps> = ({
                                 width={mGap}
                                 height={upperH}
                                 fill={profileColor(win.color).hex}
-                                stroke="#475569"
+                                stroke="var(--draw-wall-edge)"
                                 strokeWidth="0.6"
                               />
                             )}
@@ -404,7 +404,7 @@ export const FacadeVisualizer: React.FC<FacadeVisualizerProps> = ({
                             width={iw}
                             height={transomGap}
                             fill={profileColor(win.color).hex}
-                            stroke="#475569"
+                            stroke="var(--draw-wall-edge)"
                             strokeWidth="0.6"
                           />
                           <PaneSVG
@@ -430,14 +430,14 @@ export const FacadeVisualizer: React.FC<FacadeVisualizerProps> = ({
                   width={Math.max(34, (win.label.length + (win.quantity > 1 ? ` ×${win.quantity}`.length : 0)) * 6 + 10)}
                   height={13}
                   rx="2.5"
-                  fill={isSelected ? '#2563eb' : '#1e293b'}
-                  stroke={isSelected ? '#60a5fa' : '#475569'}
+                  fill={isSelected ? 'var(--draw-sel)' : 'var(--draw-chip)'}
+                  stroke="none"
                   strokeWidth="0.8"
                 />
                 <text
                   x={wx + 5}
                   y={wy - 4.5}
-                  fill="#f8fafc"
+                  fill={isSelected ? 'var(--draw-chip-sel-fg)' : 'var(--draw-chip-fg)'}
                   fontSize="8.5"
                   fontWeight="700"
                 >
@@ -450,7 +450,7 @@ export const FacadeVisualizer: React.FC<FacadeVisualizerProps> = ({
                   x={wx + wPx / 2}
                   y={wy + hPx + 10}
                   textAnchor="middle"
-                  fill="#94a3b8"
+                  fill="var(--draw-text)"
                   fontSize="8"
                 >
                   {win.opening_width_mm}×{win.opening_height_mm}
@@ -465,7 +465,7 @@ export const FacadeVisualizer: React.FC<FacadeVisualizerProps> = ({
               x={marginLeft + buildingW / 2}
               y={marginTop + buildingH / 2}
               textAnchor="middle"
-              fill="#64748b"
+              fill="var(--draw-text)"
               fontSize="13"
             >
               {activeFacade} cephesinde henüz pencere tanımlanmadı
@@ -512,8 +512,8 @@ const PaneSVG: React.FC<PaneSVGProps> = ({
           y={y}
           width={w}
           height={h}
-          fill="#cbd5e1"
-          stroke="#475569"
+          fill="var(--draw-sash)"
+          stroke="var(--draw-wall-edge)"
           strokeWidth="0.8"
         />
       )}
@@ -523,7 +523,7 @@ const PaneSVG: React.FC<PaneSVGProps> = ({
         width={gw}
         height={gh}
         fill={selected ? 'url(#glassSelected)' : 'url(#glassGrad)'}
-        stroke="#0284c7"
+        stroke="var(--draw-glass-edge)"
         strokeWidth="0.8"
       />
 
@@ -532,7 +532,7 @@ const PaneSVG: React.FC<PaneSVGProps> = ({
         <polyline
           points={`${gx},${gy + gh} ${gx + gw / 2},${gy} ${gx + gw},${gy + gh}`}
           fill="none"
-          stroke="#f8fafc"
+          stroke="var(--draw-swing)"
           strokeWidth="1"
           strokeDasharray="3 2"
           opacity="0.85"
@@ -545,7 +545,7 @@ const PaneSVG: React.FC<PaneSVGProps> = ({
             <polyline
               points={`${gx},${gy} ${gx + gw},${gy + gh / 2} ${gx},${gy + gh}`}
               fill="none"
-              stroke="#f8fafc"
+              stroke="var(--draw-swing)"
               strokeWidth="1"
               strokeDasharray="3 2"
               opacity="0.85"
@@ -554,7 +554,7 @@ const PaneSVG: React.FC<PaneSVGProps> = ({
             <polyline
               points={`${gx + gw},${gy} ${gx},${gy + gh / 2} ${gx + gw},${gy + gh}`}
               fill="none"
-              stroke="#f8fafc"
+              stroke="var(--draw-swing)"
               strokeWidth="1"
               strokeDasharray="3 2"
               opacity="0.85"
@@ -564,7 +564,7 @@ const PaneSVG: React.FC<PaneSVGProps> = ({
             <polyline
               points={`${gx},${gy + gh} ${gx + gw / 2},${gy} ${gx + gw},${gy + gh}`}
               fill="none"
-              stroke="#fde047"
+              stroke="var(--draw-tilt)"
               strokeWidth="0.9"
               strokeDasharray="2 2"
               opacity="0.85"
@@ -605,8 +605,8 @@ const PaneDimensionLabel: React.FC<{
     return (
       <g>
         <title>{`Net cam: ${oneLine} mm`}</title>
-        <rect x={cx - boxW / 2} y={cy - 8} width={boxW} height={16} rx="2" fill="#0f172a" fillOpacity="0.78" />
-        <text x={cx} y={cy + 3} textAnchor="middle" fill="#7dd3fc" fontSize={singleFont} fontWeight="700">
+        <rect x={cx - boxW / 2} y={cy - 8} width={boxW} height={16} rx="2" fill="var(--draw-label-bg)" fillOpacity="0.88" />
+        <text x={cx} y={cy + 3} textAnchor="middle" fill="var(--draw-dim)" fontSize={singleFont} fontWeight="700">
           {oneLine}
         </text>
       </g>
@@ -621,8 +621,8 @@ const PaneDimensionLabel: React.FC<{
   return (
     <g>
       <title>{`Net cam: ${oneLine} mm`}</title>
-      <rect x={cx - boxW / 2} y={cy - lineH - 2} width={boxW} height={lineH * 2 + 4} rx="2" fill="#0f172a" fillOpacity="0.78" />
-      <text textAnchor="middle" fill="#7dd3fc" fontSize={font} fontWeight="700">
+      <rect x={cx - boxW / 2} y={cy - lineH - 2} width={boxW} height={lineH * 2 + 4} rx="2" fill="var(--draw-label-bg)" fillOpacity="0.88" />
+      <text textAnchor="middle" fill="var(--draw-dim)" fontSize={font} fontWeight="700">
         <tspan x={cx} y={cy - 1.5}>{top}</tspan>
         <tspan x={cx} y={cy - 1.5 + lineH}>{bottom}</tspan>
       </text>

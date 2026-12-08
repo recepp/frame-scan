@@ -46,22 +46,22 @@ export const GlassSummaryTable: React.FC<GlassSummaryTableProps> = ({
   return (
     <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
       {/* Grouped Cutting List */}
-      <div className="bg-slate-900 border border-slate-800 rounded-xl overflow-hidden">
-        <div className="px-4 py-3 border-b border-slate-800 flex items-center justify-between">
+      <div className="bg-surface border border-line rounded-xl overflow-hidden">
+        <div className="px-4 py-3 border-b border-line flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <Scissors className="w-4 h-4 text-sky-400" />
-            <h3 className="text-sm font-semibold text-slate-100">
+            <Scissors className="w-4 h-4 text-fg-subtle" />
+            <h3 className="text-sm font-semibold text-fg">
               Cam Kesim Listesi (En × Boy × Adet)
             </h3>
           </div>
-          <span className="text-xs font-mono text-sky-400 font-semibold">
+          <span className="text-xs font-mono text-fg font-semibold">
             Toplam: {fmtM2(summary.total_glass_area_m2)} m²
           </span>
         </div>
 
         <div className="overflow-x-auto">
           <table className="w-full text-xs text-left">
-            <thead className="bg-slate-950/70 text-slate-400 border-b border-slate-800">
+            <thead className="bg-inset/70 text-fg-muted border-b border-line">
               <tr>
                 <th className="px-4 py-2.5 font-medium">Profil Serisi</th>
                 <th className="px-4 py-2.5 font-medium">Net Cam (mm)</th>
@@ -69,24 +69,24 @@ export const GlassSummaryTable: React.FC<GlassSummaryTableProps> = ({
                 <th className="px-4 py-2.5 font-medium text-right">Toplam m²</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-800/70">
+            <tbody className="divide-y divide-line/70">
               {summary.cutting_list.length === 0 ? (
                 <tr>
-                  <td colSpan={4} className="px-4 py-6 text-center text-slate-500">
+                  <td colSpan={4} className="px-4 py-6 text-center text-fg-subtle">
                     Henüz cam kesim verisi yok.
                   </td>
                 </tr>
               ) : (
                 summary.cutting_list.map((row, idx) => (
-                  <tr key={idx} className="hover:bg-slate-800/40">
-                    <td className="px-4 py-2.5 text-slate-300">{row.profile_name}</td>
-                    <td className="px-4 py-2.5 font-mono font-semibold text-sky-300">
+                  <tr key={idx} className="hover:bg-hover/40">
+                    <td className="px-4 py-2.5 text-fg-muted">{row.profile_name}</td>
+                    <td className="px-4 py-2.5 font-mono font-semibold text-fg">
                       {row.width_mm} × {row.height_mm}
                     </td>
-                    <td className="px-4 py-2.5 text-center font-semibold text-slate-100">
+                    <td className="px-4 py-2.5 text-center font-semibold text-fg">
                       {row.count}
                     </td>
-                    <td className="px-4 py-2.5 text-right font-mono text-slate-200">
+                    <td className="px-4 py-2.5 text-right font-mono text-fg">
                       {fmtM2(row.total_area_m2, 3)}
                     </td>
                   </tr>
@@ -98,22 +98,22 @@ export const GlassSummaryTable: React.FC<GlassSummaryTableProps> = ({
       </div>
 
       {/* Full Window Schedule */}
-      <div className="bg-slate-900 border border-slate-800 rounded-xl overflow-hidden">
-        <div className="px-4 py-3 border-b border-slate-800 flex items-center justify-between">
+      <div className="bg-surface border border-line rounded-xl overflow-hidden">
+        <div className="px-4 py-3 border-b border-line flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <Grid className="w-4 h-4 text-blue-400" />
-            <h3 className="text-sm font-semibold text-slate-100">
+            <Grid className="w-4 h-4 text-fg-subtle" />
+            <h3 className="text-sm font-semibold text-fg">
               Pencere Poz Listesi ({pozGroups.length} poz)
             </h3>
           </div>
-          <span className="text-xs text-slate-400">
+          <span className="text-xs text-fg-muted">
             {summary.total_window_units} pencere · {summary.total_glass_panes} cam
           </span>
         </div>
 
         <div className="overflow-x-auto">
           <table className="w-full text-xs text-left">
-            <thead className="bg-slate-950/70 text-slate-400 border-b border-slate-800">
+            <thead className="bg-inset/70 text-fg-muted border-b border-line">
               <tr>
                 <th className="px-3 py-2.5 font-medium">Kod</th>
                 <th className="px-3 py-2.5 font-medium text-right">Adet</th>
@@ -124,10 +124,10 @@ export const GlassSummaryTable: React.FC<GlassSummaryTableProps> = ({
                 <th className="px-3 py-2.5 font-medium text-right">m²</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-800/70">
+            <tbody className="divide-y divide-line/70">
               {summary.windows.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="px-4 py-6 text-center text-slate-500">
+                  <td colSpan={7} className="px-4 py-6 text-center text-fg-subtle">
                     Projeye henüz pencere eklenmedi.
                   </td>
                 </tr>
@@ -140,13 +140,13 @@ export const GlassSummaryTable: React.FC<GlassSummaryTableProps> = ({
                       key={g.windows.map((x) => x.id).join('-')}
                       onClick={() => onSelectWindow(w)}
                       className={`cursor-pointer transition-colors align-top ${
-                        selected ? 'bg-blue-600/20' : 'hover:bg-slate-800/50'
+                        selected ? 'bg-accent/13' : 'hover:bg-hover/50'
                       }`}
                     >
-                      <td className="px-3 py-2.5 font-semibold text-slate-100 whitespace-nowrap">
+                      <td className="px-3 py-2.5 font-semibold text-fg whitespace-nowrap">
                         {w.label}
                       </td>
-                      <td className="px-3 py-2.5 text-right font-mono font-semibold text-blue-300">
+                      <td className="px-3 py-2.5 text-right font-mono font-semibold text-fg">
                         {g.units}
                       </td>
                       <td className="px-3 py-2">
@@ -162,8 +162,8 @@ export const GlassSummaryTable: React.FC<GlassSummaryTableProps> = ({
                               title={`${x.floor === 0 ? 'Zemin Kat' : `${x.floor}. Kat`} · ${x.facade} · Aks A${x.axis_index}`}
                               className={`px-1.5 py-0.5 rounded border text-[10px] whitespace-nowrap cursor-pointer ${
                                 x.id === selectedWindowId
-                                  ? 'bg-blue-600 border-blue-500 text-white'
-                                  : 'bg-slate-950 border-slate-700 text-slate-300 hover:border-blue-500'
+                                  ? 'bg-primary border-accent text-primary-fg'
+                                  : 'bg-inset border-line-strong text-fg-muted hover:border-accent'
                               }`}
                             >
                               {x.facade} {x.floor === 0 ? 'Z' : `${x.floor}.K`} A{x.axis_index}
@@ -172,22 +172,22 @@ export const GlassSummaryTable: React.FC<GlassSummaryTableProps> = ({
                           ))}
                         </div>
                       </td>
-                      <td className="px-3 py-2.5 text-slate-300 whitespace-nowrap">
+                      <td className="px-3 py-2.5 text-fg-muted whitespace-nowrap">
                         <span className="inline-flex items-center gap-1.5">
                           <span
-                            className="inline-block w-3 h-3 rounded-sm border border-slate-500"
+                            className="inline-block w-3 h-3 rounded-sm border border-line-strong"
                             style={{ backgroundColor: profileColor(w.color).hex }}
                           />
                           {profileColor(w.color).label}
                         </span>
                       </td>
-                      <td className="px-3 py-2.5 font-mono text-slate-400 whitespace-nowrap">
+                      <td className="px-3 py-2.5 font-mono text-fg-muted whitespace-nowrap">
                         {w.opening_width_mm}×{w.opening_height_mm}
                       </td>
-                      <td className="px-3 py-2.5 font-mono text-sky-300">
+                      <td className="px-3 py-2.5 font-mono text-fg">
                         {w.calculation.panes.map((p) => `${p.width_mm}×${p.height_mm}`).join(', ')}
                       </td>
-                      <td className="px-3 py-2.5 text-right font-mono text-slate-200">
+                      <td className="px-3 py-2.5 text-right font-mono text-fg">
                         {fmtM2(g.area)}
                       </td>
                     </tr>

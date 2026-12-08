@@ -56,6 +56,10 @@ export interface Project {
   profile_price_per_mtul: number;
   vat_rate: number;
   notes: string;
+  /** Profile series new windows start with; the user can still change it per window. */
+  default_profile_id?: number | null;
+  /** Profile colour code new windows start with. */
+  default_color?: string;
   share_token?: string;
   windows?: WindowItem[];
   created_at: string;

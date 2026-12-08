@@ -4,6 +4,25 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RotateCw, Compass, Box, Plus } from 'lucide-react';
 import type { Facade, WindowWithCalc } from '../types';
 import { profileColor } from '../types';
+import { useTheme, type Theme } from '../theme';
+
+/** Scene colours per UI theme. */
+const SCENE_PALETTE: Record<Theme, {
+  sky: string; ground: string; gridMajor: string; gridMinor: string; wall: string; slab: string; parapet: string;
+  ambient: string; fill: string; labelBg: string; labelEdge: string; labelText: string;
+  glass: string; glassSel: string; glassEmissive: string; glassEmissiveSel: string; selEmissive: string; outline: string;
+}> = {
+  light: {
+    sky: '#eceae6', ground: '#dedcd6', gridMajor: '#bdbab3', gridMinor: '#d1cec7', wall: '#f1efea', slab: '#c9c6bf',
+    parapet: '#b5b2ab', ambient: '#ffffff', fill: '#dbe4f0', labelBg: '#ffffff', labelEdge: '#18181b', labelText: '#18181b',
+    glass: '#7fa7cf', glassSel: '#4a86d8', glassEmissive: '#1d3d63', glassEmissiveSel: '#2557d6', selEmissive: '#2557d6', outline: '#2557d6',
+  },
+  dark: {
+    sky: '#0b0b0c', ground: '#121214', gridMajor: '#2c2c31', gridMinor: '#1c1c20', wall: '#3a3a40', slab: '#55555d',
+    parapet: '#60606a', ambient: '#e4e4e7', fill: '#6ea0ff', labelBg: '#141416', labelEdge: '#6ea0ff', labelText: '#e4e4e7',
+    glass: '#3b82c4', glassSel: '#6ea0ff', glassEmissive: '#0f2b4a', glassEmissiveSel: '#2557d6', selEmissive: '#2557d6', outline: '#8fb5ff',
+  },
+};
 
 interface Building3DViewerProps {
   floorCount: number;
@@ -34,6 +53,8 @@ export const Building3DViewer: React.FC<Building3DViewerProps> = ({
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
   const autoRotateRef = useRef(false);
   const onSelectRef = useRef(onSelectWindow);
+  const { theme } = useTheme();
+  const pal = SCENE_PALETTE[theme];
   const visualRefs = useRef<WindowVisualRefs[]>([]);
   const savedCameraRef = useRef<{
     pos: THREE.Vector3;
@@ -109,17 +130,17 @@ export const Building3DViewer: React.FC<Building3DViewerProps> = ({
     for (const ref of visualRefs.current) {
       const isSelected = ref.win.id === selectedWindowId;
       ref.frameMat.color.set(profileColor(ref.win.color).hex);
-      ref.frameMat.emissive.set(isSelected ? '#1d4ed8' : '#000000');
+      ref.frameMat.emissive.set(isSelected ? pal.selEmissive : '#000000');
       ref.frameMat.emissiveIntensity = isSelected ? 0.25 : 0;
 
-      ref.glassMat.color.set(isSelected ? '#38bdf8' : '#0ea5e9');
-      ref.glassMat.emissive.set(isSelected ? '#0284c7' : '#0369a1');
+      ref.glassMat.color.set(isSelected ? pal.glassSel : pal.glass);
+      ref.glassMat.emissive.set(isSelected ? pal.glassEmissiveSel : pal.glassEmissive);
       ref.glassMat.emissiveIntensity = isSelected ? 0.48 : 0.18;
       ref.glassMat.opacity = isSelected ? 0.88 : 0.72;
 
       ref.outline.visible = isSelected;
     }
-  }, [selectedWindowId]);
+  }, [selectedWindowId, pal]);
 
   useEffect(() => {
     const container = mountRef.current;
@@ -130,7 +151,7 @@ export const Building3DViewer: React.FC<Building3DViewerProps> = ({
 
     // Scene
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color('#070d19');
+    scene.background = new THREE.Color(pal.sky);
 
     // Camera (restore saved camera position if available!)
     const camera = new THREE.PerspectiveCamera(42, width / height, 0.1, 200);
@@ -138,7 +159,7 @@ export const Building3DViewer: React.FC<Building3DViewerProps> = ({
     const dist = cameraDistance(width / height);
     // Start fog behind the building so a pulled-back (mobile) camera does not wash it out.
     const fogNear = Math.max(35, dist * 1.25);
-    scene.fog = new THREE.Fog('#070d19', fogNear, fogNear + 60);
+    scene.fog = new THREE.Fog(pal.sky, fogNear, fogNear + 60);
     if (savedCameraRef.current) {
       camera.position.copy(savedCameraRef.current.pos);
     } else {
@@ -182,7 +203,7 @@ export const Building3DViewer: React.FC<Building3DViewerProps> = ({
     controls.addEventListener('change', onControlChange);
 
     // Lighting
-    const ambient = new THREE.AmbientLight('#dbeafe', 0.75);
+    const ambient = new THREE.AmbientLight(pal.ambient, theme === 'light' ? 1.0 : 0.75);
     scene.add(ambient);
 
     const sun = new THREE.DirectionalLight('#ffffff', 1.45);
@@ -191,19 +212,19 @@ export const Building3DViewer: React.FC<Building3DViewerProps> = ({
     sun.shadow.mapSize.set(1024, 1024);
     scene.add(sun);
 
-    const fillLight = new THREE.DirectionalLight('#60a5fa', 0.55);
+    const fillLight = new THREE.DirectionalLight(pal.fill, theme === 'light' ? 0.35 : 0.55);
     fillLight.position.set(-18, 12, -16);
     scene.add(fillLight);
 
     // Ground & Architectural Grid
     const gridSize = Math.max(buildingW, buildingD) + 18;
-    const grid = new THREE.GridHelper(gridSize, Math.round(gridSize), '#334155', '#1e293b');
+    const grid = new THREE.GridHelper(gridSize, Math.round(gridSize), pal.gridMajor, pal.gridMinor);
     grid.position.y = 0.01;
     scene.add(grid);
 
     const groundGeo = new THREE.PlaneGeometry(gridSize + 20, gridSize + 20);
     const groundMat = new THREE.MeshStandardMaterial({
-      color: '#0b1220',
+      color: pal.ground,
       roughness: 0.95,
       metalness: 0.05,
     });
@@ -219,12 +240,12 @@ export const Building3DViewer: React.FC<Building3DViewerProps> = ({
       canvas.height = 64;
       const ctx = canvas.getContext('2d');
       if (!ctx) return;
-      ctx.fillStyle = '#0f172a';
-      ctx.strokeStyle = '#3b82f6';
-      ctx.lineWidth = 4;
+      ctx.fillStyle = pal.labelBg;
+      ctx.strokeStyle = pal.labelEdge;
+      ctx.lineWidth = 3;
       ctx.fillRect(6, 6, 244, 52);
       ctx.strokeRect(6, 6, 244, 52);
-      ctx.fillStyle = '#93c5fd';
+      ctx.fillStyle = pal.labelText;
       ctx.font = 'bold 28px Inter, sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
@@ -247,7 +268,7 @@ export const Building3DViewer: React.FC<Building3DViewerProps> = ({
 
     // Building Core
     const wallMat = new THREE.MeshStandardMaterial({
-      color: '#1e293b',
+      color: pal.wall,
       roughness: 0.85,
       metalness: 0.08,
     });
@@ -262,7 +283,7 @@ export const Building3DViewer: React.FC<Building3DViewerProps> = ({
 
     // Floor Slab Ledges
     const slabMat = new THREE.MeshStandardMaterial({
-      color: '#334155',
+      color: pal.slab,
       roughness: 0.7,
       metalness: 0.15,
     });
@@ -280,7 +301,7 @@ export const Building3DViewer: React.FC<Building3DViewerProps> = ({
     // Roof Parapet Walls
     const parapetH = 0.55;
     const parapetT = 0.22;
-    const parapetMat = new THREE.MeshStandardMaterial({ color: '#475569', roughness: 0.75 });
+    const parapetMat = new THREE.MeshStandardMaterial({ color: pal.parapet, roughness: 0.75 });
     const frontBackGeo = new THREE.BoxGeometry(buildingW + 0.24, parapetH, parapetT);
     const leftRightGeo = new THREE.BoxGeometry(parapetT, parapetH, buildingD + 0.24);
 
@@ -311,7 +332,7 @@ export const Building3DViewer: React.FC<Building3DViewerProps> = ({
         // Powder coat / foil finishes are mostly matte; only anodised (eloksal) reads as metal.
         roughness: isAlu ? 0.3 : 0.4,
         metalness: win.color === 'eloksal' ? 0.7 : isAlu ? 0.3 : 0.1,
-        emissive: new THREE.Color(isSelected ? '#1d4ed8' : '#000000'),
+        emissive: new THREE.Color(isSelected ? pal.selEmissive : '#000000'),
         emissiveIntensity: isSelected ? 0.25 : 0,
       });
 
@@ -363,8 +384,8 @@ export const Building3DViewer: React.FC<Building3DViewerProps> = ({
       }
 
       const glassMat = new THREE.MeshPhysicalMaterial({
-        color: isSelected ? '#38bdf8' : '#0ea5e9',
-        emissive: new THREE.Color(isSelected ? '#0284c7' : '#0369a1'),
+        color: isSelected ? pal.glassSel : pal.glass,
+        emissive: new THREE.Color(isSelected ? pal.glassEmissiveSel : pal.glassEmissive),
         emissiveIntensity: isSelected ? 0.48 : 0.18,
         roughness: 0.08,
         metalness: 0.25,
@@ -387,7 +408,7 @@ export const Building3DViewer: React.FC<Building3DViewerProps> = ({
       );
       const outline = new THREE.LineSegments(
         edges,
-        new THREE.LineBasicMaterial({ color: '#38bdf8' })
+        new THREE.LineBasicMaterial({ color: pal.outline })
       );
       outline.visible = isSelected;
       group.add(outline);
@@ -490,28 +511,28 @@ export const Building3DViewer: React.FC<Building3DViewerProps> = ({
       controls.dispose();
       renderer.dispose();
     };
-  }, [buildingW, buildingH, buildingD, floors, maxAxis, windows]);
+  }, [buildingW, buildingH, buildingD, floors, maxAxis, windows, pal, theme]);
 
   const selectedWindow = windows.find((w) => w.id === selectedWindowId) || null;
 
   return (
-    <div className="bg-slate-900 border border-slate-800 rounded-xl overflow-hidden flex flex-col w-full">
+    <div className="bg-surface border border-line rounded-xl overflow-hidden flex flex-col w-full">
       {/* 3D Controls Header */}
-      <div className="px-4 py-3 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2 bg-slate-900/90">
+      <div className="px-4 py-3 border-b border-line flex flex-wrap items-center justify-between gap-2 bg-surface/90">
         <div className="flex items-center gap-2">
-          <Box className="w-4 h-4 text-sky-400" />
+          <Box className="w-4 h-4 text-fg-subtle" />
           <div>
-            <h2 className="text-sm font-semibold text-slate-100">
+            <h2 className="text-sm font-semibold text-fg">
               3D İnteraktif İnşaat Önizleme
             </h2>
-            <p className="text-[11px] text-slate-400">
+            <p className="text-[11px] text-fg-muted">
               Sürükleyip 360° çevirin · Tekerlek ile yakınlaştırın · Detay için cama tıklayın
             </p>
           </div>
         </div>
 
         <div className="flex flex-col sm:flex-row sm:items-center gap-2 w-full sm:w-auto">
-          <div className="grid grid-cols-5 sm:flex items-center gap-1 bg-slate-950 p-1 rounded-lg border border-slate-800 w-full sm:w-auto">
+          <div className="grid grid-cols-5 sm:flex items-center gap-1 bg-inset p-1 rounded-lg border border-line w-full sm:w-auto">
             {(['iso', 'Güney', 'Kuzey', 'Doğu', 'Batı'] as CameraPreset[]).map((preset) => (
               <button
                 key={preset}
@@ -519,8 +540,8 @@ export const Building3DViewer: React.FC<Building3DViewerProps> = ({
                 onClick={() => moveCameraTo(preset)}
                 className={`px-2 sm:px-2.5 py-1.5 sm:py-1 rounded text-[11px] font-medium transition-colors cursor-pointer text-center truncate ${
                   activePreset === preset
-                    ? 'bg-blue-600 text-white'
-                    : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800'
+                    ? 'bg-primary text-primary-fg'
+                    : 'text-fg-muted hover:text-fg hover:bg-hover'
                 }`}
               >
                 {preset === 'iso' ? (
@@ -541,8 +562,8 @@ export const Building3DViewer: React.FC<Building3DViewerProps> = ({
               onClick={() => setAutoRotate((v) => !v)}
               className={`px-3 py-2 sm:py-1.5 rounded-lg text-xs sm:text-[11px] font-medium border flex items-center justify-center gap-1.5 cursor-pointer transition-colors shrink-0 ${
                 autoRotate
-                  ? 'bg-sky-500/20 border-sky-500/50 text-sky-300'
-                  : 'bg-slate-950 border-slate-800 text-slate-300 hover:text-slate-100'
+                  ? 'bg-accent/13 border-accent/50 text-accent'
+                  : 'bg-inset border-line text-fg-muted hover:text-fg'
               }`}
             >
               <RotateCw className={`w-3.5 h-3.5 ${autoRotate ? 'animate-spin' : ''}`} />
@@ -553,7 +574,7 @@ export const Building3DViewer: React.FC<Building3DViewerProps> = ({
               <button
                 type="button"
                 onClick={onAddWindow}
-                className="px-3 py-2 sm:py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer shrink-0 shadow-sm"
+                className="px-3 py-2 sm:py-1.5 rounded-lg bg-primary hover:bg-primary-hover text-primary-fg text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer shrink-0 shadow-sm"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>Pencere Ekle</span>
@@ -564,21 +585,21 @@ export const Building3DViewer: React.FC<Building3DViewerProps> = ({
       </div>
 
       {/* Wide WebGL Canvas Container */}
-      <div className="relative w-full h-[380px] sm:h-[520px] bg-[#070d19]">
+      <div className="relative w-full h-[380px] sm:h-[520px] bg-[var(--draw-bg)]">
         <div ref={mountRef} className="w-full h-full cursor-grab active:cursor-grabbing" />
 
         {/* Selected Window Mini HUD */}
         {selectedWindow && (
-          <div className="absolute bottom-3 left-3 bg-slate-950/85 backdrop-blur-xs border border-slate-700/80 rounded-lg px-3 py-2 text-xs pointer-events-none">
+          <div className="absolute bottom-3 left-3 bg-inset/85 backdrop-blur-xs border border-line-strong/80 rounded-lg px-3 py-2 text-xs pointer-events-none">
             <div className="flex items-center gap-2">
-              <span className="px-1.5 py-0.5 rounded bg-blue-600 text-white font-bold text-[10px]">
+              <span className="px-1.5 py-0.5 rounded bg-primary text-primary-fg font-bold text-[10px]">
                 {selectedWindow.label}
               </span>
-              <span className="text-slate-200 font-medium">
+              <span className="text-fg font-medium">
                 {selectedWindow.floor === 0 ? 'Zemin' : `${selectedWindow.floor}. Kat`} · {selectedWindow.facade}
               </span>
             </div>
-            <div className="text-sky-300 font-mono text-[11px] mt-1">
+            <div className="text-accent font-mono text-[11px] mt-1">
               Net Cam:{' '}
               {selectedWindow.calculation.panes
                 .map((p) => `${p.width_mm}×${p.height_mm} mm`)
@@ -588,8 +609,8 @@ export const Building3DViewer: React.FC<Building3DViewerProps> = ({
         )}
 
         {/* Compass Legend */}
-        <div className="absolute top-3 right-3 bg-slate-950/75 backdrop-blur-xs border border-slate-800 rounded-lg px-2.5 py-1.5 text-[10px] text-slate-400 flex items-center gap-1.5 pointer-events-none">
-          <Compass className="w-3.5 h-3.5 text-sky-400" />
+        <div className="absolute top-3 right-3 bg-inset/75 backdrop-blur-xs border border-line rounded-lg px-2.5 py-1.5 text-[10px] text-fg-muted flex items-center gap-1.5 pointer-events-none">
+          <Compass className="w-3.5 h-3.5 text-fg-subtle" />
           <span>{floors} Kat · {windows.length} Pencere · {new Set(windows.map((w) => w.label)).size} Poz</span>
         </div>
       </div>

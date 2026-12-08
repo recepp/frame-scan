@@ -137,6 +137,8 @@ type Project struct {
 	ProfilePricePerMtul float64   `gorm:"not null;default:550" json:"profile_price_per_mtul"`
 	VATRate             float64   `gorm:"not null;default:20" json:"vat_rate"`
 	Notes               string    `gorm:"type:text" json:"notes"`
+	DefaultProfileID    *uint     `json:"default_profile_id,omitempty"`                  // Yeni pencerelerde önceden seçili profil serisi
+	DefaultColor        string    `gorm:"size:32;not null;default:'beyaz'" json:"default_color"` // Yeni pencerelerde önceden seçili renk
 	ShareToken          string    `gorm:"index;size:64" json:"share_token,omitempty"`
 	Windows             []Window  `gorm:"foreignKey:ProjectID;constraint:OnDelete:CASCADE;" json:"windows,omitempty"`
 	CreatedAt           time.Time `json:"created_at"`

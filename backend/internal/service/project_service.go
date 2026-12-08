@@ -69,6 +69,14 @@ type CreateProjectInput struct {
 	ProfilePricePerMtul *float64 `json:"profile_price_per_mtul"`
 	VATRate             *float64 `json:"vat_rate"`
 	Notes               string   `json:"notes"`
+	DefaultProfileID    *uint    `json:"default_profile_id"`
+	DefaultColor        string   `json:"default_color"`
+}
+
+// UpdateProjectDefaultsInput sets the profile series and colour new windows of a project start with.
+type UpdateProjectDefaultsInput struct {
+	DefaultProfileID *uint  `json:"default_profile_id"`
+	DefaultColor     string `json:"default_color"`
 }
 
 type UpdateProjectPricingInput struct {
@@ -103,6 +111,11 @@ func (s *ProjectService) CreateProject(ownerID uint, in CreateProjectInput) (dom
 		vatRate = *in.VATRate
 	}
 
+	defaultProfileID, defaultColor, err := s.validateDefaults(in.DefaultProfileID, in.DefaultColor)
+	if err != nil {
+		return domain.Project{}, err
+	}
+
 	uid := ownerID
 	p := domain.Project{
 		UserID:              &uid,
@@ -114,6 +127,8 @@ func (s *ProjectService) CreateProject(ownerID uint, in CreateProjectInput) (dom
 		ProfilePricePerMtul: profilePrice,
 		VATRate:             vatRate,
 		Notes:               strings.TrimSpace(in.Notes),
+		DefaultProfileID:    defaultProfileID,
+		DefaultColor:        defaultColor,
 	}
 	if err := s.store.DB.Create(&p).Error; err != nil {
 		return domain.Project{}, err
@@ -145,6 +160,55 @@ func (s *ProjectService) UpdateProjectPricing(id, userID uint, isAdmin bool, in 
 	project.GlassPricePerM2 = in.GlassPricePerM2
 	project.ProfilePricePerMtul = in.ProfilePricePerMtul
 	project.VATRate = in.VATRate
+	return project, nil
+}
+
+// validateDefaults checks a project's default profile and colour; an empty colour means the default colour.
+func (s *ProjectService) validateDefaults(profileID *uint, color string) (*uint, string, error) {
+	color = strings.TrimSpace(color)
+	if color == "" {
+		color = domain.DefaultColorCode
+	}
+	if !domain.ValidColor(color) {
+		return nil, "", fmt.Errorf("%w: geçersiz profil rengi", ErrBadRequest)
+	}
+	if profileID == nil || *profileID == 0 {
+		return nil, color, nil
+	}
+	var count int64
+	if err := s.store.DB.Model(&domain.PVCProfile{}).Where("id = ?", *profileID).Count(&count).Error; err != nil {
+		return nil, "", err
+	}
+	if count == 0 {
+		return nil, "", fmt.Errorf("%w: profil serisi bulunamadı", ErrBadRequest)
+	}
+	id := *profileID
+	return &id, color, nil
+}
+
+func (s *ProjectService) UpdateProjectDefaults(id, userID uint, isAdmin bool, in UpdateProjectDefaultsInput) (domain.Project, error) {
+	profileID, color, err := s.validateDefaults(in.DefaultProfileID, in.DefaultColor)
+	if err != nil {
+		return domain.Project{}, err
+	}
+	var project domain.Project
+	if err := s.store.DB.First(&project, id).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return domain.Project{}, ErrNotFound
+		}
+		return domain.Project{}, err
+	}
+	if err := s.checkAccess(project, userID, isAdmin); err != nil {
+		return domain.Project{}, err
+	}
+	if err := s.store.DB.Model(&project).Updates(map[string]any{
+		"default_profile_id": profileID,
+		"default_color":      color,
+	}).Error; err != nil {
+		return domain.Project{}, err
+	}
+	project.DefaultProfileID = profileID
+	project.DefaultColor = color
 	return project, nil
 }
 

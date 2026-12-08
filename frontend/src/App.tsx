@@ -1,7 +1,6 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { BrowserRouter, Routes, Route } from 'react-router-dom';
 import {
-  Building2,
   Plus,
   FileDown,
   Share2,
@@ -13,8 +12,9 @@ import {
   Box,
   Layers,
   Shield,
-  ChevronLeft,
   ChevronRight,
+  PanelLeftClose,
+  PanelLeftOpen,
   ChevronDown,
 } from 'lucide-react';
 import { api, getAuthToken, setAuthToken } from './api/client';
@@ -27,6 +27,7 @@ import type {
   User,
   WindowWithCalc,
 } from './types';
+import { DEFAULT_COLOR_CODE } from './types';
 import { FacadeVisualizer } from './components/FacadeVisualizer';
 import { Building3DViewer } from './components/Building3DViewer';
 import { WindowDetailPanel } from './components/WindowDetailPanel';
@@ -37,7 +38,11 @@ import { ShareReportView } from './components/ShareReportView';
 import { LoginView } from './components/LoginView';
 import { AdminDashboard } from './components/AdminDashboard';
 import { Footer } from './components/Footer';
+import { LogoMark, ThemeToggle } from './components/Brand';
+import { ColorSwatches, ProfileSelect } from './components/ProfileFields';
+import { ProjectDefaultsBar } from './components/ProjectDefaultsBar';
 import { fmtM2 } from './utils/format';
+import { btn, card, caption, fieldSm } from './ui';
 
 const WorkspacePage: React.FC = () => {
   const [user, setUser] = useState<User | null>(null);
@@ -71,6 +76,8 @@ const WorkspacePage: React.FC = () => {
   const [projFloors, setProjFloors] = useState(3);
   const [projProfilePrice, setProjProfilePrice] = useState(550);
   const [projGlassPrice, setProjGlassPrice] = useState(1200);
+  const [projProfileId, setProjProfileId] = useState<number | null>(null);
+  const [projColor, setProjColor] = useState(DEFAULT_COLOR_CODE);
 
   useEffect(() => {
     const onUnauthorized = () => {
@@ -158,6 +165,8 @@ const WorkspacePage: React.FC = () => {
         profile_price_per_mtul: projProfilePrice,
         glass_price_per_m2: projGlassPrice,
         vat_rate: 20,
+        default_profile_id: projProfileId,
+        default_color: projColor,
       });
       setProjects((prev) => [created, ...prev]);
       setActiveProjectId(created.id);
@@ -165,6 +174,8 @@ const WorkspacePage: React.FC = () => {
       setProjCustomer('');
       setProjAddress('');
       setProjFloors(3);
+      setProjProfileId(null);
+      setProjColor(DEFAULT_COLOR_CODE);
       setShowNewProject(false);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Proje oluşturulamadı');
@@ -224,6 +235,13 @@ const WorkspacePage: React.FC = () => {
     await loadProjectSummary(activeProjectId);
   };
 
+  const handleUpdateDefaults = async (payload: { default_profile_id: number | null; default_color: string }) => {
+    if (!activeProjectId) return;
+    const updated = await api.updateProjectDefaults(activeProjectId, payload);
+    setProjects((prev) => prev.map((p) => (p.id === updated.id ? { ...p, ...updated } : p)));
+    await loadProjectSummary(activeProjectId);
+  };
+
   const handleShare = async () => {
     if (!activeProjectId) return;
     try {
@@ -251,7 +269,7 @@ const WorkspacePage: React.FC = () => {
 
   if (!authChecked) {
     return (
-      <div className="min-h-screen bg-slate-950 flex items-center justify-center text-slate-400 text-sm">
+      <div className="min-h-screen bg-canvas flex items-center justify-center text-fg-muted text-sm">
         Oturum kontrol ediliyor...
       </div>
     );
@@ -271,9 +289,9 @@ const WorkspacePage: React.FC = () => {
   })();
 
   return (
-    <div className="min-h-dvh bg-slate-950 text-slate-100 flex flex-col overflow-x-hidden">
+    <div className="min-h-dvh bg-canvas text-fg flex flex-col overflow-x-hidden">
       {/* Top Navbar */}
-      <header className="border-b border-slate-800 bg-slate-900/95 sticky top-0 z-30 backdrop-blur-xs">
+      <header className="border-b border-line bg-canvas/85 sticky top-0 z-30 backdrop-blur-md">
         <div className="max-w-[1600px] mx-auto px-3 sm:px-6 min-h-14 py-2 flex items-center justify-between gap-2 sm:gap-4">
           <div className="flex items-center gap-2 min-w-0">
             {activeTab === 'workspace' && (
@@ -281,47 +299,21 @@ const WorkspacePage: React.FC = () => {
                 type="button"
                 onClick={() => setSidebarOpen((v) => !v)}
                 title={sidebarOpen ? 'Sol Menüyü Gizle' : 'Şantiyeler ve Profilleri Aç'}
-                className="p-1.5 rounded-lg bg-slate-800/90 hover:bg-slate-700 border border-slate-700 text-slate-200 flex items-center gap-1 cursor-pointer shrink-0 transition-colors"
+                className="w-8 h-8 inline-flex items-center justify-center rounded-lg border border-line text-fg-muted hover:text-fg hover:bg-hover cursor-pointer shrink-0 transition-colors"
               >
-                {sidebarOpen ? (
-                  <ChevronLeft className="w-4 h-4 text-sky-400" />
-                ) : (
-                  <ChevronRight className="w-4 h-4 text-sky-400" />
-                )}
+                {sidebarOpen ? <PanelLeftClose className="w-4 h-4" /> : <PanelLeftOpen className="w-4 h-4" />}
               </button>
             )}
-            <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-blue-500 to-sky-400 flex items-center justify-center shadow-sm shrink-0">
-              <Building2 className="w-4.5 h-4.5 text-slate-950" />
-            </div>
-            <div className="min-w-0">
-              <span className="font-bold text-sm tracking-tight text-white block sm:inline">
-                FrameScan
-              </span>
-              <span className="hidden md:inline-block ml-2 text-[11px] text-slate-400 border-l border-slate-700 pl-2">
-                PVC Pencere & Net Cam Kesim Hesaplama
+            <LogoMark />
+            <div className="min-w-0 flex items-baseline gap-2">
+              <span className="font-semibold text-[15px] tracking-tight text-fg">FrameScan</span>
+              <span className="hidden md:inline text-xs text-fg-subtle">
+                Pencere ve net cam kesim hesabı
               </span>
             </div>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
-            {/* Admin Dashboard Toggle (admin role only) */}
-            {user.role === 'admin' && (
-              <button
-                type="button"
-                onClick={() =>
-                  setActiveTab((t) => (t === 'admin' ? 'workspace' : 'admin'))
-                }
-                className={`px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer border transition-colors ${
-                  activeTab === 'admin'
-                    ? 'bg-amber-500 text-slate-950 border-amber-400'
-                    : 'bg-amber-500/15 hover:bg-amber-500/25 border-amber-500/40 text-amber-300'
-                }`}
-              >
-                <Shield className="w-3.5 h-3.5" />
-                <span>{activeTab === 'admin' ? 'Şantiyeler' : 'Admin Panel'}</span>
-              </button>
-            )}
-
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             {/* Desktop Action Buttons */}
             {activeTab === 'workspace' && summary && (
               <div className="hidden sm:flex items-center gap-2">
@@ -329,41 +321,41 @@ const WorkspacePage: React.FC = () => {
                   href={api.getProjectPDFUrl(summary.project.id)}
                   target="_blank"
                   rel="noreferrer"
-                  className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-100 text-xs font-medium flex items-center gap-1.5"
+                  className={btn.secondary}
                 >
-                  <FileDown className="w-3.5 h-3.5 text-sky-400" /> PDF İndir
+                  <FileDown className="w-3.5 h-3.5" /> PDF
                 </a>
-
-                <button
-                  type="button"
-                  onClick={handleShare}
-                  className="px-3 py-1.5 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/40 text-emerald-300 text-xs font-medium flex items-center gap-1.5 cursor-pointer"
-                >
+                <button type="button" onClick={handleShare} className={btn.secondary}>
                   {copied ? (
                     <>
-                      <Check className="w-3.5 h-3.5" /> Kopyalandı
+                      <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" /> Kopyalandı
                     </>
                   ) : (
                     <>
-                      <Share2 className="w-3.5 h-3.5" /> Raporu Paylaş
+                      <Share2 className="w-3.5 h-3.5" /> Paylaş
                     </>
                   )}
                 </button>
               </div>
             )}
 
-            <div className="flex items-center gap-2 sm:pl-2 sm:ml-1 sm:border-l border-slate-800">
-              <span className="hidden lg:inline text-xs text-slate-300 font-medium">
-                {user.name}
-              </span>
+            {/* Admin Dashboard Toggle (admin role only) */}
+            {user.role === 'admin' && (
               <button
                 type="button"
-                onClick={handleLogout}
-                title="Çıkış Yap"
-                className="px-2.5 py-1.5 rounded-lg bg-slate-800/80 hover:bg-red-500/20 hover:text-red-300 border border-slate-700 text-slate-300 text-xs flex items-center gap-1 cursor-pointer"
+                onClick={() => setActiveTab((t) => (t === 'admin' ? 'workspace' : 'admin'))}
+                className={activeTab === 'admin' ? btn.primary : btn.ghost}
               >
+                <Shield className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">{activeTab === 'admin' ? 'Şantiyeler' : 'Yönetim'}</span>
+              </button>
+            )}
+
+            <div className="flex items-center gap-1.5 sm:pl-2 sm:ml-1 sm:border-l border-line">
+              <span className="hidden lg:inline text-xs text-fg-muted px-1">{user.name}</span>
+              <ThemeToggle />
+              <button type="button" onClick={handleLogout} title="Çıkış Yap" className={btn.icon}>
                 <LogOut className="w-3.5 h-3.5" />
-                <span>Çıkış</span>
               </button>
             </div>
           </div>
@@ -371,25 +363,20 @@ const WorkspacePage: React.FC = () => {
 
         {/* Mobile Action Bar */}
         {activeTab === 'workspace' && summary && (
-          <div className="sm:hidden border-t border-slate-800/80 px-3 py-2 grid grid-cols-2 gap-2 bg-slate-900/95">
+          <div className="sm:hidden border-t border-line px-3 py-2 grid grid-cols-2 gap-2">
             <a
               href={api.getProjectPDFUrl(summary.project.id)}
               target="_blank"
               rel="noreferrer"
-              className="py-2 px-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-100 text-xs font-medium flex items-center justify-center gap-1.5"
+              className={btn.secondary}
             >
-              <FileDown className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+              <FileDown className="w-3.5 h-3.5 shrink-0" />
               <span className="truncate">PDF İndir</span>
             </a>
-
-            <button
-              type="button"
-              onClick={handleShare}
-              className="py-2 px-2 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/40 text-emerald-300 text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer"
-            >
+            <button type="button" onClick={handleShare} className={btn.secondary}>
               {copied ? (
                 <>
-                  <Check className="w-3.5 h-3.5 shrink-0" />
+                  <Check className="w-3.5 h-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
                   <span className="truncate">Kopyalandı</span>
                 </>
               ) : (
@@ -416,23 +403,24 @@ const WorkspacePage: React.FC = () => {
           />
         </div>
       ) : (
-      <div className="max-w-[1600px] w-full mx-auto flex-1 grid grid-cols-1 lg:grid-cols-12 gap-5 p-4 sm:p-6">
-        {/* Left Sidebar: Projects & Profile Catalog (collapsible via top-left arrow) */}
+      <div className="max-w-[1600px] w-full mx-auto flex-1 grid grid-cols-1 lg:grid-cols-12 gap-6 p-4 sm:p-6">
+        {/* Left Sidebar: Projects & Profile Catalog (collapsible via top-left button) */}
         {sidebarOpen && (
-        <aside className="lg:col-span-3 xl:col-span-2 flex flex-col gap-3">
-          <div className="bg-slate-900 border border-slate-800 rounded-xl p-3 flex flex-col gap-2">
-            <div className="flex items-center justify-between px-1">
+        <aside className="lg:col-span-3 xl:col-span-2 flex flex-col gap-6">
+          <section className="flex flex-col gap-2">
+            <div className="flex items-center justify-between">
               <button
                 type="button"
                 onClick={() => setProjectsSectionOpen((v) => !v)}
-                className="flex items-center gap-1 text-xs font-semibold uppercase tracking-wider text-slate-300 hover:text-white cursor-pointer"
+                className={`${caption} flex items-center gap-1 hover:text-fg cursor-pointer`}
               >
                 {projectsSectionOpen ? (
-                  <ChevronDown className="w-3.5 h-3.5 text-sky-400" />
+                  <ChevronDown className="w-3.5 h-3.5" />
                 ) : (
-                  <ChevronRight className="w-3.5 h-3.5 text-sky-400" />
+                  <ChevronRight className="w-3.5 h-3.5" />
                 )}
-                <span>Şantiyeler ({projects.length})</span>
+                Şantiyeler
+                <span className="ml-1 tabular-nums">{projects.length}</span>
               </button>
               <button
                 type="button"
@@ -440,92 +428,103 @@ const WorkspacePage: React.FC = () => {
                   setProjectsSectionOpen(true);
                   setShowNewProject((v) => !v);
                 }}
-                className="px-2 py-1 rounded-md bg-blue-600/20 hover:bg-blue-600/30 text-blue-300 text-xs font-medium flex items-center gap-1 cursor-pointer"
+                className={`${btn.ghost} h-7 px-2`}
+                title="Yeni şantiye"
               >
-                <FolderPlus className="w-3.5 h-3.5" /> Yeni
+                <Plus className="w-3.5 h-3.5" /> Yeni
               </button>
             </div>
 
             {projectsSectionOpen && showNewProject && (
-              <form
-                onSubmit={handleCreateProject}
-                className="bg-slate-950 border border-slate-800 rounded-lg p-3 space-y-2.5"
-              >
+              <form onSubmit={handleCreateProject} className={`${card} p-3 space-y-3 shadow-sm`}>
                 <input
                   type="text"
-                  placeholder="Şantiye / Proje Adı"
+                  placeholder="Şantiye / proje adı"
                   value={projName}
                   onChange={(e) => setProjName(e.target.value)}
                   required
-                  className="w-full bg-slate-900 border border-slate-700 rounded px-2.5 py-1.5 text-xs text-slate-100 focus:outline-none focus:border-blue-500"
+                  autoFocus
+                  className={fieldSm}
                 />
                 <input
                   type="text"
-                  placeholder="Müşteri / Firma"
+                  placeholder="Müşteri / firma"
                   value={projCustomer}
                   onChange={(e) => setProjCustomer(e.target.value)}
-                  className="w-full bg-slate-900 border border-slate-700 rounded px-2.5 py-1.5 text-xs text-slate-100 focus:outline-none focus:border-blue-500"
+                  className={fieldSm}
                 />
                 <input
                   type="text"
-                  placeholder="Adres / İlçe"
+                  placeholder="Adres / ilçe"
                   value={projAddress}
                   onChange={(e) => setProjAddress(e.target.value)}
-                  className="w-full bg-slate-900 border border-slate-700 rounded px-2.5 py-1.5 text-xs text-slate-100 focus:outline-none focus:border-blue-500"
+                  className={fieldSm}
                 />
-                <div className="flex items-center justify-between gap-2">
-                  <label className="text-[11px] text-slate-400">Kat Sayısı:</label>
-                  <input
-                    type="number"
-                    min={1}
-                    max={30}
-                    value={projFloors}
-                    onChange={(e) => setProjFloors(Number(e.target.value))}
-                    className="w-20 bg-slate-900 border border-slate-700 rounded px-2 py-1 text-xs text-slate-100 text-center"
-                  />
-                </div>
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-3 gap-2">
                   <div>
-                    <label className="block text-[10px] text-slate-400 mb-0.5">
-                      Profil (TL/mtül)
-                    </label>
+                    <label className="block text-[11px] text-fg-subtle mb-1">Kat</label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={30}
+                      value={projFloors}
+                      onChange={(e) => setProjFloors(Number(e.target.value))}
+                      className={`${fieldSm} text-center tabular-nums`}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] text-fg-subtle mb-1">Profil ₺/mtül</label>
                     <input
                       type="number"
                       min={0}
                       step="10"
                       value={projProfilePrice}
                       onChange={(e) => setProjProfilePrice(Number(e.target.value))}
-                      className="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1 text-xs text-slate-100 font-mono"
+                      className={`${fieldSm} tabular-nums`}
                     />
                   </div>
                   <div>
-                    <label className="block text-[10px] text-slate-400 mb-0.5">
-                      Cam (TL/m²)
-                    </label>
+                    <label className="block text-[11px] text-fg-subtle mb-1">Cam ₺/m²</label>
                     <input
                       type="number"
                       min={0}
                       step="10"
                       value={projGlassPrice}
                       onChange={(e) => setProjGlassPrice(Number(e.target.value))}
-                      className="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1 text-xs text-slate-100 font-mono"
+                      className={`${fieldSm} tabular-nums`}
                     />
                   </div>
                 </div>
-                <button
-                  type="submit"
-                  className="w-full py-1.5 rounded bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold cursor-pointer"
-                >
-                  Proje Oluştur
-                </button>
+                <div>
+                  <label className="block text-[11px] text-fg-subtle mb-1">Profil serisi (tüm pencereler için)</label>
+                  <ProfileSelect
+                    profiles={profiles}
+                    value={projProfileId}
+                    onChange={setProjProfileId}
+                    allowEmpty
+                    className={fieldSm}
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] text-fg-subtle mb-1">Profil rengi</label>
+                  <ColorSwatches value={projColor} onChange={setProjColor} size="sm" />
+                </div>
+                <div className="flex gap-2 pt-1">
+                  <button type="button" onClick={() => setShowNewProject(false)} className={`${btn.ghost} flex-1`}>
+                    Vazgeç
+                  </button>
+                  <button type="submit" className={`${btn.primary} flex-1`}>
+                    Oluştur
+                  </button>
+                </div>
               </form>
             )}
 
             {projectsSectionOpen && (
-            <div className="space-y-1 max-h-[420px] overflow-y-auto">
+            <div className="space-y-0.5 max-h-[420px] overflow-y-auto -mx-1 px-1">
               {projects.length === 0 ? (
-                <p className="text-xs text-slate-500 text-center py-6">
-                  Başlamak için yeni bir inşaat projesi oluşturun.
+                <p className="text-xs text-fg-subtle py-4">
+                  Henüz şantiye yok.
                 </p>
               ) : (
                 projects.map((p) => {
@@ -535,25 +534,27 @@ const WorkspacePage: React.FC = () => {
                       key={p.id}
                       onClick={() => setActiveProjectId(p.id)}
                       className={`group px-2.5 py-2 rounded-lg cursor-pointer flex items-center justify-between transition-colors ${
-                        active
-                          ? 'bg-blue-600/20 border border-blue-500/40 text-white'
-                          : 'hover:bg-slate-800/70 text-slate-300 border border-transparent'
+                        active ? 'bg-surface shadow-sm ring-1 ring-line' : 'hover:bg-hover'
                       }`}
                     >
                       <div className="min-w-0">
-                        <div className="text-xs font-semibold truncate">{p.name}</div>
-                        <div className="text-[10px] text-slate-400 truncate">
-                          {p.floor_count} Kat · {p.customer || 'Genel'}
+                        <div className={`text-[13px] truncate ${active ? 'font-semibold text-fg' : 'font-medium text-fg'}`}>
+                          {p.name}
+                        </div>
+                        <div className="text-[11px] text-fg-subtle truncate">
+                          {p.floor_count} kat · {p.customer || 'Genel'}
                         </div>
                       </div>
                       <button
                         type="button"
                         onClick={(e) => {
                           e.stopPropagation();
-                          handleDeleteProject(p.id);
+                          if (window.confirm(`"${p.name}" silinsin mi? Bu işlem geri alınamaz.`)) {
+                            handleDeleteProject(p.id);
+                          }
                         }}
-                        className="opacity-0 group-hover:opacity-100 p-1 text-slate-500 hover:text-red-400 cursor-pointer"
-                        title="Projeyi Sil"
+                        className="opacity-0 group-hover:opacity-100 focus:opacity-100 p-1 rounded text-fg-subtle hover:text-red-600 dark:hover:text-red-400 cursor-pointer"
+                        title="Projeyi sil"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
@@ -563,194 +564,171 @@ const WorkspacePage: React.FC = () => {
               )}
             </div>
             )}
-          </div>
+          </section>
 
           {/* Profile Catalog Mini Reference */}
-          <div className="bg-slate-900 border border-slate-800 rounded-xl p-3">
+          <section className="flex flex-col gap-2">
             <button
               type="button"
               onClick={() => setProfilesSectionOpen((v) => !v)}
-              className="w-full flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-slate-300 hover:text-white cursor-pointer"
+              className={`${caption} flex items-center gap-1 hover:text-fg cursor-pointer`}
             >
-              <span className="flex items-center gap-1">
-                {profilesSectionOpen ? (
-                  <ChevronDown className="w-3.5 h-3.5 text-sky-400" />
-                ) : (
-                  <ChevronRight className="w-3.5 h-3.5 text-sky-400" />
-                )}
-                Kayıtlı Profil Serileri ({profiles.length})
-              </span>
+              {profilesSectionOpen ? (
+                <ChevronDown className="w-3.5 h-3.5" />
+              ) : (
+                <ChevronRight className="w-3.5 h-3.5" />
+              )}
+              Profil serileri
+              <span className="ml-1 tabular-nums">{profiles.length}</span>
             </button>
             {profilesSectionOpen && (
-            <div className="space-y-1.5 mt-2">
+            <div className={`${card} divide-y divide-line`}>
               {profiles.map((prof) => {
                 const isAlu = prof.material === 'Alüminyum';
                 return (
-                  <div
-                    key={prof.id}
-                    className="bg-slate-950/70 border border-slate-800/80 rounded-lg px-2.5 py-1.5"
-                  >
+                  <div key={prof.id} className="px-3 py-2">
                     <div className="flex items-center justify-between gap-1.5">
-                      <span className="text-[11px] font-semibold text-slate-200 truncate">
+                      <span className="text-xs font-medium text-fg truncate">
                         {prof.brand} {prof.model}
                       </span>
-                      <span
-                        className={`px-1.5 py-0.5 rounded text-[9px] font-semibold shrink-0 ${
-                          isAlu
-                            ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
-                            : 'bg-slate-800 text-slate-300'
-                        }`}
-                      >
+                      <span className="text-[10px] font-medium text-fg-subtle shrink-0">
                         {isAlu ? 'ALU' : 'PVC'}
                       </span>
                     </div>
-                    <div className="text-[10px] text-slate-400">
-                      {prof.system_depth_mm}mm · Kasa {prof.frame_width_mm} · Kanat {prof.sash_width_mm}
+                    <div className="text-[11px] text-fg-subtle tabular-nums">
+                      {prof.system_depth_mm} mm · kasa {prof.frame_width_mm} · kanat {prof.sash_width_mm}
                     </div>
                   </div>
                 );
               })}
             </div>
             )}
-          </div>
+          </section>
         </aside>
         )}
 
         {/* Main Workspace */}
-        <main className={`${sidebarOpen ? 'lg:col-span-9 xl:col-span-10' : 'lg:col-span-12'} space-y-5`}>
+        <main className={`${sidebarOpen ? 'lg:col-span-9 xl:col-span-10' : 'lg:col-span-12'} space-y-6 min-w-0`}>
           {error && (
-            <div className="p-3 rounded-lg bg-red-500/15 border border-red-500/40 text-red-300 text-xs flex justify-between items-center">
+            <div className="px-3 py-2.5 rounded-lg bg-red-500/10 border border-red-500/30 text-red-700 dark:text-red-300 text-xs flex justify-between items-center gap-3">
               <span>{error}</span>
-              <button
-                type="button"
-                onClick={() => setError(null)}
-                className="underline text-red-200 cursor-pointer"
-              >
+              <button type="button" onClick={() => setError(null)} className="font-medium underline cursor-pointer">
                 Kapat
               </button>
             </div>
           )}
 
           {!summary ? (
-            <div className="bg-slate-900 border border-slate-800 rounded-xl p-12 flex flex-col items-center justify-center text-center">
-              <Building2 className="w-12 h-12 text-blue-500/70 mb-3" />
-              <h2 className="text-lg font-bold text-slate-100">
-                FrameScan Şantiye Çalışma Alanı
-              </h2>
-              <p className="text-sm text-slate-400 max-w-md mt-1">
-                Yeni bir şantiye oluşturun, kat ve cephelere pencere boşluklarını ekleyin. Seçilen PVC profil serisine göre net cam kesim ölçüleri, cephe modeli ve PDF raporu otomatik hazırlansın.
+            <div className={`${card} px-6 py-16 flex flex-col items-center justify-center text-center`}>
+              <LogoMark className="w-10 h-10 mb-4" />
+              <h2 className="text-lg font-semibold text-fg tracking-tight">İlk şantiyenizi oluşturun</h2>
+              <p className="text-sm text-fg-muted max-w-md mt-1.5">
+                Kat ve cephelere pencere boşluklarını girin; seçtiğiniz profil serisine göre net cam ölçüleri, cephe modeli ve PDF raporu hazırlanır.
               </p>
               <button
                 type="button"
-                onClick={() => setShowNewProject(true)}
-                className="mt-5 px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                onClick={() => {
+                  setSidebarOpen(true);
+                  setProjectsSectionOpen(true);
+                  setShowNewProject(true);
+                }}
+                className={`${btn.primary} mt-6`}
               >
-                <FolderPlus className="w-4 h-4" /> İlk Şantiyeyi Oluştur
+                <FolderPlus className="w-4 h-4" /> Yeni şantiye
               </button>
             </div>
           ) : (
             <>
+              {/* Project heading */}
+              <div className="flex flex-col gap-4">
+                <div className="flex flex-wrap items-end justify-between gap-3">
+                  <div className="min-w-0">
+                    <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-fg truncate">
+                      {summary.project.name}
+                    </h1>
+                    <p className="text-sm text-fg-muted mt-0.5">
+                      {[summary.project.customer || 'Genel', summary.project.address, `${summary.project.floor_count} kat`]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </p>
+                  </div>
+                  <button type="button" onClick={() => setShowWindowModal(true)} className={btn.primary}>
+                    <Plus className="w-3.5 h-3.5" /> Pencere ekle
+                  </button>
+                </div>
+                <div className="border-y border-line py-3">
+                  <ProjectDefaultsBar
+                    key={summary.project.id}
+                    project={summary.project}
+                    profiles={profiles}
+                    onSave={handleUpdateDefaults}
+                  />
+                </div>
+              </div>
+
               {/* Share URL Banner when generated */}
               {shareUrl && (
-                <div className="bg-emerald-950/40 border border-emerald-500/30 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs">
-                  <div className="flex items-center gap-2 text-emerald-300 min-w-0 flex-1">
-                    <Share2 className="w-4 h-4 shrink-0" />
-                    <div className="min-w-0 flex-1">
-                      <div className="font-medium text-[11px] text-emerald-300/90 sm:hidden mb-1">
-                        Paylaşılabilir Rapor Linki
-                      </div>
-                      <code className="block w-full truncate bg-slate-950 px-2.5 py-1.5 rounded-lg text-emerald-200 border border-emerald-500/20 text-[11px]">
-                        {shareUrl}
-                      </code>
-                    </div>
+                <div className={`${card} p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs`}>
+                  <div className="flex items-center gap-2 min-w-0 flex-1">
+                    <Share2 className="w-4 h-4 shrink-0 text-fg-subtle" />
+                    <span className="text-fg-muted shrink-0 hidden sm:inline">Paylaşım linki</span>
+                    <code className="block min-w-0 flex-1 truncate bg-inset px-2.5 py-1.5 rounded-md text-fg font-mono text-[11px]">
+                      {shareUrl}
+                    </code>
                   </div>
                   <div className="grid grid-cols-2 sm:flex items-center gap-2 shrink-0">
-                    <button
-                      type="button"
-                      onClick={handleShare}
-                      className="px-3 py-1.5 rounded-lg bg-emerald-600/25 hover:bg-emerald-600/35 border border-emerald-500/40 text-emerald-200 font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
-                    >
+                    <button type="button" onClick={handleShare} className={btn.secondary}>
                       {copied ? (
                         <>
-                          <Check className="w-3.5 h-3.5" /> Kopyalandı
+                          <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" /> Kopyalandı
                         </>
                       ) : (
-                        <>
-                          <Share2 className="w-3.5 h-3.5" /> Kopyala
-                        </>
+                        'Kopyala'
                       )}
                     </button>
-                    <a
-                      href={shareUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-emerald-500/30 text-emerald-300 hover:text-emerald-200 font-semibold flex items-center justify-center gap-1.5"
-                    >
-                      Raporu Aç <ExternalLink className="w-3.5 h-3.5" />
+                    <a href={shareUrl} target="_blank" rel="noreferrer" className={btn.secondary}>
+                      Aç <ExternalLink className="w-3.5 h-3.5" />
                     </a>
                   </div>
                 </div>
               )}
 
-              {/* KPI Cards */}
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-                <div className="bg-slate-900 border border-slate-800 rounded-xl p-3.5">
-                  <div className="text-[11px] text-slate-400">Aktif Şantiye</div>
-                  <div className="text-sm font-bold text-white truncate mt-0.5">
-                    {summary.project.name}
+              {/* KPI strip */}
+              <div className={`${card} grid grid-cols-2 md:grid-cols-4 divide-line max-md:[&>*:nth-child(n+3)]:border-t md:divide-x [&>*:nth-child(even)]:border-l md:[&>*:nth-child(even)]:border-l-0 border-line`}>
+                {[
+                  { label: 'Pencere', value: summary.total_window_units, unit: 'adet' },
+                  { label: 'Poz', value: new Set(summary.windows.map((w) => w.label)).size, unit: 'çeşit' },
+                  { label: 'Cam parçası', value: summary.total_glass_panes, unit: 'adet' },
+                  { label: 'Net cam alanı', value: fmtM2(summary.total_glass_area_m2), unit: 'm²' },
+                ].map((kpi) => (
+                  <div key={kpi.label} className="px-4 py-3.5 border-line">
+                    <div className="text-xs text-fg-muted">{kpi.label}</div>
+                    <div className="mt-1 text-xl font-semibold text-fg tabular-nums tracking-tight">
+                      {kpi.value} <span className="text-xs font-normal text-fg-subtle">{kpi.unit}</span>
+                    </div>
                   </div>
-                  <div className="text-[10px] text-slate-400">
-                    {summary.project.floor_count} Kat · {summary.project.customer || 'Genel'}
-                  </div>
-                </div>
-                <div className="bg-slate-900 border border-slate-800 rounded-xl p-3.5">
-                  <div className="text-[11px] text-slate-400">Toplam Pencere</div>
-                  <div className="text-lg font-bold font-mono text-slate-100 mt-0.5">
-                    {summary.total_window_units} <span className="text-xs font-normal text-slate-400">Adet</span>
-                  </div>
-                </div>
-                <div className="bg-slate-900 border border-slate-800 rounded-xl p-3.5">
-                  <div className="text-[11px] text-slate-400">Toplam Cam Parçası</div>
-                  <div className="text-lg font-bold font-mono text-slate-100 mt-0.5">
-                    {summary.total_glass_panes} <span className="text-xs font-normal text-slate-400">Cam</span>
-                  </div>
-                </div>
-                <div className="bg-slate-900 border border-slate-800 rounded-xl p-3.5">
-                  <div className="text-[11px] text-slate-400">Toplam Net Cam Alanı</div>
-                  <div className="text-lg font-bold font-mono text-sky-400 mt-0.5">
-                    {fmtM2(summary.total_glass_area_m2)} <span className="text-xs font-normal text-sky-300">m²</span>
-                  </div>
-                </div>
+                ))}
               </div>
 
               {/* Full-width 3D/2D Visualizer + Window Detail Panel Below */}
               <div className="space-y-4">
-                <div className="space-y-2.5">
-                  <div className="flex items-center justify-between">
-                    <div className="inline-flex items-center gap-1 bg-slate-900 border border-slate-800 p-1 rounded-lg">
+                <div className="space-y-3">
+                  <div className="inline-flex items-center gap-0.5 bg-hover p-0.5 rounded-lg">
+                    {([
+                      { mode: '3d', icon: Box, text: '3D model' },
+                      { mode: '2d', icon: Layers, text: 'Teknik cephe' },
+                    ] as const).map(({ mode, icon: Icon, text }) => (
                       <button
+                        key={mode}
                         type="button"
-                        onClick={() => setViewMode('3d')}
-                        className={`px-3 py-1.5 rounded-md text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors ${
-                          viewMode === '3d'
-                            ? 'bg-blue-600 text-white shadow-sm'
-                            : 'text-slate-400 hover:text-slate-200'
+                        onClick={() => setViewMode(mode)}
+                        className={`px-3 h-7 rounded-md text-xs font-medium flex items-center gap-1.5 cursor-pointer transition-colors ${
+                          viewMode === mode ? 'bg-surface text-fg shadow-sm' : 'text-fg-muted hover:text-fg'
                         }`}
                       >
-                        <Box className="w-3.5 h-3.5" /> 3D İnşaat Önizleme
+                        <Icon className="w-3.5 h-3.5" /> {text}
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => setViewMode('2d')}
-                        className={`px-3 py-1.5 rounded-md text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors ${
-                          viewMode === '2d'
-                            ? 'bg-blue-600 text-white shadow-sm'
-                            : 'text-slate-400 hover:text-slate-200'
-                        }`}
-                      >
-                        <Layers className="w-3.5 h-3.5" /> 2D Teknik Cephe
-                      </button>
-                    </div>
+                    ))}
                   </div>
 
                   {viewMode === '3d' ? (
@@ -758,7 +736,6 @@ const WorkspacePage: React.FC = () => {
                       floorCount={summary.project.floor_count}
                       windows={summary.windows}
                       selectedWindowId={selectedWindow?.id ?? null}
-                      onAddWindow={() => setShowWindowModal(true)}
                       onSelectWindow={(w) => {
                         setActiveFacade(w.facade);
                         setSelectedWindow(w);
@@ -771,7 +748,6 @@ const WorkspacePage: React.FC = () => {
                       activeFacade={activeFacade}
                       onFacadeChange={setActiveFacade}
                       selectedWindowId={selectedWindow?.id ?? null}
-                      onAddWindow={() => setShowWindowModal(true)}
                       onSelectWindow={(w) => setSelectedWindow(w)}
                     />
                   )}
@@ -815,6 +791,8 @@ const WorkspacePage: React.FC = () => {
           defaultFacade={activeFacade}
           nextLabel={nextWindowLabel}
           existingWindows={summary.windows}
+          defaultProfileId={summary.project.default_profile_id ?? null}
+          defaultColor={summary.project.default_color || DEFAULT_COLOR_CODE}
           initialSource={copySource}
           onClose={() => {
             setShowWindowModal(false);

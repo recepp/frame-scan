@@ -203,3 +203,56 @@ func TestEndToEnd_AuthProjectWindowsPDFAndShare(t *testing.T) {
 		t.Fatalf("expected 200 for admin overview, got %d", adminRec.Code)
 	}
 }
+
+func TestProjectDefaults_CreateAndUpdate(t *testing.T) {
+	router := setupTestRouter(t)
+	loginRec := doReq(router, http.MethodPost, "/api/auth/login", strings.NewReader(`{"email":"admin@framescan.local","password":"framescan123"}`), "")
+	var authRes service.AuthResponse
+	if err := json.Unmarshal(loginRec.Body.Bytes(), &authRes); err != nil {
+		t.Fatalf("decode login: %v", err)
+	}
+	token := authRes.Token
+
+	var profiles []domain.PVCProfile
+	_ = json.Unmarshal(doReq(router, http.MethodGet, "/api/profiles", nil, token).Body.Bytes(), &profiles)
+	if len(profiles) < 2 {
+		t.Fatalf("expected seeded profiles")
+	}
+
+	body := fmt.Sprintf(`{"name":"Varsayılan Test","floor_count":2,"default_profile_id":%d,"default_color":"antrasit"}`, profiles[1].ID)
+	rec := doReq(router, http.MethodPost, "/api/projects", strings.NewReader(body), token)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create project: expected 201, got %d (%s)", rec.Code, rec.Body.String())
+	}
+	var created domain.Project
+	_ = json.Unmarshal(rec.Body.Bytes(), &created)
+	if created.DefaultProfileID == nil || *created.DefaultProfileID != profiles[1].ID || created.DefaultColor != "antrasit" {
+		t.Fatalf("defaults not stored on create: %+v", created)
+	}
+
+	// Without defaults the colour falls back to white and the profile stays unset.
+	rec = doReq(router, http.MethodPost, "/api/projects", strings.NewReader(`{"name":"Boş"}`), token)
+	var plain domain.Project
+	_ = json.Unmarshal(rec.Body.Bytes(), &plain)
+	if plain.DefaultProfileID != nil || plain.DefaultColor != domain.DefaultColorCode {
+		t.Fatalf("unexpected defaults on plain project: %+v", plain)
+	}
+
+	url := fmt.Sprintf("/api/projects/%d/defaults", created.ID)
+	rec = doReq(router, http.MethodPut, url, strings.NewReader(fmt.Sprintf(`{"default_profile_id":%d,"default_color":"siyah"}`, profiles[0].ID)), token)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("update defaults: expected 200, got %d (%s)", rec.Code, rec.Body.String())
+	}
+	var sum domain.ProjectSummary
+	_ = json.Unmarshal(doReq(router, http.MethodGet, fmt.Sprintf("/api/projects/%d", created.ID), nil, token).Body.Bytes(), &sum)
+	if sum.Project.DefaultProfileID == nil || *sum.Project.DefaultProfileID != profiles[0].ID || sum.Project.DefaultColor != "siyah" {
+		t.Fatalf("defaults not updated: %+v", sum.Project)
+	}
+
+	for _, bad := range []string{`{"default_color":"mor"}`, `{"default_profile_id":99999}`} {
+		rec = doReq(router, http.MethodPut, url, strings.NewReader(bad), token)
+		if rec.Code != http.StatusBadRequest {
+			t.Fatalf("invalid defaults %s: expected 400, got %d", bad, rec.Code)
+		}
+	}
+}

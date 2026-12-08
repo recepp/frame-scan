@@ -4,12 +4,10 @@ export type Theme = 'light' | 'dark';
 
 const STORAGE_KEY = 'framescan:theme';
 
-/** Saved choice, else the operating system's preference. Mirrored by the inline script in index.html. */
+/** Saved choice, else light. Mirrored by the inline script in index.html. */
 export function initialTheme(): Theme {
   if (typeof window === 'undefined') return 'light';
-  const saved = window.localStorage.getItem(STORAGE_KEY);
-  if (saved === 'light' || saved === 'dark') return saved;
-  return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  return window.localStorage.getItem(STORAGE_KEY) === 'dark' ? 'dark' : 'light';
 }
 
 function applyTheme(theme: Theme) {

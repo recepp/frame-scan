@@ -3,9 +3,6 @@ import {
   Plus,
   Search,
   Building2,
-  CheckCircle2,
-  Clock,
-  LayoutGrid,
   MapPin,
   User as UserIcon,
   ArrowRight,
@@ -14,7 +11,6 @@ import {
   RotateCcw,
   Check,
   ChevronDown,
-  ChevronRight,
   Layers,
 } from 'lucide-react';
 import type { Project, ProjectStatus, PVCProfile, User } from '../types';
@@ -53,13 +49,11 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
   const stats = useMemo(() => {
     let active = 0;
     let completed = 0;
-    let totalWindows = 0;
     for (const p of projects) {
       if (isCompleted(p)) completed++;
       else active++;
-      totalWindows += (p.windows ?? []).reduce((sum, w) => sum + (w.quantity || 1), 0);
     }
-    return { total: projects.length, active, completed, totalWindows };
+    return { total: projects.length, active, completed };
   }, [projects]);
 
   const filtered = useMemo(() => {
@@ -112,87 +106,6 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
             <Plus className="w-4 h-4" /> Yeni Şantiye
           </button>
         </div>
-      </section>
-
-      {/* Overview KPI Strip */}
-      <section className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-        {[
-          {
-            label: 'Toplam Proje',
-            value: stats.total,
-            unit: 'şantiye',
-            icon: Building2,
-            tone: 'default' as const,
-            onClick: () => setFilter('all'),
-          },
-          {
-            label: 'Devam Eden',
-            value: stats.active,
-            unit: 'aktif',
-            icon: Clock,
-            tone: 'accent' as const,
-            onClick: () => setFilter('active'),
-          },
-          {
-            label: 'Tamamlanan',
-            value: stats.completed,
-            unit: 'biten',
-            icon: CheckCircle2,
-            tone: 'emerald' as const,
-            onClick: () => setFilter('completed'),
-          },
-          {
-            label: 'Toplam Pencere',
-            value: stats.totalWindows,
-            unit: 'adet',
-            icon: LayoutGrid,
-            tone: 'default' as const,
-            onClick: undefined,
-          },
-        ].map(({ label: kpiLabel, value, unit, icon: Icon, tone, onClick }) => (
-          <div
-            key={kpiLabel}
-            onClick={onClick}
-            className={`${card} p-4 transition-all ${
-              onClick ? 'cursor-pointer hover:border-line-strong hover:-translate-y-0.5' : ''
-            } ${
-              tone === 'accent'
-                ? 'bg-gradient-to-br from-accent-soft/75 to-surface border-accent/25'
-                : tone === 'emerald'
-                ? 'bg-gradient-to-br from-emerald-500/8 to-surface border-emerald-500/25'
-                : ''
-            }`}
-          >
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-medium text-fg-muted">{kpiLabel}</span>
-              <span
-                className={`w-7.5 h-7.5 rounded-lg inline-flex items-center justify-center ${
-                  tone === 'accent'
-                    ? 'bg-accent text-white'
-                    : tone === 'emerald'
-                    ? 'bg-emerald-600 text-white'
-                    : 'bg-inset text-fg-subtle border border-line'
-                }`}
-              >
-                <Icon className="w-3.5 h-3.5" />
-              </span>
-            </div>
-            <div className="mt-2.5 flex items-baseline gap-1.5">
-              <span
-                className={`text-2xl font-bold tabular-nums tracking-tight ${
-                  tone === 'accent'
-                    ? 'text-accent'
-                    : tone === 'emerald'
-                    ? 'text-emerald-700 dark:text-emerald-400'
-                    : 'text-fg'
-                }`}
-              >
-                {value}
-              </span>
-              <span className="text-xs font-medium text-fg-subtle">{unit}</span>
-            </div>
-          </div>
-        ))}
       </section>
 
       {/* Filter & Search Toolbar */}
@@ -398,55 +311,75 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
         <button
           type="button"
           onClick={() => setCatalogOpen((v) => !v)}
-          className="w-full px-5 py-3.5 flex items-center justify-between gap-3 hover:bg-hover/40 transition-colors cursor-pointer"
+          className="w-full px-5 py-3.5 flex items-center justify-between gap-3 hover:bg-hover/35 transition-colors cursor-pointer"
         >
-          <div className="flex items-center gap-2.5">
-            <span className="w-8 h-8 rounded-xl bg-inset border border-line text-fg-muted inline-flex items-center justify-center">
-              <Layers className="w-4 h-4" />
+          <div className="flex items-center gap-2.5 min-w-0">
+            <Layers className="w-4 h-4 text-fg-subtle shrink-0" />
+            <span className="text-sm font-semibold text-fg truncate">
+              Sistem Profil Serileri
             </span>
-            <div className="text-left">
-              <div className="text-sm font-bold text-fg">
-                Sistem Profil Serileri Kataloğu ({profiles.length} seri)
-              </div>
-              <div className="text-xs text-fg-muted">
-                Tanımlı PVC ve Alüminyum profillerin kasa, kanat ve derinlik parametreleri
-              </div>
-            </div>
+            <span className="text-xs text-fg-subtle tabular-nums">({profiles.length})</span>
           </div>
-          {catalogOpen ? (
-            <ChevronDown className="w-4 h-4 text-fg-muted shrink-0" />
-          ) : (
-            <ChevronRight className="w-4 h-4 text-fg-muted shrink-0" />
-          )}
+          <ChevronDown
+            className={`w-4 h-4 text-fg-subtle shrink-0 transition-transform duration-200 ${
+              catalogOpen ? 'rotate-180' : ''
+            }`}
+          />
         </button>
 
         {catalogOpen && (
-          <div className="p-4 sm:p-5 border-t border-line grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 bg-inset/40">
-            {profiles.map((prof) => {
-              const isAlu = prof.material === 'Alüminyum';
-              return (
-                <div key={prof.id} className="p-3 rounded-xl bg-surface border border-line">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-bold text-fg truncate">
-                      {prof.brand} {prof.model}
-                    </span>
-                    <span
-                      className={`text-[10px] font-semibold px-1.5 py-0.5 rounded-md shrink-0 ${
-                        isAlu
-                          ? 'bg-amber-500/12 text-amber-700 dark:text-amber-300 border border-amber-500/20'
-                          : 'bg-accent-soft text-accent border border-accent/20'
-                      }`}
-                    >
-                      {isAlu ? 'ALU' : 'PVC'}
-                    </span>
-                  </div>
-                  <div className="text-[11px] text-fg-muted font-mono mt-1.5">
-                    {prof.system_depth_mm}mm · kasa {prof.frame_width_mm} · kanat {prof.sash_width_mm}
-                  </div>
-                  <div className="text-[10px] text-fg-subtle mt-0.5">{prof.glass_thickness}</div>
-                </div>
-              );
-            })}
+          <div className="border-t border-line overflow-x-auto">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="border-b border-line/70 text-[11px] font-medium text-fg-subtle">
+                  <th className="py-2.5 pl-5 pr-3 font-medium">Seri</th>
+                  <th className="py-2.5 px-3 font-medium">Tip</th>
+                  <th className="py-2.5 px-3 font-medium text-right">Derinlik</th>
+                  <th className="py-2.5 px-3 font-medium text-right">Kasa</th>
+                  <th className="py-2.5 px-3 font-medium text-right">Kanat</th>
+                  <th className="py-2.5 pl-3 pr-5 font-medium text-right">Cam</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-line/50 text-xs">
+                {profiles.map((prof) => {
+                  const isAlu = prof.material === 'Alüminyum';
+                  return (
+                    <tr key={prof.id} className="hover:bg-hover/30 transition-colors">
+                      <td className="py-3 pl-5 pr-3 whitespace-nowrap">
+                        <span className="font-semibold text-fg">{prof.brand}</span>{' '}
+                        <span className="text-fg-muted">{prof.model}</span>
+                      </td>
+                      <td className="py-3 px-3 whitespace-nowrap">
+                        <span
+                          className={`inline-flex items-center gap-1.5 text-[11px] font-medium ${
+                            isAlu ? 'text-amber-700 dark:text-amber-400' : 'text-accent'
+                          }`}
+                        >
+                          <span
+                            className={`w-1.5 h-1.5 rounded-full ${
+                              isAlu ? 'bg-amber-500' : 'bg-accent'
+                            }`}
+                          />
+                          {isAlu ? 'Alüminyum' : 'PVC'}
+                        </span>
+                      </td>
+                      <td className="py-3 px-3 text-right font-mono tabular-nums text-fg whitespace-nowrap">
+                        {prof.system_depth_mm} mm
+                      </td>
+                      <td className="py-3 px-3 text-right font-mono tabular-nums text-fg-muted whitespace-nowrap">
+                        {prof.frame_width_mm} mm
+                      </td>
+                      <td className="py-3 px-3 text-right font-mono tabular-nums text-fg-muted whitespace-nowrap">
+                        {prof.sash_width_mm} mm
+                      </td>
+                      <td className="py-3 pl-3 pr-5 text-right text-fg-subtle whitespace-nowrap">
+                        {prof.glass_thickness}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
           </div>
         )}
       </section>

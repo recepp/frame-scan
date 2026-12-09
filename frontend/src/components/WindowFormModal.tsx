@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { X, Plus, Grid, Copy, AlertTriangle, Pencil } from 'lucide-react';
+import { X, Plus, Grid, Copy, Pencil } from 'lucide-react';
 import type { Facade, OpeningType, PVCProfile, WindowWithCalc } from '../types';
 import type { SashType } from '../types';
 import {
@@ -100,6 +100,29 @@ function validateWindowInput(v: {
   return null;
 }
 
+function findNextOpenSlot(
+  existing: WindowWithCalc[],
+  preferredFacade: Facade,
+  floorCount: number
+): { facade: Facade; floor: number; axisIndex: number } {
+  const occupied = new Set(existing.map((w) => `${w.facade}|${w.floor}|${w.axis_index}`));
+  const orderedFacades: Facade[] = [
+    preferredFacade,
+    ...FACADES.filter((f) => f !== preferredFacade),
+  ];
+  const floors = Math.max(1, floorCount);
+  for (const f of orderedFacades) {
+    for (let fl = 0; fl < floors; fl++) {
+      for (let ax = 1; ax <= WINDOW_LIMITS.maxAxisIndex; ax++) {
+        if (!occupied.has(`${f}|${fl}|${ax}`)) {
+          return { facade: f, floor: fl, axisIndex: ax };
+        }
+      }
+    }
+  }
+  return { facade: preferredFacade, floor: 0, axisIndex: 1 };
+}
+
 export const WindowFormModal: React.FC<WindowFormModalProps> = ({
   floorCount,
   profiles,
@@ -113,19 +136,14 @@ export const WindowFormModal: React.FC<WindowFormModalProps> = ({
   onSubmit,
 }) => {
   const [label, setLabel] = useState(initialSource?.label ?? nextLabel);
-  // A copy starts one floor above its source (or on the next axis when the source is on the top floor).
-  const sourceOnTop = !!initialSource && initialSource.floor + 1 >= floorCount;
-  const [floor, setFloor] = useState(
-    initialSource ? (sourceOnTop ? initialSource.floor : initialSource.floor + 1) : 0
+  const initialSlot = useMemo(
+    () => findNextOpenSlot(existingWindows, initialSource?.facade ?? defaultFacade, floorCount),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    []
   );
-  const [facade, setFacade] = useState<Facade>(initialSource?.facade ?? defaultFacade);
-  const [axisIndex, setAxisIndex] = useState(
-    initialSource
-      ? sourceOnTop
-        ? Math.min(initialSource.axis_index + 1, WINDOW_LIMITS.maxAxisIndex)
-        : initialSource.axis_index
-      : 1
-  );
+  const [floor, setFloor] = useState(initialSlot.floor);
+  const [facade, setFacade] = useState<Facade>(initialSlot.facade);
+  const [axisIndex, setAxisIndex] = useState(initialSlot.axisIndex);
   const [openingWidth, setOpeningWidth] = useState(1400);
   const [openingHeight, setOpeningHeight] = useState(1500);
   const projectProfileId =
@@ -202,9 +220,6 @@ export const WindowFormModal: React.FC<WindowFormModalProps> = ({
     if (tpl) applyTemplate(tpl);
   };
 
-  const occupiedBy = existingWindows.find(
-    (w) => w.facade === facade && w.floor === floor && w.axis_index === axisIndex
-  );
   const isCopy = sourceLabel !== '';
   // When copying, everything but the position comes from the source poz, so those fields stay folded away.
   const [editDetails, setEditDetails] = useState(false);
@@ -279,14 +294,20 @@ export const WindowFormModal: React.FC<WindowFormModalProps> = ({
         quantity: 1,
       });
       if (keepOpen) {
-        // Same poz, next position: move up one floor, or to the next axis on the top floor.
+        // Same poz, next open position.
         setAddedCount((n) => n + 1);
         if (!isCopy) setSourceLabel(label);
-        if (floor + 1 < floorCount) {
-          setFloor(floor + 1);
-        } else {
-          setAxisIndex(Math.min(axisIndex + 1, WINDOW_LIMITS.maxAxisIndex));
-        }
+        const nextSlot = findNextOpenSlot(
+          [
+            ...existingWindows,
+            { facade, floor, axis_index: axisIndex } as WindowWithCalc,
+          ],
+          facade,
+          floorCount
+        );
+        setFacade(nextSlot.facade);
+        setFloor(nextSlot.floor);
+        setAxisIndex(nextSlot.axisIndex);
       } else {
         onClose();
       }
@@ -355,60 +376,6 @@ export const WindowFormModal: React.FC<WindowFormModalProps> = ({
                   </option>
                 ))}
               </select>
-            </div>
-          )}
-
-          <div className="grid grid-cols-3 gap-3">
-            <div>
-              <label className={labelCls}>Cephe</label>
-              <select
-                value={facade}
-                onChange={(e) => setFacade(e.target.value as Facade)}
-                className={field}
-              >
-                {FACADES.map((f) => (
-                  <option key={f} value={f}>
-                    {f}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className={labelCls}>Kat</label>
-              <select
-                value={floor}
-                onChange={(e) => setFloor(Number(e.target.value))}
-                className={field}
-              >
-                {Array.from({ length: Math.max(1, floorCount) }, (_, idx) => (
-                  <option key={idx} value={idx}>
-                    {idx === 0 ? 'Zemin' : `${idx}. Kat`}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className={labelCls}>Aks</label>
-              <select
-                value={axisIndex}
-                onChange={(e) => setAxisIndex(Number(e.target.value))}
-                className={field}
-              >
-                {Array.from({ length: WINDOW_LIMITS.maxAxisIndex }, (_, idx) => (
-                  <option key={idx + 1} value={idx + 1}>
-                    A{idx + 1}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-
-          {occupiedBy && (
-            <div className="flex items-start gap-2 p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-700 dark:text-amber-300 text-xs">
-              <AlertTriangle className="w-3.5 h-3.5 mt-0.5 shrink-0" />
-              <span>
-                Bu konumda zaten {occupiedBy.label} var ({facade} · {floor === 0 ? 'Zemin' : `${floor}. Kat`} · A{axisIndex}).
-              </span>
             </div>
           )}
 
@@ -731,22 +698,12 @@ export const WindowFormModal: React.FC<WindowFormModalProps> = ({
               İptal
             </button>
             <button
-              type="button"
-              disabled={submitting}
-              onClick={() => void submitWindow(true)}
-              title="Ekler ve formu açık tutar; aynı pozu bir sonraki kata yerleştirmeye hazır olur"
-              className={btn.secondary}
-            >
-              <Copy className="w-3.5 h-3.5" />
-              Ekle, Sonraki Konum
-            </button>
-            <button
               type="submit"
               disabled={submitting}
               className={btn.primary}
             >
               <Plus className="w-3.5 h-3.5" />
-              {submitting ? 'Hesaplanıyor...' : addedCount > 0 ? 'Ekle ve Kapat' : 'Ekle'}
+              {submitting ? 'Kaydediliyor...' : 'Ekle'}
             </button>
           </div>
         </form>

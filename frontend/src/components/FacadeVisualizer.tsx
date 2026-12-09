@@ -7,6 +7,8 @@ import { PozPalette } from './PozPalette';
 interface FacadeVisualizerProps {
   floorCount: number;
   windows: WindowWithCalc[];
+  /** Unplaced poz templates shown in the palette so users can place them manually. */
+  extraTemplates?: WindowWithCalc[];
   activeFacade: Facade;
   onFacadeChange: (f: Facade) => void;
   selectedWindowId: number | null;
@@ -26,6 +28,7 @@ const floorName = (f: number) => (f === 0 ? 'Zemin' : `${f}. Kat`);
 export const FacadeVisualizer: React.FC<FacadeVisualizerProps> = ({
   floorCount,
   windows,
+  extraTemplates,
   activeFacade,
   onFacadeChange,
   selectedWindowId,
@@ -45,7 +48,10 @@ export const FacadeVisualizer: React.FC<FacadeVisualizerProps> = ({
   const [notice, setNotice] = useState<{ text: string; undoId?: number; error?: boolean } | null>(null);
   const svgRef = useRef<SVGSVGElement | null>(null);
 
-  const templates = useMemo(() => pozTemplatesOf(windows), [windows]);
+  const templates = useMemo(
+    () => pozTemplatesOf([...windows, ...(extraTemplates ?? [])]),
+    [windows, extraTemplates]
+  );
   const pozCounts = useMemo(() => {
     const c: Record<string, number> = {};
     for (const w of windows) c[w.label] = (c[w.label] ?? 0) + w.quantity;

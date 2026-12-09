@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { RotateCw, Compass, Box, Plus } from 'lucide-react';
+import { RotateCw, Compass, Box } from 'lucide-react';
 import type { Facade, WindowWithCalc } from '../types';
 import { profileColor } from '../types';
 import { useTheme, type Theme } from '../theme';
@@ -46,7 +46,6 @@ export const Building3DViewer: React.FC<Building3DViewerProps> = ({
   windows,
   selectedWindowId,
   onSelectWindow,
-  onAddWindow,
 }) => {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const controlsRef = useRef<OrbitControls | null>(null);
@@ -171,8 +170,7 @@ export const Building3DViewer: React.FC<Building3DViewerProps> = ({
     const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
     renderer.setSize(width, height);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-    renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.enabled = false;
     container.innerHTML = '';
     container.appendChild(renderer.domElement);
 
@@ -208,8 +206,6 @@ export const Building3DViewer: React.FC<Building3DViewerProps> = ({
 
     const sun = new THREE.DirectionalLight('#ffffff', 1.45);
     sun.position.set(18, 28, 20);
-    sun.castShadow = true;
-    sun.shadow.mapSize.set(1024, 1024);
     scene.add(sun);
 
     const fillLight = new THREE.DirectionalLight(pal.fill, theme === 'light' ? 0.35 : 0.55);
@@ -230,41 +226,7 @@ export const Building3DViewer: React.FC<Building3DViewerProps> = ({
     });
     const ground = new THREE.Mesh(groundGeo, groundMat);
     ground.rotation.x = -Math.PI / 2;
-    ground.receiveShadow = true;
     scene.add(ground);
-
-    // Compass direction badges on ground
-    const addCompassLabel = (text: string, x: number, z: number) => {
-      const canvas = document.createElement('canvas');
-      canvas.width = 256;
-      canvas.height = 64;
-      const ctx = canvas.getContext('2d');
-      if (!ctx) return;
-      ctx.fillStyle = pal.labelBg;
-      ctx.strokeStyle = pal.labelEdge;
-      ctx.lineWidth = 3;
-      ctx.fillRect(6, 6, 244, 52);
-      ctx.strokeRect(6, 6, 244, 52);
-      ctx.fillStyle = pal.labelText;
-      ctx.font = 'bold 28px Inter, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(text, 128, 34);
-
-      const tex = new THREE.CanvasTexture(canvas);
-      const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true });
-      const plane = new THREE.Mesh(new THREE.PlaneGeometry(2.8, 0.7), mat);
-      plane.rotation.x = -Math.PI / 2;
-      plane.position.set(x, 0.04, z);
-      scene.add(plane);
-    };
-
-    const labelOffsetZ = buildingD / 2 + 2.2;
-    const labelOffsetX = buildingW / 2 + 2.2;
-    addCompassLabel('GÜNEY (+Z)', 0, labelOffsetZ);
-    addCompassLabel('KUZEY (-Z)', 0, -labelOffsetZ);
-    addCompassLabel('DOĞU (+X)', labelOffsetX, 0);
-    addCompassLabel('BATI (-X)', -labelOffsetX, 0);
 
     // Building Core
     const wallMat = new THREE.MeshStandardMaterial({
@@ -513,8 +475,6 @@ export const Building3DViewer: React.FC<Building3DViewerProps> = ({
     };
   }, [buildingW, buildingH, buildingD, floors, maxAxis, windows, pal, theme]);
 
-  const selectedWindow = windows.find((w) => w.id === selectedWindowId) || null;
-
   return (
     <div className="bg-surface border border-line rounded-2xl shadow-[0_1px_2px_rgba(15,23,42,0.04)] dark:shadow-[0_1px_3px_rgba(0,0,0,0.28)] overflow-hidden flex flex-col w-full">
       {/* 3D Controls Header */}
@@ -523,14 +483,9 @@ export const Building3DViewer: React.FC<Building3DViewerProps> = ({
           <span className="w-8 h-8 rounded-xl bg-accent-soft text-accent inline-flex items-center justify-center shrink-0">
             <Box className="w-4 h-4" />
           </span>
-          <div>
-            <h2 className="text-sm font-bold text-fg tracking-tight">
-              3D İnteraktif İnşaat Önizleme
-            </h2>
-            <p className="text-xs text-fg-muted mt-0.5">
-              Sürükleyip 360° çevirin · Tekerlek ile yakınlaştırın · Detay için cama tıklayın
-            </p>
-          </div>
+          <h2 className="text-sm font-bold text-fg tracking-tight">
+            3D İnteraktif İnşaat Önizleme
+          </h2>
         </div>
 
         <div className="flex flex-col sm:flex-row sm:items-center gap-2 w-full sm:w-auto">
@@ -558,57 +513,24 @@ export const Building3DViewer: React.FC<Building3DViewerProps> = ({
             ))}
           </div>
 
-          <div className={`grid ${onAddWindow ? 'grid-cols-2' : 'grid-cols-1'} sm:flex items-center gap-2 w-full sm:w-auto`}>
-            <button
-              type="button"
-              onClick={() => setAutoRotate((v) => !v)}
-              className={`px-3 py-2 sm:py-1.5 rounded-xl text-xs sm:text-[11px] font-semibold border flex items-center justify-center gap-1.5 cursor-pointer transition-all shrink-0 ${
-                autoRotate
-                  ? 'bg-accent-soft border-accent/40 text-accent'
-                  : 'bg-inset border-line text-fg-muted hover:text-fg hover:bg-hover'
-              }`}
-            >
-              <RotateCw className={`w-3.5 h-3.5 ${autoRotate ? 'animate-spin' : ''}`} />
-              <span>Döndür</span>
-            </button>
-
-            {onAddWindow && (
-              <button
-                type="button"
-                onClick={onAddWindow}
-                className="px-3.5 py-2 sm:py-1.5 rounded-xl bg-accent hover:bg-accent-hover text-white text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer shrink-0 shadow-xs transition-all"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>Pencere Ekle</span>
-              </button>
-            )}
-          </div>
+          <button
+            type="button"
+            onClick={() => setAutoRotate((v) => !v)}
+            className={`px-3 py-2 sm:py-1.5 rounded-xl text-xs sm:text-[11px] font-semibold border flex items-center justify-center gap-1.5 cursor-pointer transition-all shrink-0 ${
+              autoRotate
+                ? 'bg-accent-soft border-accent/40 text-accent'
+                : 'bg-inset border-line text-fg-muted hover:text-fg hover:bg-hover'
+            }`}
+          >
+            <RotateCw className={`w-3.5 h-3.5 ${autoRotate ? 'animate-spin' : ''}`} />
+            <span>Döndür</span>
+          </button>
         </div>
       </div>
 
       {/* Wide WebGL Canvas Container */}
       <div className="relative w-full h-[380px] sm:h-[520px] bg-[var(--draw-bg)]">
         <div ref={mountRef} className="w-full h-full cursor-grab active:cursor-grabbing" />
-
-        {/* Selected Window Mini HUD */}
-        {selectedWindow && (
-          <div className="absolute bottom-3.5 left-3.5 bg-surface/90 backdrop-blur-md border border-line rounded-xl shadow-md px-3.5 py-2.5 text-xs pointer-events-none">
-            <div className="flex items-center gap-2">
-              <span className="px-2 py-0.5 rounded-md bg-primary text-primary-fg font-bold text-[10px]">
-                {selectedWindow.label}
-              </span>
-              <span className="text-fg font-semibold">
-                {selectedWindow.floor === 0 ? 'Zemin' : `${selectedWindow.floor}. Kat`} · {selectedWindow.facade}
-              </span>
-            </div>
-            <div className="text-accent font-mono text-[11px] font-medium mt-1">
-              Net Cam:{' '}
-              {selectedWindow.calculation.panes
-                .map((p) => `${p.width_mm}×${p.height_mm} mm`)
-                .join(' + ')}
-            </div>
-          </div>
-        )}
 
         {/* Compass Legend */}
         <div className="absolute top-3.5 right-3.5 bg-surface/85 backdrop-blur-md border border-line rounded-xl px-3 py-1.5 text-[11px] font-medium text-fg-muted flex items-center gap-1.5 pointer-events-none shadow-xs">

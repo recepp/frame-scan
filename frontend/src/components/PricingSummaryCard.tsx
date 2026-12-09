@@ -213,12 +213,6 @@ export const PricingSummaryCard: React.FC<PricingSummaryCardProps> = ({
       {pricing.items.length > 0 && (
         <div className="px-4 sm:px-5 py-4 bg-gradient-to-r from-inset/90 to-accent-soft/45 border-t border-line grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
           <div className="flex flex-col justify-center gap-1 text-fg-muted">
-            <div>
-              Profil Toplamı (Camsız, KDV Dahil):{' '}
-              <span className="font-mono font-semibold text-fg">
-                {fmtTL(pricing.without_glass_total_tl)} TL
-              </span>
-            </div>
             <div className="text-[11px] font-mono">
               Ara Toplam: {fmtTL(pricing.subtotal_tl)} TL · KDV (%{pricing.vat_rate}):{' '}
               {fmtTL(pricing.vat_amount_tl)} TL

@@ -87,6 +87,7 @@ func (h *Handler) Router() http.Handler {
 				r.Get("/", h.getProject)
 				r.Put("/pricing", h.updateProjectPricing)
 				r.Put("/defaults", h.updateProjectDefaults)
+				r.Put("/status", h.updateProjectStatus)
 				r.Delete("/", h.deleteProject)
 				r.Post("/windows", h.addWindow)
 				r.Delete("/windows/{windowId}", h.deleteWindow)
@@ -363,6 +364,26 @@ func (h *Handler) updateProjectDefaults(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	project, err := h.projects.UpdateProjectDefaults(id, claims.UserID, claims.Role == "admin", in)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, project)
+}
+
+func (h *Handler) updateProjectStatus(w http.ResponseWriter, r *http.Request) {
+	claims, _ := h.callerClaims(r)
+	id, err := parseUintParam(r, "id")
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "geçersiz proje ID"})
+		return
+	}
+	var in service.UpdateProjectStatusInput
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "geçersiz JSON gövdesi"})
+		return
+	}
+	project, err := h.projects.UpdateProjectStatus(id, claims.UserID, claims.Role == "admin", in)
 	if err != nil {
 		writeErr(w, err)
 		return

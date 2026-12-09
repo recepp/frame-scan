@@ -85,17 +85,19 @@ export const PozPalette: React.FC<PozPaletteProps> = ({
           aria-pressed={armed}
           title={`${t.label} · ${t.opening_width_mm}×${t.opening_height_mm} · ${t.calculation.opening_type_label}\nSürükleyip bırakın veya tıklayıp hücrelere yerleştirin`}
           data-testid={`poz-palette-${t.label}`}
-          className={`shrink-0 w-[132px] md:w-full flex items-center gap-2.5 px-2 py-1.5 rounded-lg border text-left cursor-grab active:cursor-grabbing transition-colors ${
-            armed ? 'border-accent bg-accent/10 ring-1 ring-accent' : 'border-line bg-surface hover:border-line-strong hover:bg-hover'
+          className={`shrink-0 w-[138px] md:w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl border text-left cursor-grab active:cursor-grabbing transition-all ${
+            armed
+              ? 'border-accent bg-accent-soft ring-2 ring-accent/30 shadow-xs'
+              : 'border-line bg-surface hover:border-line-strong hover:bg-hover/60 shadow-2xs'
           }`}
         >
           <PozThumb win={t} />
           <span className="min-w-0">
             <span className="flex items-baseline gap-1.5">
-              <span className="text-xs font-semibold text-fg">{t.label}</span>
-              <span className="text-[10px] text-fg-subtle tabular-nums">{counts[t.label] ?? 0} adet</span>
+              <span className="text-xs font-bold text-fg">{t.label}</span>
+              <span className="text-[10px] font-mono text-fg-subtle tabular-nums">{counts[t.label] ?? 0}×</span>
             </span>
-            <span className="block text-[11px] text-fg-muted tabular-nums truncate">
+            <span className="block text-[11px] font-mono text-fg-muted tabular-nums truncate mt-0.5">
               {t.opening_width_mm}×{t.opening_height_mm}
             </span>
           </span>
@@ -106,7 +108,7 @@ export const PozPalette: React.FC<PozPaletteProps> = ({
       <button
         type="button"
         onClick={onNewPoz}
-        className="shrink-0 w-[132px] md:w-full flex items-center justify-center gap-1.5 px-2 h-9 rounded-lg border border-dashed border-line-strong text-xs text-fg-muted hover:text-fg hover:border-fg-subtle cursor-pointer"
+        className="shrink-0 w-[138px] md:w-full flex items-center justify-center gap-1.5 px-2.5 h-9.5 rounded-xl border border-dashed border-line-strong text-xs font-medium text-fg-muted hover:text-accent hover:border-accent/60 hover:bg-accent-soft/40 cursor-pointer transition-all"
       >
         <Plus className="w-3.5 h-3.5" /> Yeni poz
       </button>

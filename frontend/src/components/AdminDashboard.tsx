@@ -161,16 +161,16 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   return (
     <div className="space-y-5">
       {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5">
-          <div className="w-9 h-9 rounded-lg border border-line flex items-center justify-center">
-            <Shield className="w-4.5 h-4.5 text-fg-muted" />
+      <div className="bg-surface border border-line rounded-2xl p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 rounded-xl bg-accent-soft text-accent border border-accent/20 flex items-center justify-center shrink-0">
+            <Shield className="w-5 h-5" />
           </div>
           <div>
-            <h1 className="text-base font-bold text-fg">
-              Admin Yönetim Dashboard&apos;u
+            <h1 className="text-lg font-bold text-fg tracking-tight">
+              Admin Yönetim Paneli
             </h1>
-            <p className="text-xs text-fg-muted">
+            <p className="text-xs text-fg-muted mt-0.5">
               Tüm kullanıcılar, şantiye verileri, metraj ve teklif hacmi özeti
             </p>
           </div>
@@ -179,20 +179,20 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         <button
           type="button"
           onClick={loadOverview}
-          className="px-3 py-1.5 rounded-lg bg-hover hover:bg-line-strong border border-line-strong text-fg text-xs font-medium flex items-center gap-1.5 cursor-pointer"
+          className={btn.secondary}
         >
           <RefreshCw className="w-3.5 h-3.5" /> Yenile
         </button>
       </div>
 
       {error && (
-        <div className="p-3 rounded-lg bg-red-500/15 border border-red-500/40 text-red-700 dark:text-red-300 text-xs">
+        <div className="p-3.5 rounded-2xl bg-red-500/10 border border-red-500/30 text-red-700 dark:text-red-300 text-xs">
           {error}
         </div>
       )}
 
       {/* KPI Strip */}
-      <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
+      <div className="grid grid-cols-2 md:grid-cols-5 gap-3 sm:gap-4">
         <KpiBox label="Toplam Kullanıcı" value={String(data.total_users)} />
         <KpiBox label="Toplam Şantiye" value={String(data.total_projects)} />
         <KpiBox label="Toplam Doğrama" value={`${data.total_windows} Adet`} />
@@ -201,11 +201,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       </div>
 
       {/* Users Management Card */}
-      <div className="bg-surface border border-line rounded-xl overflow-hidden">
-        <div className="px-4 py-3 border-b border-line flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <Users className="w-4 h-4 text-fg-subtle" />
-            <h2 className="text-sm font-semibold text-fg">
+      <div className="bg-surface border border-line rounded-2xl shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-hidden">
+        <div className="px-4 sm:px-5 py-3.5 border-b border-line flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5">
+            <span className="w-8 h-8 rounded-xl bg-inset border border-line text-fg-muted inline-flex items-center justify-center">
+              <Users className="w-4 h-4" />
+            </span>
+            <h2 className="text-sm font-bold text-fg">
               Kullanıcı Yönetimi ({data.users.length})
             </h2>
           </div>
@@ -213,7 +215,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           <button
             type="button"
             onClick={() => setShowNewUser((v) => !v)}
-            className="px-3 py-1.5 rounded-lg bg-primary hover:bg-primary-hover text-primary-fg text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+            className={btn.accent}
           >
             <UserPlus className="w-3.5 h-3.5" /> Yeni Kullanıcı Ekle
           </button>
@@ -344,11 +346,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       </div>
 
       {/* All Projects Management Card */}
-      <div className="bg-surface border border-line rounded-xl overflow-hidden">
-        <div className="px-4 py-3 border-b border-line flex flex-wrap items-center justify-between gap-2.5">
-          <div className="flex items-center gap-2">
-            <Building2 className="w-4 h-4 text-fg-subtle" />
-            <h2 className="text-sm font-semibold text-fg">
+      <div className="bg-surface border border-line rounded-2xl shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-hidden">
+        <div className="px-4 sm:px-5 py-3.5 border-b border-line flex flex-wrap items-center justify-between gap-2.5">
+          <div className="flex items-center gap-2.5">
+            <span className="w-8 h-8 rounded-xl bg-inset border border-line text-fg-muted inline-flex items-center justify-center">
+              <Building2 className="w-4 h-4" />
+            </span>
+            <h2 className="text-sm font-bold text-fg">
               Tüm Proje Dataları ({filteredProjects.length})
             </h2>
           </div>
@@ -468,14 +472,22 @@ const KpiBox: React.FC<{
   value: string;
   tone?: 'default' | 'sky' | 'emerald';
 }> = ({ label, value, tone = 'default' }) => (
-  <div className="bg-surface border border-line rounded-xl p-3.5">
-    <div className="text-[11px] text-fg-muted">{label}</div>
+  <div
+    className={`bg-surface border rounded-2xl p-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)] ${
+      tone === 'sky'
+        ? 'border-accent/25 bg-gradient-to-br from-accent-soft/70 to-surface'
+        : tone === 'emerald'
+        ? 'border-emerald-500/25 bg-gradient-to-br from-emerald-500/8 to-surface'
+        : 'border-line'
+    }`}
+  >
+    <div className="text-xs font-medium text-fg-muted">{label}</div>
     <div
-      className={`text-base sm:text-lg font-bold font-mono mt-0.5 truncate ${
+      className={`text-lg sm:text-xl font-bold font-mono mt-1.5 truncate tabular-nums ${
         tone === 'sky'
           ? 'text-accent'
           : tone === 'emerald'
-          ? 'text-fg'
+          ? 'text-emerald-700 dark:text-emerald-400'
           : 'text-fg'
       }`}
     >

@@ -303,27 +303,29 @@ export const WindowFormModal: React.FC<WindowFormModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/40 dark:bg-black/60 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
-      <div className="bg-surface border border-line rounded-2xl w-full max-w-lg shadow-2xl overflow-hidden my-auto">
-        <div className="px-5 py-3.5 border-b border-line flex items-center justify-between">
-          <div className="flex items-center gap-2 min-w-0">
+    <div className="fixed inset-0 z-50 bg-black/45 dark:bg-black/65 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto animate-[fs-fade_140ms_ease-out]">
+      <div className="bg-surface border border-line rounded-2xl w-full max-w-xl shadow-2xl overflow-hidden my-auto animate-[fs-pop_160ms_ease-out]">
+        <div className="px-5 py-4 border-b border-line flex items-center justify-between bg-inset/60">
+          <div className="flex items-center gap-2.5 min-w-0">
             <span
-              className="px-2 py-0.5 rounded bg-primary text-primary-fg text-xs font-bold shrink-0"
+              className="px-2.5 py-0.5 rounded-lg bg-primary text-primary-fg text-xs font-bold shrink-0"
               title="Poz kodu otomatik verilir; kopyalanan pencereler aynı kodu taşır"
             >
               {label}
             </span>
-            <h3 className="text-sm font-semibold text-fg truncate">
+            <h3 className="text-sm font-bold text-fg truncate">
               {isCopy ? 'Poz Kopyası Ekle' : 'Yeni Pencere Ekle'}
             </h3>
             {addedCount > 0 && (
-              <span className="text-[11px] text-emerald-700 dark:text-emerald-400 shrink-0">{addedCount} eklendi</span>
+              <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-[11px] font-semibold shrink-0">
+                +{addedCount} eklendi
+              </span>
             )}
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="text-fg-muted hover:text-fg cursor-pointer"
+            className="w-7.5 h-7.5 rounded-lg inline-flex items-center justify-center text-fg-muted hover:text-fg hover:bg-hover cursor-pointer transition-colors"
           >
             <X className="w-4 h-4" />
           </button>

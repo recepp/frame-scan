@@ -46,6 +46,8 @@ export interface PVCProfile {
   glass_thickness: string;
 }
 
+export type ProjectStatus = 'active' | 'completed';
+
 export interface Project {
   id: number;
   name: string;
@@ -60,6 +62,8 @@ export interface Project {
   default_profile_id?: number | null;
   /** Profile colour code new windows start with. */
   default_color?: string;
+  /** Workflow status: 'active' (Devam Eden) or 'completed' (Tamamlanan). */
+  status?: ProjectStatus;
   share_token?: string;
   windows?: WindowItem[];
   created_at: string;

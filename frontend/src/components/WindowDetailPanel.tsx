@@ -1,5 +1,5 @@
-import React from 'react';
-import { Layers, Ruler, Trash2, Calculator, Copy } from 'lucide-react';
+import React, { useState } from 'react';
+import { Layers, Ruler, Trash2, Calculator, Copy, ChevronDown, ChevronRight } from 'lucide-react';
 import type { WindowWithCalc } from '../types';
 import { profileColor } from '../types';
 import { fmtM2 } from '../utils/format';
@@ -7,6 +7,8 @@ import { fmtM2 } from '../utils/format';
 interface WindowDetailPanelProps {
   windowItem: WindowWithCalc | null;
   readOnly?: boolean;
+  /** 'stacked' arranges the 3 detail cards vertically (ideal for a side column). */
+  layout?: 'horizontal' | 'stacked';
   onDelete?: (windowId: number) => void;
   onCopy?: (windowItem: WindowWithCalc) => void;
 }
@@ -14,17 +16,23 @@ interface WindowDetailPanelProps {
 export const WindowDetailPanel: React.FC<WindowDetailPanelProps> = ({
   windowItem,
   readOnly = false,
+  layout = 'horizontal',
   onDelete,
   onCopy,
 }) => {
+  const [paramsOpen, setParamsOpen] = useState(false);
+  const [formulaOpen, setFormulaOpen] = useState(false);
+
   if (!windowItem) {
     return (
-      <div className="bg-surface border border-line rounded-xl p-6 flex flex-col items-center justify-center text-center min-h-[340px]">
-        <Ruler className="w-10 h-10 text-fg-subtle mb-3" />
-        <h3 className="text-sm font-semibold text-fg">
+      <div className="bg-surface border border-line rounded-2xl shadow-[0_1px_2px_rgba(15,23,42,0.04)] p-8 flex flex-col items-center justify-center text-center min-h-[260px]">
+        <span className="w-12 h-12 rounded-2xl bg-inset border border-line flex items-center justify-center text-fg-subtle mb-3">
+          <Ruler className="w-6 h-6" />
+        </span>
+        <h3 className="text-sm font-bold text-fg">
           Pencere Seçilmedi
         </h3>
-        <p className="text-xs text-fg-muted mt-1 max-w-[240px]">
+        <p className="text-xs text-fg-muted mt-1.5 max-w-[280px] leading-relaxed">
           Kesit detayını, PVC profil düşüm parametrelerini ve net cam formülünü görmek için cephe modelinden bir pencereye tıklayın.
         </p>
       </div>
@@ -36,61 +44,76 @@ export const WindowDetailPanel: React.FC<WindowDetailPanelProps> = ({
 
   return (
     <div
-      className="bg-surface border border-line rounded-xl overflow-hidden flex flex-col"
+      className="bg-surface border border-line rounded-2xl shadow-[0_1px_2px_rgba(15,23,42,0.04)] dark:shadow-[0_1px_3px_rgba(0,0,0,0.28)] overflow-hidden flex flex-col"
       data-testid="window-detail-panel"
     >
       {/* Header */}
-      <div className="px-4 py-3 border-b border-line flex items-center justify-between bg-surface/90">
-        <div>
-          <div className="flex items-center gap-2">
-            <span className="px-2 py-0.5 rounded bg-primary text-primary-fg text-xs font-bold whitespace-nowrap shrink-0">
+      <div className="px-4 sm:px-5 py-3.5 border-b border-line flex items-start justify-between gap-2.5 bg-surface">
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="px-2.5 py-0.5 rounded-lg bg-primary text-primary-fg text-xs font-bold whitespace-nowrap shrink-0">
               {windowItem.label}
             </span>
-            <span className="text-xs font-medium text-fg-muted">
+            <span className="text-xs font-semibold text-fg">
               {floorLabel} · {windowItem.facade} Cephesi · Aks A{windowItem.axis_index}
             </span>
+            <span className="text-[11px] font-mono px-2 py-0.5 rounded-md bg-inset border border-line text-fg-muted">
+              {windowItem.opening_width_mm}×{windowItem.opening_height_mm} mm
+            </span>
           </div>
-          <p className="text-xs text-fg-muted mt-1">
-            {profile ? `${profile.brand} ${profile.model}` : 'Profil'} — {calc.opening_type_label}
-          </p>
-          <p className="text-xs text-fg-muted mt-1 flex items-center gap-1.5" data-testid="window-color">
-            <span
-              className="inline-block w-3 h-3 rounded-sm border border-line-strong"
-              style={{ backgroundColor: profileColor(windowItem.color).hex }}
-            />
-            Renk: <span className="text-fg">{profileColor(windowItem.color).label}</span>
-            {profileColor(windowItem.color).ral && <span>· RAL {profileColor(windowItem.color).ral}</span>}
-          </p>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-fg-muted mt-1.5">
+            <span>
+              {profile ? `${profile.brand} ${profile.model}` : 'Profil'} —{' '}
+              <span className="text-fg font-medium">{calc.opening_type_label}</span>
+            </span>
+            <span className="text-line-strong hidden sm:inline">·</span>
+            <span className="inline-flex items-center gap-1.5" data-testid="window-color">
+              <span
+                className="inline-block w-3 h-3 rounded-sm border border-line-strong"
+                style={{ backgroundColor: profileColor(windowItem.color).hex }}
+              />
+              <span>Renk:</span>
+              <span className="text-fg font-medium">{profileColor(windowItem.color).label}</span>
+              {profileColor(windowItem.color).ral && (
+                <span className="font-mono text-[11px] text-fg-subtle">RAL {profileColor(windowItem.color).ral}</span>
+              )}
+            </span>
+          </div>
         </div>
 
-        <div className="flex items-center gap-1">
-        {!readOnly && onCopy && (
-          <button
-            type="button"
-            onClick={() => onCopy(windowItem)}
-            title="Bu pozu başka bir konuma kopyala"
-            className="px-2 py-1.5 rounded-lg text-xs font-medium text-fg-muted hover:text-accent hover:bg-accent/8 transition-colors cursor-pointer flex items-center gap-1"
-          >
-            <Copy className="w-4 h-4" />
-            <span className="hidden sm:inline">Kopyala</span>
-          </button>
-        )}
-        {!readOnly && onDelete && (
-          <button
-            type="button"
-            onClick={() => onDelete(windowItem.id)}
-            title="Pencereyi Sil"
-            className="p-1.5 rounded-lg text-fg-muted hover:text-red-700 dark:hover:text-red-400 hover:bg-red-500/10 transition-colors cursor-pointer"
-          >
-            <Trash2 className="w-4 h-4" />
-          </button>
-        )}
+        <div className="flex items-center gap-1.5 shrink-0">
+          {!readOnly && onCopy && (
+            <button
+              type="button"
+              onClick={() => onCopy(windowItem)}
+              title="Bu pozu başka bir konuma kopyala"
+              aria-label="Kopyala"
+              className="w-8 h-8 rounded-xl border border-line bg-surface inline-flex items-center justify-center text-fg-muted hover:text-accent hover:border-accent/40 hover:bg-accent-soft transition-all cursor-pointer"
+            >
+              <Copy className="w-3.5 h-3.5" />
+            </button>
+          )}
+          {!readOnly && onDelete && (
+            <button
+              type="button"
+              onClick={() => onDelete(windowItem.id)}
+              title="Pencereyi Sil"
+              aria-label="Pencereyi Sil"
+              className="w-8 h-8 rounded-xl border border-red-500/35 bg-red-500/12 inline-flex items-center justify-center text-red-600 dark:text-red-400 hover:bg-red-600 hover:text-white hover:border-red-600 transition-all cursor-pointer"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+            </button>
+          )}
         </div>
       </div>
 
-      <div className="p-4 grid grid-cols-1 lg:grid-cols-3 gap-4 items-start">
+      <div
+        className={`p-4 grid grid-cols-1 gap-3.5 items-start ${
+          layout === 'stacked' ? '' : 'sm:p-5 lg:grid-cols-3 gap-4'
+        }`}
+      >
         {/* Technical Cross-Section Diagram */}
-        <div className="bg-inset border border-line rounded-lg p-3">
+        <div className="bg-inset border border-line rounded-xl p-3.5">
           <div className="flex items-center justify-between text-[11px] text-fg-muted mb-2">
             <span className="font-medium text-fg-muted">Teknik Kesit & Net Cam Şeması</span>
             <span>Adet: {windowItem.quantity}×</span>
@@ -232,68 +255,100 @@ export const WindowDetailPanel: React.FC<WindowDetailPanelProps> = ({
           </svg>
         </div>
 
-        {/* Profile Deduction Parameters */}
+        {/* Profile Deduction Parameters (Collapsible, closed by default) */}
         {profile && (
-          <div className="bg-inset/70 border border-line rounded-lg p-3">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-fg mb-2">
-              <Layers className="w-3.5 h-3.5 text-fg-subtle" />
-              <span>Profil Düşüm Parametreleri ({profile.brand})</span>
-            </div>
-            <div className="grid grid-cols-2 gap-2 text-[11px]">
-              <div className="flex justify-between bg-surface px-2 py-1.5 rounded">
-                <span className="text-fg-muted">Duvar Boşluğu</span>
-                <span className="font-mono text-fg">{profile.wall_clearance_mm} mm</span>
+          <div className="bg-inset border border-line rounded-xl overflow-hidden">
+            <button
+              type="button"
+              onClick={() => setParamsOpen((v) => !v)}
+              aria-expanded={paramsOpen}
+              className="w-full px-3.5 py-3 flex items-center justify-between gap-2 text-xs font-bold text-fg hover:bg-hover/50 transition-colors cursor-pointer"
+            >
+              <span className="flex items-center gap-2 min-w-0">
+                <span className="w-6 h-6 rounded-lg bg-accent-soft text-accent inline-flex items-center justify-center shrink-0">
+                  <Layers className="w-3.5 h-3.5" />
+                </span>
+                <span className="truncate">Profil Düşüm Parametreleri ({profile.brand})</span>
+              </span>
+              {paramsOpen ? (
+                <ChevronDown className="w-4 h-4 text-fg-muted shrink-0" />
+              ) : (
+                <ChevronRight className="w-4 h-4 text-fg-muted shrink-0" />
+              )}
+            </button>
+            {paramsOpen && (
+              <div className="px-3.5 pb-3.5 pt-1 grid grid-cols-2 gap-2 text-[11px] border-t border-line/70">
+                <div className="flex justify-between bg-surface border border-line/70 px-2.5 py-2 rounded-lg">
+                  <span className="text-fg-muted">Duvar Boşluğu</span>
+                  <span className="font-mono font-semibold text-fg">{profile.wall_clearance_mm} mm</span>
+                </div>
+                <div className="flex justify-between bg-surface border border-line/70 px-2.5 py-2 rounded-lg">
+                  <span className="text-fg-muted">Kasa Kalınlığı</span>
+                  <span className="font-mono font-semibold text-fg">{profile.frame_width_mm} mm</span>
+                </div>
+                <div className="flex justify-between bg-surface border border-line/70 px-2.5 py-2 rounded-lg">
+                  <span className="text-fg-muted">Kanat Profili</span>
+                  <span className="font-mono font-semibold text-fg">{profile.sash_width_mm} mm</span>
+                </div>
+                <div className="flex justify-between bg-surface border border-line/70 px-2.5 py-2 rounded-lg">
+                  <span className="text-fg-muted">Binme Payı</span>
+                  <span className="font-mono font-semibold text-fg">{profile.sash_overlap_mm} mm</span>
+                </div>
+                <div className="flex justify-between bg-surface border border-line/70 px-2.5 py-2 rounded-lg">
+                  <span className="text-fg-muted">Orta Kayıt</span>
+                  <span className="font-mono font-semibold text-fg">{profile.mullion_width_mm} mm</span>
+                </div>
+                <div className="flex justify-between bg-surface border border-line/70 px-2.5 py-2 rounded-lg">
+                  <span className="text-fg-muted">Cam Takoz/Conta</span>
+                  <span className="font-mono font-semibold text-fg">{profile.glass_clearance_mm} mm</span>
+                </div>
+                <div className="flex justify-between bg-surface border border-line/70 px-2.5 py-2 rounded-lg col-span-2">
+                  <span className="text-fg-muted">Cam Yuvası</span>
+                  <span className="font-mono font-semibold text-fg">{profile.glass_rebate_mm} mm</span>
+                </div>
               </div>
-              <div className="flex justify-between bg-surface px-2 py-1.5 rounded">
-                <span className="text-fg-muted">Kasa Kalınlığı</span>
-                <span className="font-mono text-fg">{profile.frame_width_mm} mm</span>
-              </div>
-              <div className="flex justify-between bg-surface px-2 py-1.5 rounded">
-                <span className="text-fg-muted">Kanat Profili</span>
-                <span className="font-mono text-fg">{profile.sash_width_mm} mm</span>
-              </div>
-              <div className="flex justify-between bg-surface px-2 py-1.5 rounded">
-                <span className="text-fg-muted">Binme Payı</span>
-                <span className="font-mono text-fg">{profile.sash_overlap_mm} mm</span>
-              </div>
-              <div className="flex justify-between bg-surface px-2 py-1.5 rounded">
-                <span className="text-fg-muted">Orta Kayıt</span>
-                <span className="font-mono text-fg">{profile.mullion_width_mm} mm</span>
-              </div>
-              <div className="flex justify-between bg-surface px-2 py-1.5 rounded">
-                <span className="text-fg-muted">Cam Takoz/Conta</span>
-                <span className="font-mono text-fg">{profile.glass_clearance_mm} mm</span>
-              </div>
-              <div className="flex justify-between bg-surface px-2 py-1.5 rounded">
-                <span className="text-fg-muted">Cam Yuvası</span>
-                <span className="font-mono text-fg">{profile.glass_rebate_mm} mm</span>
-              </div>
-            </div>
+            )}
           </div>
         )}
 
-        {/* Formula Breakdown */}
-        <div className="bg-inset/70 border border-line rounded-lg p-3">
-          <div className="flex items-center gap-1.5 text-xs font-semibold text-fg mb-2">
-            <Calculator className="w-3.5 h-3.5 text-fg-subtle" />
-            <span>Adım Adım Cam Ölçüsü Formülü</span>
-          </div>
-          <div className="space-y-1.5">
-            {calc.formula_steps.map((step, i) => (
-              <div
-                key={i}
-                className="flex items-center justify-between gap-2 text-[11px] bg-surface px-2.5 py-1.5 rounded"
-              >
-                <div>
-                  <div className="text-fg font-medium">{step.label}</div>
-                  <div className="text-fg-muted font-mono text-[10px]">{step.expression}</div>
+        {/* Formula Breakdown (Collapsible, closed by default) */}
+        <div className="bg-inset border border-line rounded-xl overflow-hidden">
+          <button
+            type="button"
+            onClick={() => setFormulaOpen((v) => !v)}
+            aria-expanded={formulaOpen}
+            className="w-full px-3.5 py-3 flex items-center justify-between gap-2 text-xs font-bold text-fg hover:bg-hover/50 transition-colors cursor-pointer"
+          >
+            <span className="flex items-center gap-2 min-w-0">
+              <span className="w-6 h-6 rounded-lg bg-accent-soft text-accent inline-flex items-center justify-center shrink-0">
+                <Calculator className="w-3.5 h-3.5" />
+              </span>
+              <span className="truncate">Adım Adım Cam Ölçüsü Formülü</span>
+            </span>
+            {formulaOpen ? (
+              <ChevronDown className="w-4 h-4 text-fg-muted shrink-0" />
+            ) : (
+              <ChevronRight className="w-4 h-4 text-fg-muted shrink-0" />
+            )}
+          </button>
+          {formulaOpen && (
+            <div className="px-3.5 pb-3.5 pt-2 space-y-2 border-t border-line/70">
+              {calc.formula_steps.map((step, i) => (
+                <div
+                  key={i}
+                  className="flex items-center justify-between gap-2 text-[11px] bg-surface border border-line/70 px-3 py-2 rounded-lg"
+                >
+                  <div className="min-w-0">
+                    <div className="text-fg font-semibold">{step.label}</div>
+                    <div className="text-fg-muted font-mono text-[10px] truncate">{step.expression}</div>
+                  </div>
+                  <span className="font-mono font-bold text-accent bg-accent-soft px-2 py-0.5 rounded-md shrink-0">
+                    {step.result_mm} mm
+                  </span>
                 </div>
-                <span className="font-mono font-bold text-fg shrink-0">
-                  {step.result_mm} mm
-                </span>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
         </div>
       </div>
     </div>

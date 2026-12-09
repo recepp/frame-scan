@@ -19,8 +19,8 @@ export const WindowDetailPanel: React.FC<WindowDetailPanelProps> = ({
   onDelete,
 }) => {
   const [infoOpen, setInfoOpen] = useState(false);
-  const [paramsOpen, setParamsOpen] = useState(false);
-  const [formulaOpen, setFormulaOpen] = useState(false);
+  const [paramsOpen, setParamsOpen] = useState(true);
+  const [formulaOpen, setFormulaOpen] = useState(true);
 
   if (!windowItem) {
     return (
@@ -311,7 +311,7 @@ export const WindowDetailPanel: React.FC<WindowDetailPanelProps> = ({
           })()}
         </div>
 
-        {/* Profile Deduction Parameters (Collapsible, closed by default) */}
+        {/* Profile Deduction Parameters (Collapsible, open by default) */}
         {profile && (
           <div className="bg-inset border border-line rounded-xl overflow-hidden">
             <button
@@ -367,7 +367,7 @@ export const WindowDetailPanel: React.FC<WindowDetailPanelProps> = ({
           </div>
         )}
 
-        {/* Formula Breakdown (Collapsible, closed by default) */}
+        {/* Formula Breakdown (Collapsible, open by default) */}
         <div className="bg-inset border border-line rounded-xl overflow-hidden">
           <button
             type="button"

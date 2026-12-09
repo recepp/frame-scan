@@ -533,6 +533,12 @@ func (h *Handler) serveSPA(w http.ResponseWriter, r *http.Request) {
 	cleanPath := filepath.Clean(r.URL.Path)
 	fullPath := filepath.Join(h.staticDir, cleanPath)
 	if info, err := os.Stat(fullPath); err == nil && !info.IsDir() {
+		switch filepath.Base(cleanPath) {
+		case "manifest.json":
+			w.Header().Set("Content-Type", "application/manifest+json; charset=utf-8")
+		case "sw.js":
+			w.Header().Set("Cache-Control", "no-cache")
+		}
 		http.ServeFile(w, r, fullPath)
 		return
 	}

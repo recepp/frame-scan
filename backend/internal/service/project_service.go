@@ -71,6 +71,12 @@ type CreateProjectInput struct {
 	Notes               string   `json:"notes"`
 	DefaultProfileID    *uint    `json:"default_profile_id"`
 	DefaultColor        string   `json:"default_color"`
+	Status              string   `json:"status"`
+}
+
+// UpdateProjectStatusInput changes whether a project is active ("active") or completed ("completed").
+type UpdateProjectStatusInput struct {
+	Status string `json:"status"`
 }
 
 // UpdateProjectDefaultsInput sets the profile series and colour new windows of a project start with.
@@ -116,6 +122,14 @@ func (s *ProjectService) CreateProject(ownerID uint, in CreateProjectInput) (dom
 		return domain.Project{}, err
 	}
 
+	status := strings.TrimSpace(in.Status)
+	if status == "" {
+		status = "active"
+	}
+	if status != "active" && status != "completed" {
+		return domain.Project{}, fmt.Errorf("%w: geçersiz proje durumu", ErrBadRequest)
+	}
+
 	uid := ownerID
 	p := domain.Project{
 		UserID:              &uid,
@@ -129,6 +143,7 @@ func (s *ProjectService) CreateProject(ownerID uint, in CreateProjectInput) (dom
 		Notes:               strings.TrimSpace(in.Notes),
 		DefaultProfileID:    defaultProfileID,
 		DefaultColor:        defaultColor,
+		Status:              status,
 	}
 	if err := s.store.DB.Create(&p).Error; err != nil {
 		return domain.Project{}, err
@@ -209,6 +224,28 @@ func (s *ProjectService) UpdateProjectDefaults(id, userID uint, isAdmin bool, in
 	}
 	project.DefaultProfileID = profileID
 	project.DefaultColor = color
+	return project, nil
+}
+
+func (s *ProjectService) UpdateProjectStatus(id, userID uint, isAdmin bool, in UpdateProjectStatusInput) (domain.Project, error) {
+	status := strings.TrimSpace(in.Status)
+	if status != "active" && status != "completed" {
+		return domain.Project{}, fmt.Errorf("%w: geçersiz proje durumu (active veya completed olmalı)", ErrBadRequest)
+	}
+	var project domain.Project
+	if err := s.store.DB.First(&project, id).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return domain.Project{}, ErrNotFound
+		}
+		return domain.Project{}, err
+	}
+	if err := s.checkAccess(project, userID, isAdmin); err != nil {
+		return domain.Project{}, err
+	}
+	if err := s.store.DB.Model(&project).Update("status", status).Error; err != nil {
+		return domain.Project{}, err
+	}
+	project.Status = status
 	return project, nil
 }
 

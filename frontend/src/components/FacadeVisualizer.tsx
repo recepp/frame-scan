@@ -151,22 +151,22 @@ export const FacadeVisualizer: React.FC<FacadeVisualizerProps> = ({
   const hoverOccupant = hoverCell ? occupantOf(hoverCell.floor, hoverCell.axis) : null;
 
   return (
-    <div className="bg-surface border border-line rounded-xl overflow-hidden flex flex-col">
+    <div className="bg-surface border border-line rounded-2xl shadow-[0_1px_2px_rgba(15,23,42,0.04)] dark:shadow-[0_1px_3px_rgba(0,0,0,0.28)] overflow-hidden flex flex-col">
       {/* Facade Toolbar */}
-      <div className="px-4 py-3 border-b border-line flex flex-wrap items-center justify-between gap-3 bg-surface/90">
+      <div className="px-4 sm:px-5 py-3.5 border-b border-line flex flex-wrap items-center justify-between gap-3 bg-surface">
         <div>
-          <h2 className="text-sm font-semibold text-fg">
-            İnşaat Cephe & Kat Modeli
+          <h2 className="text-sm font-bold text-fg tracking-tight">
+            İnşaat Cephe &amp; Kat Modeli
           </h2>
-          <p className="text-xs text-fg-muted">
+          <p className="text-xs text-fg-muted mt-0.5">
             {editable
-              ? 'Pozu cepheye sürükleyip bırakın ya da poza tıklayıp boş hücrelere tıklayın'
+              ? 'Pozu cepheye sürükleyip bırakın ya da poza tıklayıp boş hücrelere yerleştirin'
               : 'Kesit detayı ve net cam formülünü incelemek için pencereye tıklayın'}
           </p>
         </div>
 
         <div className="flex flex-col sm:flex-row sm:items-center gap-2 w-full sm:w-auto">
-          <div className="grid grid-cols-4 sm:flex items-center gap-1 bg-inset p-1 rounded-lg border border-line w-full sm:w-auto">
+          <div className="grid grid-cols-4 sm:flex items-center gap-1 bg-inset p-1 rounded-xl border border-line w-full sm:w-auto">
             {FACADES.map((f) => {
               const active = f === activeFacade;
               return (
@@ -174,18 +174,18 @@ export const FacadeVisualizer: React.FC<FacadeVisualizerProps> = ({
                   key={f}
                   type="button"
                   onClick={() => onFacadeChange(f)}
-                  className={`px-2 sm:px-3 py-1.5 rounded-md text-xs font-medium transition-colors flex items-center justify-center gap-1 cursor-pointer ${
+                  className={`px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
                     active
-                      ? 'bg-primary text-primary-fg shadow-sm'
+                      ? 'bg-primary text-primary-fg shadow-xs'
                       : 'text-fg-muted hover:text-fg hover:bg-hover'
                   }`}
                 >
                   <span>{f}</span>
                   <span
-                    className={`px-1.5 py-0.5 rounded text-[10px] ${
+                    className={`px-1.5 py-0.5 rounded-md text-[10px] font-mono tabular-nums ${
                       active
-                        ? 'bg-accent/20 text-accent'
-                        : 'bg-hover text-fg-muted'
+                        ? 'bg-white/15 text-primary-fg'
+                        : 'bg-surface border border-line text-fg-muted'
                     }`}
                   >
                     {facadeCounts[f]}
@@ -199,7 +199,7 @@ export const FacadeVisualizer: React.FC<FacadeVisualizerProps> = ({
             <button
               type="button"
               onClick={onAddWindow}
-              className="w-full sm:w-auto px-3 py-2 sm:py-1.5 rounded-lg bg-primary hover:bg-primary-hover text-primary-fg text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer shadow-sm"
+              className="w-full sm:w-auto px-3.5 py-2 sm:py-1.5 rounded-xl bg-accent hover:bg-accent-hover text-white text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer shadow-xs transition-all"
             >
               <Plus className="w-3.5 h-3.5" /> Pencere Ekle
             </button>
@@ -209,9 +209,12 @@ export const FacadeVisualizer: React.FC<FacadeVisualizerProps> = ({
 
       <div className="flex flex-col md:flex-row min-w-0">
       {editable && (
-        <aside className="md:w-48 shrink-0 border-b md:border-b-0 md:border-r border-line bg-surface md:p-3">
-          <div className="hidden md:block text-[11px] font-medium uppercase tracking-[0.06em] text-fg-subtle mb-2">
-            Pozlar
+        <aside className="md:w-52 shrink-0 border-b md:border-b-0 md:border-r border-line bg-inset/45 md:p-3.5">
+          <div className="hidden md:flex items-center justify-between text-[11px] font-semibold uppercase tracking-[0.07em] text-fg-subtle mb-2.5">
+            <span>Poz Paleti</span>
+            <span className="font-mono text-[10px] px-1.5 py-0.5 rounded-md bg-surface border border-line text-fg-muted">
+              {templates.length}
+            </span>
           </div>
           <PozPalette
             templates={templates}

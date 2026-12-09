@@ -139,6 +139,7 @@ type Project struct {
 	Notes               string    `gorm:"type:text" json:"notes"`
 	DefaultProfileID    *uint     `json:"default_profile_id,omitempty"`                  // Yeni pencerelerde önceden seçili profil serisi
 	DefaultColor        string    `gorm:"size:32;not null;default:'beyaz'" json:"default_color"` // Yeni pencerelerde önceden seçili renk
+	Status              string    `gorm:"size:24;not null;default:'active'" json:"status"`       // "active" (Devam Eden) | "completed" (Tamamlanan)
 	ShareToken          string    `gorm:"index;size:64" json:"share_token,omitempty"`
 	Windows             []Window  `gorm:"foreignKey:ProjectID;constraint:OnDelete:CASCADE;" json:"windows,omitempty"`
 	CreatedAt           time.Time `json:"created_at"`

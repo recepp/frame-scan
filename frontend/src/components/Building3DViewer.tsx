@@ -516,31 +516,33 @@ export const Building3DViewer: React.FC<Building3DViewerProps> = ({
   const selectedWindow = windows.find((w) => w.id === selectedWindowId) || null;
 
   return (
-    <div className="bg-surface border border-line rounded-xl overflow-hidden flex flex-col w-full">
+    <div className="bg-surface border border-line rounded-2xl shadow-[0_1px_2px_rgba(15,23,42,0.04)] dark:shadow-[0_1px_3px_rgba(0,0,0,0.28)] overflow-hidden flex flex-col w-full">
       {/* 3D Controls Header */}
-      <div className="px-4 py-3 border-b border-line flex flex-wrap items-center justify-between gap-2 bg-surface/90">
-        <div className="flex items-center gap-2">
-          <Box className="w-4 h-4 text-fg-subtle" />
+      <div className="px-4 sm:px-5 py-3.5 border-b border-line flex flex-wrap items-center justify-between gap-3 bg-surface">
+        <div className="flex items-center gap-2.5">
+          <span className="w-8 h-8 rounded-xl bg-accent-soft text-accent inline-flex items-center justify-center shrink-0">
+            <Box className="w-4 h-4" />
+          </span>
           <div>
-            <h2 className="text-sm font-semibold text-fg">
+            <h2 className="text-sm font-bold text-fg tracking-tight">
               3D İnteraktif İnşaat Önizleme
             </h2>
-            <p className="text-[11px] text-fg-muted">
+            <p className="text-xs text-fg-muted mt-0.5">
               Sürükleyip 360° çevirin · Tekerlek ile yakınlaştırın · Detay için cama tıklayın
             </p>
           </div>
         </div>
 
         <div className="flex flex-col sm:flex-row sm:items-center gap-2 w-full sm:w-auto">
-          <div className="grid grid-cols-5 sm:flex items-center gap-1 bg-inset p-1 rounded-lg border border-line w-full sm:w-auto">
+          <div className="grid grid-cols-5 sm:flex items-center gap-1 bg-inset p-1 rounded-xl border border-line w-full sm:w-auto">
             {(['iso', 'Güney', 'Kuzey', 'Doğu', 'Batı'] as CameraPreset[]).map((preset) => (
               <button
                 key={preset}
                 type="button"
                 onClick={() => moveCameraTo(preset)}
-                className={`px-2 sm:px-2.5 py-1.5 sm:py-1 rounded text-[11px] font-medium transition-colors cursor-pointer text-center truncate ${
+                className={`px-2 sm:px-2.5 py-1.5 sm:py-1 rounded-lg text-[11px] font-semibold transition-all cursor-pointer text-center truncate ${
                   activePreset === preset
-                    ? 'bg-primary text-primary-fg'
+                    ? 'bg-primary text-primary-fg shadow-xs'
                     : 'text-fg-muted hover:text-fg hover:bg-hover'
                 }`}
               >
@@ -560,10 +562,10 @@ export const Building3DViewer: React.FC<Building3DViewerProps> = ({
             <button
               type="button"
               onClick={() => setAutoRotate((v) => !v)}
-              className={`px-3 py-2 sm:py-1.5 rounded-lg text-xs sm:text-[11px] font-medium border flex items-center justify-center gap-1.5 cursor-pointer transition-colors shrink-0 ${
+              className={`px-3 py-2 sm:py-1.5 rounded-xl text-xs sm:text-[11px] font-semibold border flex items-center justify-center gap-1.5 cursor-pointer transition-all shrink-0 ${
                 autoRotate
-                  ? 'bg-accent/13 border-accent/50 text-accent'
-                  : 'bg-inset border-line text-fg-muted hover:text-fg'
+                  ? 'bg-accent-soft border-accent/40 text-accent'
+                  : 'bg-inset border-line text-fg-muted hover:text-fg hover:bg-hover'
               }`}
             >
               <RotateCw className={`w-3.5 h-3.5 ${autoRotate ? 'animate-spin' : ''}`} />
@@ -574,7 +576,7 @@ export const Building3DViewer: React.FC<Building3DViewerProps> = ({
               <button
                 type="button"
                 onClick={onAddWindow}
-                className="px-3 py-2 sm:py-1.5 rounded-lg bg-primary hover:bg-primary-hover text-primary-fg text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer shrink-0 shadow-sm"
+                className="px-3.5 py-2 sm:py-1.5 rounded-xl bg-accent hover:bg-accent-hover text-white text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer shrink-0 shadow-xs transition-all"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>Pencere Ekle</span>
@@ -590,16 +592,16 @@ export const Building3DViewer: React.FC<Building3DViewerProps> = ({
 
         {/* Selected Window Mini HUD */}
         {selectedWindow && (
-          <div className="absolute bottom-3 left-3 bg-inset/85 backdrop-blur-xs border border-line-strong/80 rounded-lg px-3 py-2 text-xs pointer-events-none">
+          <div className="absolute bottom-3.5 left-3.5 bg-surface/90 backdrop-blur-md border border-line rounded-xl shadow-md px-3.5 py-2.5 text-xs pointer-events-none">
             <div className="flex items-center gap-2">
-              <span className="px-1.5 py-0.5 rounded bg-primary text-primary-fg font-bold text-[10px]">
+              <span className="px-2 py-0.5 rounded-md bg-primary text-primary-fg font-bold text-[10px]">
                 {selectedWindow.label}
               </span>
-              <span className="text-fg font-medium">
+              <span className="text-fg font-semibold">
                 {selectedWindow.floor === 0 ? 'Zemin' : `${selectedWindow.floor}. Kat`} · {selectedWindow.facade}
               </span>
             </div>
-            <div className="text-accent font-mono text-[11px] mt-1">
+            <div className="text-accent font-mono text-[11px] font-medium mt-1">
               Net Cam:{' '}
               {selectedWindow.calculation.panes
                 .map((p) => `${p.width_mm}×${p.height_mm} mm`)
@@ -609,8 +611,8 @@ export const Building3DViewer: React.FC<Building3DViewerProps> = ({
         )}
 
         {/* Compass Legend */}
-        <div className="absolute top-3 right-3 bg-inset/75 backdrop-blur-xs border border-line rounded-lg px-2.5 py-1.5 text-[10px] text-fg-muted flex items-center gap-1.5 pointer-events-none">
-          <Compass className="w-3.5 h-3.5 text-fg-subtle" />
+        <div className="absolute top-3.5 right-3.5 bg-surface/85 backdrop-blur-md border border-line rounded-xl px-3 py-1.5 text-[11px] font-medium text-fg-muted flex items-center gap-1.5 pointer-events-none shadow-xs">
+          <Compass className="w-3.5 h-3.5 text-accent" />
           <span>{floors} Kat · {windows.length} Pencere · {new Set(windows.map((w) => w.label)).size} Poz</span>
         </div>
       </div>

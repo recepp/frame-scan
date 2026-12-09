@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Pencil } from 'lucide-react';
+import { Pencil, SlidersHorizontal } from 'lucide-react';
 import type { Project, PVCProfile } from '../types';
 import { DEFAULT_COLOR_CODE, profileColor } from '../types';
 import { btn, caption } from '../ui';
@@ -44,21 +44,26 @@ export const ProjectDefaultsBar: React.FC<ProjectDefaultsBarProps> = ({ project,
 
   if (!editing) {
     return (
-      <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs">
-        <span className={caption}>Yeni pencere varsayılanı</span>
-        <span className="flex items-center gap-1.5 text-fg">
-          <span className="text-fg-subtle">Profil</span>
-          <span className="font-medium">{current ? profileLabel(current) : 'Seçilmedi'}</span>
-        </span>
-        <span className="flex items-center gap-1.5 text-fg">
-          <span className="text-fg-subtle">Renk</span>
-          <span
-            className="inline-block w-3 h-3 rounded-sm ring-1 ring-line-strong"
-            style={{ backgroundColor: currentColor.hex }}
-          />
-          <span className="font-medium">{currentColor.label}</span>
-        </span>
-        <button type="button" onClick={startEdit} className={`${btn.ghost} h-7 -ml-1`}>
+      <div className="flex flex-wrap items-center justify-between gap-3 text-xs">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.06em] text-fg-subtle">
+            <SlidersHorizontal className="w-3.5 h-3.5" />
+            Varsayılan Seri
+          </span>
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-surface border border-line text-fg">
+            <span className="text-fg-subtle">Profil:</span>
+            <span className="font-semibold">{current ? profileLabel(current) : 'Seçilmedi'}</span>
+          </span>
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-surface border border-line text-fg">
+            <span className="text-fg-subtle">Renk:</span>
+            <span
+              className="inline-block w-3 h-3 rounded-sm ring-1 ring-line-strong"
+              style={{ backgroundColor: currentColor.hex }}
+            />
+            <span className="font-semibold">{currentColor.label}</span>
+          </span>
+        </div>
+        <button type="button" onClick={startEdit} className={`${btn.ghost} h-7.5 px-2.5 text-accent hover:bg-accent-soft`}>
           <Pencil className="w-3 h-3" /> Değiştir
         </button>
       </div>
@@ -80,7 +85,7 @@ export const ProjectDefaultsBar: React.FC<ProjectDefaultsBarProps> = ({ project,
         <button type="button" onClick={() => setEditing(false)} className={btn.ghost}>
           Vazgeç
         </button>
-        <button type="button" onClick={save} disabled={saving} className={btn.primary}>
+        <button type="button" onClick={save} disabled={saving} className={btn.accent}>
           {saving ? 'Kaydediliyor…' : 'Kaydet'}
         </button>
       </div>

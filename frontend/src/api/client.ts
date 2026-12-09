@@ -4,6 +4,7 @@ import type {
   Facade,
   OpeningType,
   Project,
+  ProjectStatus,
   ProjectSummary,
   PVCProfile,
   ShareResponse,
@@ -127,6 +128,12 @@ export const api = {
     request<Project>(`/api/projects/${projectId}/defaults`, {
       method: 'PUT',
       body: JSON.stringify(payload),
+    }),
+
+  updateProjectStatus: (projectId: number, status: ProjectStatus) =>
+    request<Project>(`/api/projects/${projectId}/status`, {
+      method: 'PUT',
+      body: JSON.stringify({ status }),
     }),
 
   getProject: (id: number) => request<ProjectSummary>(`/api/projects/${id}`),

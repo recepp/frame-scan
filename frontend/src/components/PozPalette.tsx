@@ -103,7 +103,7 @@ export const PozPalette: React.FC<PozPaletteProps> = ({
       <button
         type="button"
         onClick={onNewPoz}
-        className="shrink-0 w-[138px] md:w-full flex items-center justify-center gap-1.5 px-2.5 h-9.5 rounded-xl border border-dashed border-line-strong text-xs font-medium text-fg-muted hover:text-accent hover:border-accent/60 hover:bg-accent-soft/40 cursor-pointer transition-all"
+        className="shrink-0 w-[138px] md:w-full flex items-center justify-center gap-1.5 px-2.5 h-9.5 rounded-xl bg-blue-600 text-white text-xs font-semibold hover:bg-blue-700 dark:bg-blue-500 dark:hover:bg-blue-400 shadow-xs shadow-blue-600/20 active:scale-[0.98] cursor-pointer transition-all"
       >
         <Plus className="w-3.5 h-3.5" /> Yeni poz
       </button>

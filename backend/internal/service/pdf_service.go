@@ -95,6 +95,7 @@ func (p *PDFService) GenerateProjectPDF(summary domain.ProjectSummary) ([]byte, 
 		Build()
 
 	m := maroto.New(cfg)
+	pozes := groupPozes(summary.Windows)
 
 	black := &props.Color{Red: 15, Green: 23, Blue: 42}
 	muted := &props.Color{Red: 71, Green: 85, Blue: 105}
@@ -156,7 +157,7 @@ func (p *PDFService) GenerateProjectPDF(summary domain.ProjectSummary) ([]byte, 
 			col.New(2).Add(text.New("Musteri / Firma", props.Text{Size: 8, Style: fontstyle.Bold, Color: muted})),
 			col.New(4).Add(text.New(asciiSafe(": "+fallback(summary.Project.Customer, "-")), props.Text{Size: 8, Color: black})),
 			col.New(2).Add(text.New("Kat / Poz / Adet", props.Text{Size: 8, Style: fontstyle.Bold, Color: muted})),
-			col.New(4).Add(text.New(fmt.Sprintf(": %d Kat  |  %d Poz  |  %d Adet", summary.Project.FloorCount, len(summary.Windows), summary.TotalWindowUnits), props.Text{Size: 8, Color: black})),
+			col.New(4).Add(text.New(fmt.Sprintf(": %d Kat  |  %d Poz  |  %d Adet", summary.Project.FloorCount, len(pozes), summary.TotalWindowUnits), props.Text{Size: 8, Color: black})),
 		),
 		row.New(5.2).Add(
 			col.New(2).Add(text.New("Adres", props.Text{Size: 8, Style: fontstyle.Bold, Color: muted})),
@@ -224,7 +225,7 @@ func (p *PDFService) GenerateProjectPDF(summary domain.ProjectSummary) ([]byte, 
 	m.AddRows(
 		row.New(5.5).Add(
 			col.New(3).Add(text.New("Toplam Poz Adedi", props.Text{Size: 8.5, Color: black})),
-			col.New(3).Add(text.New(fmt.Sprintf(":  %d", len(summary.Windows)), props.Text{Size: 8.5, Style: fontstyle.Bold, Color: black})),
+			col.New(3).Add(text.New(fmt.Sprintf(":  %d", len(pozes)), props.Text{Size: 8.5, Style: fontstyle.Bold, Color: black})),
 			col.New(3).Add(text.New("Pozlar Toplami", props.Text{Size: 8.5, Align: align.Right, Color: black})),
 			col.New(3).Add(text.New(fmt.Sprintf("%s TL", formatTR(summary.Pricing.SubtotalTL)), props.Text{Size: 8.5, Align: align.Right, Color: black})),
 		),
@@ -255,15 +256,52 @@ func (p *PDFService) GenerateProjectPDF(summary domain.ProjectSummary) ([]byte, 
 		row.New(4),
 	)
 
-	// 6. CAD-Style Technical Position Drawings Grid (3 per row, crisp white + black CAD lines + dimensions)
-	if len(summary.Windows) > 0 {
-		const perRow = 3
-		for start := 0; start < len(summary.Windows); start += perRow {
-			end := start + perRow
-			if end > len(summary.Windows) {
-				end = len(summary.Windows)
+	// 6. Poz list: each poz once, with its unit count and every location it is used at.
+	if len(pozes) > 0 {
+		hdr := props.Text{Top: 1, Size: 8, Style: fontstyle.Bold, Color: black}
+		m.AddRows(
+			row.New(7).Add(
+				col.New(12).Add(text.New("POZ LISTESI VE LOKASYONLAR", props.Text{Top: 1, Size: 9, Style: fontstyle.Bold, Color: black})),
+			),
+			row.New(6).WithStyle(&props.Cell{BackgroundColor: rowAlt}).Add(
+				col.New(1).Add(text.New("Poz", props.Text{Top: 1, Left: 1, Size: 8, Style: fontstyle.Bold, Color: black})),
+				col.New(2).Add(text.New("Olcu (mm)", hdr)),
+				col.New(3).Add(text.New("Tip", hdr)),
+				col.New(1).Add(text.New("Adet", props.Text{Top: 1, Size: 8, Style: fontstyle.Bold, Align: align.Center, Color: black})),
+				col.New(5).Add(text.New("Lokasyon (Cephe: Kat Aks)", hdr)),
+			),
+		)
+		for i, g := range pozes {
+			bg := white
+			if i%2 == 1 {
+				bg = rowAlt
 			}
-			chunk := summary.Windows[start:end]
+			loc := g.locationText()
+			typ := asciiSafe(g.Rep.Calculation.OpeningTypeLabel)
+			lines := maxInt(1, maxInt(wrapLines(loc, 72), wrapLines(typ, 40)))
+			cell := props.Text{Top: 1, Size: 7.5, Color: black}
+			m.AddRows(
+				row.New(2.4+3.6*float64(lines)).WithStyle(&props.Cell{BackgroundColor: bg}).Add(
+					col.New(1).Add(text.New(asciiSafe(g.Rep.Label), props.Text{Top: 1, Left: 1, Size: 8, Style: fontstyle.Bold, Color: black})),
+					col.New(2).Add(text.New(fmt.Sprintf("%d x %d", g.Rep.OpeningWidthMM, g.Rep.OpeningHeightMM), cell)),
+					col.New(3).Add(text.New(typ, cell)),
+					col.New(1).Add(text.New(fmt.Sprintf("%d", g.Units), props.Text{Top: 1, Size: 8, Style: fontstyle.Bold, Align: align.Center, Color: black})),
+					col.New(5).Add(text.New(loc, cell)),
+				),
+			)
+		}
+		m.AddRows(row.New(5))
+	}
+
+	// 7. CAD-Style Technical Position Drawings Grid: one drawing per poz, 3 per row
+	if len(pozes) > 0 {
+		const perRow = 3
+		for start := 0; start < len(pozes); start += perRow {
+			end := start + perRow
+			if end > len(pozes) {
+				end = len(pozes)
+			}
+			chunk := pozes[start:end]
 			diagramPNG, err := renderCADPositionsRowPNG(chunk)
 			if err == nil && len(diagramPNG) > 0 {
 				m.AddRows(
@@ -281,7 +319,7 @@ func (p *PDFService) GenerateProjectPDF(summary domain.ProjectSummary) ([]byte, 
 		}
 	}
 
-	// 7. Compact Glass Factory Cutting List (En x Boy x Adet)
+	// 8. Compact Glass Factory Cutting List (En x Boy x Adet)
 	if len(summary.CuttingList) > 0 {
 		m.AddRows(
 			row.New(4),
@@ -355,7 +393,7 @@ func fallback(s, def string) string {
 // renderCADPositionsRowPNG renders up to 3 windows in clean black-and-white CAD elevation
 // style matching professional Turkish PVC offer sheets (Poz header, double-line frames & sashes,
 // opening triangles, glass thickness + net glass dimensions inside panes, bottom & right dimension lines).
-func renderCADPositionsRowPNG(windows []domain.WindowWithCalc) ([]byte, error) {
+func renderCADPositionsRowPNG(groups []pozGroup) ([]byte, error) {
 	const slots = 3
 	width, height := 1020, 320
 	img := image.NewRGBA(image.Rect(0, 0, width, height))
@@ -370,8 +408,9 @@ func renderCADPositionsRowPNG(windows []domain.WindowWithCalc) ([]byte, error) {
 	fillRect(img, 0, 0, width-1, height-1, white)
 
 	slotW := width / slots
-	for i := 0; i < len(windows) && i < slots; i++ {
-		w := windows[i]
+	for i := 0; i < len(groups) && i < slots; i++ {
+		g := groups[i]
+		w := g.Rep
 		sx0 := i*slotW + 6
 		sx1 := (i+1)*slotW - 6
 		cx := (sx0 + sx1) / 2
@@ -388,17 +427,16 @@ func renderCADPositionsRowPNG(windows []domain.WindowWithCalc) ([]byte, error) {
 				glassSpec = w.Profile.GlassThickness[:idx]
 			}
 		}
-		title := asciiSafe(fmt.Sprintf("Poz: %s / Ad: %d - %s", w.Label, w.Quantity, profShort))
+		title := asciiSafe(fmt.Sprintf("Poz: %s / Ad: %d - %s", w.Label, g.Units, profShort))
 		if len(title) > 42 {
 			title = title[:42]
 		}
 		drawTextCentered(img, cx, 22, title, ink)
 
-		floorTxt := fmt.Sprintf("%d.Kat", w.Floor)
-		if w.Floor == 0 {
-			floorTxt = "Zemin"
+		subTitle := asciiSafe(fmt.Sprintf("%s  |  %s", g.shortLocation(), w.Calculation.OpeningTypeLabel))
+		if len(subTitle) > 46 {
+			subTitle = subTitle[:45] + "."
 		}
-		subTitle := asciiSafe(fmt.Sprintf("%s / %s  |  %s", floorTxt, w.Facade, w.Calculation.OpeningTypeLabel))
 		drawTextCentered(img, cx, 36, subTitle, dimInk)
 
 		// Scale window proportionally inside 200x185 CAD drawing box
@@ -529,7 +567,7 @@ func renderCADPositionsRowPNG(windows []domain.WindowWithCalc) ([]byte, error) {
 		drawTextLeft(img, swX+16, height-26, colorTxt, ink)
 
 		// Bottom caption: Net Glass & Profile mtul
-		drawTextCentered(img, cx, height-12, fmt.Sprintf("Profil: %s mtul | Cam: %s m2", formatTR(w.Calculation.TotalProfileMtul), formatTR(w.Calculation.TotalGlassM2)), dimInk)
+		drawTextCentered(img, cx, height-12, fmt.Sprintf("Toplam profil: %s mtul | Cam: %s m2", formatTR(g.ProfileMtul), formatTR(g.GlassM2)), dimInk)
 	}
 
 	var buf bytes.Buffer
@@ -738,4 +776,19 @@ func hexToRGBA(hex string) color.RGBA {
 		}
 	}
 	return color.RGBA{244, 244, 241, 255}
+}
+
+func maxInt(a, b int) int {
+	if a > b {
+		return a
+	}
+	return b
+}
+
+// wrapLines estimates how many lines s takes at about perLine characters a line.
+func wrapLines(s string, perLine int) int {
+	if s == "" {
+		return 1
+	}
+	return (len(s) + perLine - 1) / perLine
 }

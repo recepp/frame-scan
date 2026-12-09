@@ -42,10 +42,12 @@ import { Footer } from './components/Footer';
 import { LogoMark, ThemeToggle } from './components/Brand';
 import { ColorSwatches, ProfileSelect } from './components/ProfileFields';
 import { ProjectDefaultsBar } from './components/ProjectDefaultsBar';
+import { ConfirmProvider, useConfirm } from './components/ConfirmDialog';
 import { fmtM2 } from './utils/format';
 import { btn, card, caption, fieldSm } from './ui';
 
 const WorkspacePage: React.FC = () => {
+  const confirm = useConfirm();
   const [user, setUser] = useState<User | null>(null);
   const [authChecked, setAuthChecked] = useState(false);
 
@@ -559,9 +561,18 @@ const WorkspacePage: React.FC = () => {
                         type="button"
                         onClick={(e) => {
                           e.stopPropagation();
-                          if (window.confirm(`"${p.name}" silinsin mi? Bu işlem geri alınamaz.`)) {
-                            handleDeleteProject(p.id);
-                          }
+                          void confirm({
+                            title: 'Şantiye silinsin mi?',
+                            message: (
+                              <>
+                                <b className="text-fg">{p.name}</b> ve içindeki tüm pencereler silinecek. Bu işlem geri alınamaz.
+                              </>
+                            ),
+                            confirmText: 'Sil',
+                            danger: true,
+                          }).then((ok) => {
+                            if (ok) void handleDeleteProject(p.id);
+                          });
                         }}
                         className="opacity-0 group-hover:opacity-100 focus:opacity-100 p-1 rounded text-fg-subtle hover:text-red-600 dark:hover:text-red-400 cursor-pointer"
                         title="Projeyi sil"
@@ -768,7 +779,17 @@ const WorkspacePage: React.FC = () => {
 
                 <WindowDetailPanel
                   windowItem={selectedWindow}
-                  onDelete={handleDeleteWindow}
+                  onDelete={async (id) => {
+                    const w = summary.windows.find((x) => x.id === id);
+                    const where = w ? `${w.facade} · ${w.floor === 0 ? 'Zemin' : `${w.floor}. Kat`} · A${w.axis_index}` : '';
+                    const ok = await confirm({
+                      title: `${w?.label ?? 'Pencere'} silinsin mi?`,
+                      message: where ? `${where} konumundaki pencere silinecek.` : undefined,
+                      confirmText: 'Sil',
+                      danger: true,
+                    });
+                    if (ok) await handleDeleteWindow(id);
+                  }}
                   onCopy={(w) => {
                     setCopySource(w);
                     setShowWindowModal(true);
@@ -824,7 +845,14 @@ export function App() {
   return (
     <BrowserRouter>
       <Routes>
-        <Route path="/" element={<WorkspacePage />} />
+        <Route
+          path="/"
+          element={
+            <ConfirmProvider>
+              <WorkspacePage />
+            </ConfirmProvider>
+          }
+        />
         <Route path="/share/:token" element={<ShareReportView />} />
       </Routes>
     </BrowserRouter>

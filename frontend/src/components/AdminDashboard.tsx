@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { api } from '../api/client';
 import { btn } from '../ui';
+import { useConfirm } from './ConfirmDialog';
 import type { AdminOverview, User } from '../types';
 
 interface AdminDashboardProps {
@@ -29,6 +30,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   currentUser,
   onOpenProject,
 }) => {
+  const confirm = useConfirm();
   const [data, setData] = useState<AdminOverview | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -92,7 +94,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   };
 
   const handleDeleteUser = async (id: number) => {
-    if (!window.confirm('Bu kullanıcıyı silmek istediğinize emin misiniz?')) return;
+    const user = data?.users.find((u) => u.id === id);
+    const ok = await confirm({
+      title: 'Kullanıcı silinsin mi?',
+      message: user ? `${user.name} (${user.email}) kalıcı olarak silinecek.` : 'Kullanıcı kalıcı olarak silinecek.',
+      confirmText: 'Sil',
+      danger: true,
+    });
+    if (!ok) return;
     try {
       await api.adminDeleteUser(id);
       if (selectedUserId === id) setSelectedUserId('all');
@@ -103,7 +112,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   };
 
   const handleDeleteProject = async (id: number) => {
-    if (!window.confirm('Bu projeyi silmek istediğinize emin misiniz?')) return;
+    const project = data?.projects.find((p) => p.id === id);
+    const ok = await confirm({
+      title: 'Proje silinsin mi?',
+      message: `${project ? `"${project.name}" ve ` : ''}içindeki tüm pencereler silinecek. Bu işlem geri alınamaz.`,
+      confirmText: 'Sil',
+      danger: true,
+    });
+    if (!ok) return;
     try {
       await api.deleteProject(id);
       await loadOverview();

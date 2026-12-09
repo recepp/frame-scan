@@ -1,12 +1,9 @@
 import React, { useState } from 'react';
 import { X, FolderPlus } from 'lucide-react';
-import type { PVCProfile } from '../types';
 import { DEFAULT_COLOR_CODE } from '../types';
 import { btn, field, label } from '../ui';
-import { ColorSwatches, ProfileSelect } from './ProfileFields';
 
 interface NewProjectModalProps {
-  profiles: PVCProfile[];
   onClose: () => void;
   onCreate: (payload: {
     name: string;
@@ -22,7 +19,6 @@ interface NewProjectModalProps {
 }
 
 export const NewProjectModal: React.FC<NewProjectModalProps> = ({
-  profiles,
   onClose,
   onCreate,
 }) => {
@@ -32,8 +28,6 @@ export const NewProjectModal: React.FC<NewProjectModalProps> = ({
   const [floorCount, setFloorCount] = useState(3);
   const [profilePrice, setProfilePrice] = useState(550);
   const [glassPrice, setGlassPrice] = useState(1200);
-  const [profileId, setProfileId] = useState<number | null>(null);
-  const [color, setColor] = useState(DEFAULT_COLOR_CODE);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -51,8 +45,8 @@ export const NewProjectModal: React.FC<NewProjectModalProps> = ({
         profile_price_per_mtul: Math.max(0, Number(profilePrice) || 0),
         glass_price_per_m2: Math.max(0, Number(glassPrice) || 0),
         vat_rate: 20,
-        default_profile_id: profileId,
-        default_color: color,
+        default_profile_id: null,
+        default_color: DEFAULT_COLOR_CODE,
       });
       onClose();
     } catch (err) {
@@ -77,7 +71,7 @@ export const NewProjectModal: React.FC<NewProjectModalProps> = ({
             </span>
             <div>
               <h3 className="text-sm font-bold text-fg">Yeni Şantiye Oluştur</h3>
-              <p className="text-[11px] text-fg-muted">Proje bilgilerini ve varsayılan profil ayarlarını girin</p>
+              <p className="text-[11px] text-fg-muted">Yeni şantiye ve proje bilgilerini girin</p>
             </div>
           </div>
           <button
@@ -132,7 +126,7 @@ export const NewProjectModal: React.FC<NewProjectModalProps> = ({
             </div>
           </div>
 
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
               <label className={label}>Kat Sayısı</label>
               <input
@@ -168,26 +162,7 @@ export const NewProjectModal: React.FC<NewProjectModalProps> = ({
             </div>
           </div>
 
-          <div className="pt-1 border-t border-line space-y-3">
-            <div>
-              <label className={label}>Varsayılan Profil Serisi</label>
-              <ProfileSelect
-                profiles={profiles}
-                value={profileId}
-                onChange={setProfileId}
-                allowEmpty
-              />
-            </div>
-            <div>
-              <label className={label}>Varsayılan Profil Rengi</label>
-              <ColorSwatches value={color} onChange={setColor} size="sm" />
-            </div>
-          </div>
-
-          <div className="flex items-center justify-end gap-2 pt-2 border-t border-line">
-            <button type="button" onClick={onClose} className={btn.secondary}>
-              Vazgeç
-            </button>
+          <div className="flex items-center justify-end pt-2 border-t border-line">
             <button type="submit" disabled={submitting} className={btn.accent}>
               <FolderPlus className="w-3.5 h-3.5" />
               {submitting ? 'Oluşturuluyor...' : 'Şantiyeyi Oluştur'}

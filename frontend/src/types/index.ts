@@ -341,3 +341,83 @@ export function pozTemplatesOf<T extends WindowItem>(windows: T[]): T[] {
   }
   return [...seen.values()].sort((a, b) => a.label.localeCompare(b.label, 'tr', { numeric: true }));
 }
+
+/** Builds a local unplaced poz template for the palette until placed onto a facade cell. */
+export function createDraftPozTemplate(
+  projectId: number,
+  payload: NewWindowPayload,
+  profile?: PVCProfile
+): WindowWithCalc {
+  const isCustom = payload.opening_type === 'custom_grid' || (payload.column_count ?? 0) > 0;
+  const hasTransom =
+    payload.opening_type === 'french_single' ||
+    payload.opening_type === 'french_double' ||
+    payload.opening_type === 'french_triple' ||
+    (isCustom && (payload.lower_transom_mm ?? 0) > 0);
+  const cols = isCustom
+    ? Math.max(1, payload.column_count || 4)
+    : payload.opening_type === 'triple_center_sash' || payload.opening_type === 'french_triple'
+    ? 3
+    : payload.opening_type === 'double_casement' ||
+      payload.opening_type === 'fixed_plus_sash' ||
+      payload.opening_type === 'sliding_double' ||
+      payload.opening_type === 'french_double'
+    ? 2
+    : 1;
+  const paneCount = cols + (hasTransom ? 1 : 0);
+  const panes: GlassPane[] = Array.from({ length: paneCount }, (_, idx) => ({
+    index: idx + 1,
+    role: hasTransom && idx === paneCount - 1 ? 'Alt Sabit' : 'Cam',
+    width_mm: Math.round(payload.opening_width_mm / cols),
+    height_mm: payload.opening_height_mm,
+    area_m2: 0,
+    operable: payload.opening_type !== 'fixed',
+  }));
+  const openingLabel =
+    OPENING_OPTIONS.find((o) => o.value === payload.opening_type)?.label ?? payload.opening_type;
+
+  return {
+    id: 0,
+    project_id: projectId,
+    label: payload.label,
+    floor: payload.floor,
+    facade: payload.facade,
+    axis_index: payload.axis_index,
+    opening_width_mm: payload.opening_width_mm,
+    opening_height_mm: payload.opening_height_mm,
+    profile_id: payload.profile_id,
+    profile,
+    opening_type: payload.opening_type,
+    column_count: payload.column_count,
+    lower_transom_mm: payload.lower_transom_mm,
+    bay_config: payload.bay_config,
+    hinge_side: payload.hinge_side,
+    color: payload.color,
+    sash_types: payload.sash_types,
+    quantity: 1,
+    calculation: {
+      opening_width_mm: payload.opening_width_mm,
+      opening_height_mm: payload.opening_height_mm,
+      frame_outer_w_mm: payload.opening_width_mm,
+      frame_outer_h_mm: payload.opening_height_mm,
+      frame_inner_w_mm: payload.opening_width_mm,
+      frame_inner_h_mm: payload.opening_height_mm,
+      has_mullion: cols > 1,
+      mullion_count: Math.max(0, cols - 1),
+      has_transom: hasTransom,
+      lower_bay_height_mm: payload.lower_transom_mm ?? 0,
+      columns: cols,
+      mullion_width_mm: profile?.mullion_width_mm ?? 78,
+      frame_mtul: 0,
+      mullion_mtul: 0,
+      sash_mtul: 0,
+      total_profile_mtul: 0,
+      panes,
+      single_window_m2: 0,
+      total_glass_m2: 0,
+      total_pane_count: paneCount,
+      formula_steps: [],
+      opening_type_label: openingLabel,
+    },
+  };
+}

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Layers, Ruler, Trash2, Calculator, Copy, ChevronDown, ChevronRight } from 'lucide-react';
+import { Layers, Ruler, Trash2, Calculator, ChevronDown, ChevronRight, Info } from 'lucide-react';
 import type { WindowWithCalc } from '../types';
 import { profileColor } from '../types';
 import { fmtM2 } from '../utils/format';
@@ -10,7 +10,6 @@ interface WindowDetailPanelProps {
   /** 'stacked' arranges the 3 detail cards vertically (ideal for a side column). */
   layout?: 'horizontal' | 'stacked';
   onDelete?: (windowId: number) => void;
-  onCopy?: (windowItem: WindowWithCalc) => void;
 }
 
 export const WindowDetailPanel: React.FC<WindowDetailPanelProps> = ({
@@ -18,8 +17,8 @@ export const WindowDetailPanel: React.FC<WindowDetailPanelProps> = ({
   readOnly = false,
   layout = 'horizontal',
   onDelete,
-  onCopy,
 }) => {
+  const [infoOpen, setInfoOpen] = useState(false);
   const [paramsOpen, setParamsOpen] = useState(false);
   const [formulaOpen, setFormulaOpen] = useState(false);
 
@@ -48,20 +47,52 @@ export const WindowDetailPanel: React.FC<WindowDetailPanelProps> = ({
       data-testid="window-detail-panel"
     >
       {/* Header */}
-      <div className="px-4 sm:px-5 py-3.5 border-b border-line flex items-start justify-between gap-2.5 bg-surface">
-        <div className="min-w-0 flex-1">
+      <div className="px-4 sm:px-5 py-3 border-b border-line flex items-center justify-between gap-2.5 bg-surface">
+        <span className="px-2.5 py-0.5 rounded-lg bg-primary text-primary-fg text-xs font-bold whitespace-nowrap shrink-0">
+          {windowItem.label}
+        </span>
+
+        <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => setInfoOpen((v) => !v)}
+            aria-expanded={infoOpen}
+            title="Pencere Bilgileri"
+            aria-label="Pencere Bilgileri"
+            className={`w-8 h-8 rounded-xl border inline-flex items-center justify-center transition-all cursor-pointer ${
+              infoOpen
+                ? 'border-accent/40 bg-accent-soft text-accent'
+                : 'border-line bg-surface text-fg-muted hover:text-accent hover:border-accent/40 hover:bg-accent-soft'
+            }`}
+          >
+            <Info className="w-3.5 h-3.5" />
+          </button>
+          {!readOnly && onDelete && (
+            <button
+              type="button"
+              onClick={() => onDelete(windowItem.id)}
+              title="Pencereyi Sil"
+              aria-label="Pencereyi Sil"
+              className="w-8 h-8 rounded-xl border border-red-500/35 bg-red-500/12 inline-flex items-center justify-center text-red-600 dark:text-red-400 hover:bg-red-600 hover:text-white hover:border-red-600 transition-all cursor-pointer"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Collapsible Window Info */}
+      {infoOpen && (
+        <div className="px-4 sm:px-5 py-3 border-b border-line bg-inset/50 text-xs space-y-1.5">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="px-2.5 py-0.5 rounded-lg bg-primary text-primary-fg text-xs font-bold whitespace-nowrap shrink-0">
-              {windowItem.label}
-            </span>
-            <span className="text-xs font-semibold text-fg">
+            <span className="font-semibold text-fg">
               {floorLabel} · {windowItem.facade} Cephesi · Aks A{windowItem.axis_index}
             </span>
-            <span className="text-[11px] font-mono px-2 py-0.5 rounded-md bg-inset border border-line text-fg-muted">
+            <span className="text-[11px] font-mono px-2 py-0.5 rounded-md bg-surface border border-line text-fg-muted">
               {windowItem.opening_width_mm}×{windowItem.opening_height_mm} mm
             </span>
           </div>
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-fg-muted mt-1.5">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-fg-muted">
             <span>
               {profile ? `${profile.brand} ${profile.model}` : 'Profil'} —{' '}
               <span className="text-fg font-medium">{calc.opening_type_label}</span>
@@ -80,32 +111,7 @@ export const WindowDetailPanel: React.FC<WindowDetailPanelProps> = ({
             </span>
           </div>
         </div>
-
-        <div className="flex items-center gap-1.5 shrink-0">
-          {!readOnly && onCopy && (
-            <button
-              type="button"
-              onClick={() => onCopy(windowItem)}
-              title="Bu pozu başka bir konuma kopyala"
-              aria-label="Kopyala"
-              className="w-8 h-8 rounded-xl border border-line bg-surface inline-flex items-center justify-center text-fg-muted hover:text-accent hover:border-accent/40 hover:bg-accent-soft transition-all cursor-pointer"
-            >
-              <Copy className="w-3.5 h-3.5" />
-            </button>
-          )}
-          {!readOnly && onDelete && (
-            <button
-              type="button"
-              onClick={() => onDelete(windowItem.id)}
-              title="Pencereyi Sil"
-              aria-label="Pencereyi Sil"
-              className="w-8 h-8 rounded-xl border border-red-500/35 bg-red-500/12 inline-flex items-center justify-center text-red-600 dark:text-red-400 hover:bg-red-600 hover:text-white hover:border-red-600 transition-all cursor-pointer"
-            >
-              <Trash2 className="w-3.5 h-3.5" />
-            </button>
-          )}
-        </div>
-      </div>
+      )}
 
       <div
         className={`p-4 grid grid-cols-1 gap-3.5 items-start ${
@@ -118,141 +124,191 @@ export const WindowDetailPanel: React.FC<WindowDetailPanelProps> = ({
             <span className="font-medium text-fg-muted">Teknik Kesit & Net Cam Şeması</span>
             <span>Adet: {windowItem.quantity}×</span>
           </div>
-          <svg viewBox="0 0 320 175" className="w-full h-auto">
-            {/* Outer Wall Clearance */}
-            <rect
-              x="44"
-              y="22"
-              width="232"
-              height="126"
-              fill="none"
-              stroke="var(--draw-line)"
-              strokeDasharray="4 3"
-              strokeWidth="1"
-            />
-            {/* Kasa */}
-            <rect
-              x="54"
-              y="30"
-              width="212"
-              height="110"
-              fill={profileColor(windowItem.color).hex}
-              stroke="var(--draw-wall-edge)"
-              strokeWidth="1.5"
-              rx="2"
-            />
-            {/* Inner Opening (1/2/3 cols + optional French lower transom) */}
-            {(() => {
-              const hasTransom = calc.has_transom && calc.panes.length >= 2;
-              const ix = 68;
-              const iy = 42;
-              const iw = 184;
-              const ih = 86;
-              const transomH = hasTransom ? 26 : 0;
-              const transomGap = hasTransom ? 5 : 0;
-              const upperH = ih - transomH - transomGap;
-              const upperPanes = hasTransom ? calc.panes.slice(0, calc.panes.length - 1) : calc.panes;
-              const bottomPane = hasTransom ? calc.panes[calc.panes.length - 1] : null;
-              const cols = Math.max(1, upperPanes.length);
-              const gap = cols > 1 ? 6 : 0;
-              const colW = (iw - gap * (cols - 1)) / cols;
+          {(() => {
+            const svgW = 320;
+            const topPad = 24;
+            const bottomPad = 26;
+            const maxW = 240;
+            const maxH = 210;
 
-              return (
-                <>
-                  {upperPanes.map((pane, idx) => {
-                    const px = ix + idx * (colW + gap);
-                    return (
-                      <g key={pane.index}>
-                        <rect
-                          x={px}
-                          y={iy}
-                          width={colW}
-                          height={upperH}
-                          fill="var(--draw-glass-a)"
-                          fillOpacity="0.55"
-                          stroke="var(--draw-glass-edge)"
-                          strokeWidth="1"
-                        />
-                        <text
-                          x={px + colW / 2}
-                          y={iy + upperH / 2 - 2}
-                          textAnchor="middle"
-                          fill="var(--draw-text-strong)"
-                          fontSize={cols === 3 ? '8' : cols === 2 ? '9.5' : '11.5'}
-                          fontWeight="700"
-                        >
-                          {pane.width_mm}×{pane.height_mm}
-                        </text>
-                        <text
-                          x={px + colW / 2}
-                          y={iy + upperH / 2 + 10}
-                          textAnchor="middle"
-                          fill="var(--draw-text)"
-                          fontSize={cols === 3 ? '6.5' : '8'}
-                        >
-                          {pane.role}
-                        </text>
-                        {idx < cols - 1 && (
-                          <rect
-                            x={px + colW}
-                            y={iy}
-                            width={gap}
-                            height={upperH}
-                            fill={profileColor(windowItem.color).hex}
-                            stroke="var(--draw-wall-edge)"
-                            strokeWidth="0.8"
-                          />
-                        )}
-                      </g>
-                    );
-                  })}
+            const openW = Math.max(1, calc.opening_width_mm);
+            const openH = Math.max(1, calc.opening_height_mm);
+            const scale = Math.min(maxW / openW, maxH / openH);
 
-                  {hasTransom && bottomPane && (
-                    <g>
+            const wallW = openW * scale;
+            const wallH = openH * scale;
+            const wallX = (svgW - wallW) / 2;
+            const wallY = topPad;
+            const svgH = Math.ceil(wallY + wallH + bottomPad);
+
+            const wcMM = Math.max(0, (openW - calc.frame_outer_w_mm) / 2);
+            const wcPx = Math.max(3, Math.min(8, wcMM * scale));
+            const frameX = wallX + wcPx;
+            const frameY = wallY + wcPx;
+            const frameW = Math.max(16, wallW - wcPx * 2);
+            const frameH = Math.max(16, wallH - wcPx * 2);
+
+            const frameThickMM = profile?.frame_width_mm ?? 64;
+            const frameThickPx = Math.max(4, Math.min(frameW * 0.16, frameH * 0.16, frameThickMM * scale));
+            const ix = frameX + frameThickPx;
+            const iy = frameY + frameThickPx;
+            const iw = Math.max(10, frameW - frameThickPx * 2);
+            const ih = Math.max(10, frameH - frameThickPx * 2);
+
+            const hasTransom = calc.has_transom && calc.panes.length >= 2;
+            const mullionMM = profile?.mullion_width_mm ?? 78;
+            const transomGap = hasTransom ? Math.max(3, Math.min(ih * 0.06, mullionMM * scale)) : 0;
+            const transomRatio =
+              hasTransom && calc.lower_bay_height_mm > 0
+                ? Math.min(0.65, Math.max(0.15, calc.lower_bay_height_mm / openH))
+                : 0.3;
+            const transomH = hasTransom ? Math.max(14, (ih - transomGap) * transomRatio) : 0;
+            const upperH = Math.max(14, ih - transomH - transomGap);
+            const upperPanes = hasTransom ? calc.panes.slice(0, calc.panes.length - 1) : calc.panes;
+            const bottomPane = hasTransom ? calc.panes[calc.panes.length - 1] : null;
+            const cols = Math.max(1, upperPanes.length);
+            const gap = cols > 1 ? Math.max(3, Math.min(iw * 0.08, mullionMM * scale)) : 0;
+            const colW = (iw - gap * (cols - 1)) / cols;
+
+            const dimFont = Math.max(6.5, Math.min(11, colW / 7.2, upperH / 3.5));
+            const roleFont = Math.max(5.5, Math.min(8, colW / 10.5, upperH / 5));
+            const showRole = colW >= 46 && upperH >= 32;
+
+            return (
+              <svg viewBox={`0 0 ${svgW} ${svgH}`} className="w-full h-auto">
+                {/* Outer Wall Clearance */}
+                <rect
+                  x={wallX}
+                  y={wallY}
+                  width={wallW}
+                  height={wallH}
+                  fill="none"
+                  stroke="var(--draw-line)"
+                  strokeDasharray="4 3"
+                  strokeWidth="1"
+                />
+                {/* Kasa */}
+                <rect
+                  x={frameX}
+                  y={frameY}
+                  width={frameW}
+                  height={frameH}
+                  fill={profileColor(windowItem.color).hex}
+                  stroke="var(--draw-wall-edge)"
+                  strokeWidth="1.5"
+                  rx="2"
+                />
+
+                {/* Inner Opening (true-ratio cols + optional proportional lower transom) */}
+                {upperPanes.map((pane, idx) => {
+                  const px = ix + idx * (colW + gap);
+                  return (
+                    <g key={pane.index}>
                       <rect
-                        x={ix}
-                        y={iy + upperH}
-                        width={iw}
-                        height={transomGap}
-                        fill={profileColor(windowItem.color).hex}
-                        stroke="var(--draw-wall-edge)"
-                        strokeWidth="0.8"
-                      />
-                      <rect
-                        x={ix}
-                        y={iy + upperH + transomGap}
-                        width={iw}
-                        height={transomH}
+                        x={px}
+                        y={iy}
+                        width={colW}
+                        height={upperH}
                         fill="var(--draw-glass-a)"
-                        fillOpacity="0.45"
+                        fillOpacity="0.55"
                         stroke="var(--draw-glass-edge)"
                         strokeWidth="1"
                       />
                       <text
-                        x={ix + iw / 2}
-                        y={iy + upperH + transomGap + transomH / 2 + 3}
+                        x={px + colW / 2}
+                        y={showRole ? iy + upperH / 2 - 2 : iy + upperH / 2 + dimFont * 0.35}
                         textAnchor="middle"
                         fill="var(--draw-text-strong)"
-                        fontSize="9"
+                        fontSize={dimFont}
                         fontWeight="700"
                       >
-                        {bottomPane.width_mm}×{bottomPane.height_mm} (Alt Sabit)
+                        {pane.width_mm}×{pane.height_mm}
                       </text>
+                      {showRole && (
+                        <text
+                          x={px + colW / 2}
+                          y={iy + upperH / 2 + roleFont + 2}
+                          textAnchor="middle"
+                          fill="var(--draw-text)"
+                          fontSize={roleFont}
+                        >
+                          {pane.role}
+                        </text>
+                      )}
+                      {idx < cols - 1 && (
+                        <rect
+                          x={px + colW}
+                          y={iy}
+                          width={gap}
+                          height={upperH}
+                          fill={profileColor(windowItem.color).hex}
+                          stroke="var(--draw-wall-edge)"
+                          strokeWidth="0.8"
+                        />
+                      )}
                     </g>
-                  )}
-                </>
-              );
-            })()}
+                  );
+                })}
 
-            {/* Top Dimension (Rough Opening Width) */}
-            <text x="160" y="14" textAnchor="middle" fill="var(--draw-text)" fontSize="9.5" fontWeight="600">
-              Boşluk Eni: {calc.opening_width_mm} mm (Kasa: {calc.frame_outer_w_mm} mm)
-            </text>
-            {/* Bottom Dimension */}
-            <text x="160" y="165" textAnchor="middle" fill="var(--draw-dim)" fontSize="9.5" fontWeight="600">
-              Toplam Net Cam: {fmtM2(calc.total_glass_m2, 3)} m² ({calc.total_pane_count} parça)
-            </text>
-          </svg>
+                {hasTransom && bottomPane && (
+                  <g>
+                    <rect
+                      x={ix}
+                      y={iy + upperH}
+                      width={iw}
+                      height={transomGap}
+                      fill={profileColor(windowItem.color).hex}
+                      stroke="var(--draw-wall-edge)"
+                      strokeWidth="0.8"
+                    />
+                    <rect
+                      x={ix}
+                      y={iy + upperH + transomGap}
+                      width={iw}
+                      height={transomH}
+                      fill="var(--draw-glass-a)"
+                      fillOpacity="0.45"
+                      stroke="var(--draw-glass-edge)"
+                      strokeWidth="1"
+                    />
+                    <text
+                      x={ix + iw / 2}
+                      y={iy + upperH + transomGap + transomH / 2 + 3}
+                      textAnchor="middle"
+                      fill="var(--draw-text-strong)"
+                      fontSize={Math.max(6.5, Math.min(9, transomH * 0.45, iw / 16))}
+                      fontWeight="700"
+                    >
+                      {bottomPane.width_mm}×{bottomPane.height_mm} (Alt Sabit)
+                    </text>
+                  </g>
+                )}
+
+                {/* Left Dimension (Rough Opening Height) */}
+                <text
+                  x={wallX - 10}
+                  y={wallY + wallH / 2}
+                  textAnchor="middle"
+                  fill="var(--draw-text)"
+                  fontSize="8.5"
+                  fontWeight="600"
+                  transform={`rotate(-90 ${wallX - 10} ${wallY + wallH / 2})`}
+                >
+                  {calc.opening_height_mm} mm
+                </text>
+
+                {/* Top Dimension (Rough Opening Width) */}
+                <text x={svgW / 2} y="14" textAnchor="middle" fill="var(--draw-text)" fontSize="9.5" fontWeight="600">
+                  Boşluk Eni: {calc.opening_width_mm} mm (Kasa: {calc.frame_outer_w_mm} mm)
+                </text>
+
+                {/* Bottom Dimension */}
+                <text x={svgW / 2} y={svgH - 8} textAnchor="middle" fill="var(--draw-dim)" fontSize="9.5" fontWeight="600">
+                  Toplam Net Cam: {fmtM2(calc.total_glass_m2, 3)} m² ({calc.total_pane_count} parça)
+                </text>
+              </svg>
+            );
+          })()}
         </div>
 
         {/* Profile Deduction Parameters (Collapsible, closed by default) */}
@@ -277,7 +333,7 @@ export const WindowDetailPanel: React.FC<WindowDetailPanelProps> = ({
               )}
             </button>
             {paramsOpen && (
-              <div className="px-3.5 pb-3.5 pt-1 grid grid-cols-2 gap-2 text-[11px] border-t border-line/70">
+              <div className="px-3.5 pb-3.5 pt-1 grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px] border-t border-line/70">
                 <div className="flex justify-between bg-surface border border-line/70 px-2.5 py-2 rounded-lg">
                   <span className="text-fg-muted">Duvar Boşluğu</span>
                   <span className="font-mono font-semibold text-fg">{profile.wall_clearance_mm} mm</span>
@@ -302,7 +358,7 @@ export const WindowDetailPanel: React.FC<WindowDetailPanelProps> = ({
                   <span className="text-fg-muted">Cam Takoz/Conta</span>
                   <span className="font-mono font-semibold text-fg">{profile.glass_clearance_mm} mm</span>
                 </div>
-                <div className="flex justify-between bg-surface border border-line/70 px-2.5 py-2 rounded-lg col-span-2">
+                <div className="flex justify-between bg-surface border border-line/70 px-2.5 py-2 rounded-lg sm:col-span-2">
                   <span className="text-fg-muted">Cam Yuvası</span>
                   <span className="font-mono font-semibold text-fg">{profile.glass_rebate_mm} mm</span>
                 </div>

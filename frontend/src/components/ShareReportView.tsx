@@ -202,7 +202,7 @@ const KpiCard: React.FC<{
       <span className="text-xs font-medium text-fg-muted">{label}</span>
       <span
         className={`w-7 h-7 rounded-lg inline-flex items-center justify-center ${
-          highlight ? 'bg-accent text-white' : 'bg-inset text-fg-subtle border border-line'
+          highlight ? 'bg-accent text-accent-fg' : 'bg-inset text-fg-subtle border border-line'
         }`}
       >
         <Icon className="w-3.5 h-3.5" />

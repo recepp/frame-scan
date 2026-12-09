@@ -63,11 +63,6 @@ export const PozPalette: React.FC<PozPaletteProps> = ({
   onNewPoz,
 }) => (
   <div className="flex md:flex-col gap-1.5 overflow-x-auto md:overflow-x-visible md:overflow-y-auto md:max-h-[640px] p-2 md:p-0 md:pr-1">
-    {templates.length === 0 && (
-      <p className="text-[11px] text-fg-subtle px-1 py-2 md:py-0 whitespace-nowrap md:whitespace-normal">
-        Henüz poz yok. İlk pozu ekleyin, sonra buradan cepheye yerleştirin.
-      </p>
-    )}
     {templates.map((t) => {
       const armed = armedLabel === t.label;
       return (

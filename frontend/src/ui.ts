@@ -5,7 +5,7 @@ const btnBase =
 
 export const btn = {
   primary: `${btnBase} px-3.5 h-8.5 bg-primary text-primary-fg hover:bg-primary-hover shadow-xs`,
-  accent: `${btnBase} px-3.5 h-8.5 bg-accent text-white hover:bg-accent-hover shadow-xs shadow-accent/20`,
+  accent: `${btnBase} px-3.5 h-8.5 bg-accent text-accent-fg hover:bg-accent-hover shadow-xs shadow-accent/15`,
   secondary: `${btnBase} px-3 h-8.5 bg-surface text-fg border border-line hover:bg-hover hover:border-line-strong shadow-2xs`,
   ghost: `${btnBase} px-2.5 h-8.5 text-fg-muted hover:text-fg hover:bg-hover`,
   icon: `${btnBase} w-8.5 h-8.5 text-fg-muted hover:text-fg hover:bg-hover border border-line bg-surface/60`,

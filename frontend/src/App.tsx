@@ -1,8 +1,9 @@
-import React, { useEffect, useState, useCallback } from 'react';
-import { BrowserRouter, Routes, Route } from 'react-router-dom';
+import React, { useEffect, useState, useCallback, useMemo, useRef } from 'react';
+import { BrowserRouter, Routes, Route, useSearchParams } from 'react-router-dom';
 import {
   FileDown,
   Share2,
+  Copy,
   Check,
   ExternalLink,
   LogOut,
@@ -10,10 +11,8 @@ import {
   Layers,
   Shield,
   Home,
-  ArrowLeft,
-  ArrowRight,
   Scissors,
-  Receipt,
+  DollarSign,
   CheckCircle2,
   Clock,
   RotateCcw,
@@ -32,7 +31,7 @@ import type {
   User,
   WindowWithCalc,
 } from './types';
-import { DEFAULT_COLOR_CODE, payloadFromTemplate } from './types';
+import { DEFAULT_COLOR_CODE, createDraftPozTemplate, payloadFromTemplate } from './types';
 import type { FacadeCell } from './types';
 import { FacadeVisualizer } from './components/FacadeVisualizer';
 import { Building3DViewer } from './components/Building3DViewer';
@@ -45,6 +44,7 @@ import { LoginView } from './components/LoginView';
 import { AdminDashboard } from './components/AdminDashboard';
 import { HomeDashboard } from './components/HomeDashboard';
 import { NewProjectModal } from './components/NewProjectModal';
+import { ProjectSwitcher } from './components/ProjectSwitcher';
 import { Footer } from './components/Footer';
 import { LogoMark, ThemeToggle } from './components/Brand';
 import { ConfirmProvider, useConfirm } from './components/ConfirmDialog';
@@ -56,23 +56,15 @@ type ProjectTab = 'design' | 'cutting' | 'pricing' | 'delivery';
 
 const PROJECT_TABS: {
   id: ProjectTab;
-  step: number;
   label: string;
   shortLabel: string;
   icon: React.FC<{ className?: string }>;
 }[] = [
-  { id: 'design', step: 1, label: 'Cephe & 3D Model', shortLabel: 'Cephe & 3D', icon: Layers },
-  { id: 'cutting', step: 2, label: 'Cam Kesim & Pozlar', shortLabel: 'Kesim & Poz', icon: Scissors },
-  { id: 'pricing', step: 3, label: 'Fiyat & Teklif', shortLabel: 'Teklif', icon: Receipt },
-  { id: 'delivery', step: 4, label: 'Paylaşım & Teslim', shortLabel: 'Teslim', icon: Send },
+  { id: 'design', label: 'Cephe & 3D Model', shortLabel: 'Cephe & 3D', icon: Layers },
+  { id: 'cutting', label: 'Cam Kesim & Pozlar', shortLabel: 'Kesim & Poz', icon: Scissors },
+  { id: 'pricing', label: 'Fiyat & Teklif', shortLabel: 'Teklif', icon: DollarSign },
+  { id: 'delivery', label: 'Paylaşım & Teslim', shortLabel: 'Teslim', icon: Send },
 ];
-
-function userInitials(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return 'FS';
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
-}
 
 const fmtTL = (v: number) =>
   new Intl.NumberFormat('tr-TR', {
@@ -80,8 +72,45 @@ const fmtTL = (v: number) =>
     maximumFractionDigits: 2,
   }).format(v);
 
+const VALID_TABS: ProjectTab[] = ['design', 'cutting', 'pricing', 'delivery'];
+const VALID_FACADES: Facade[] = ['Güney', 'Kuzey', 'Doğu', 'Batı'];
+
+function parseInitialNav(params: URLSearchParams): {
+  view: AppView;
+  projectId: number | null;
+  tab: ProjectTab;
+  facade: Facade;
+  viewMode: '2d' | '3d';
+} {
+  const rawView = params.get('view');
+  const rawProject = params.get('project');
+  const rawTab = params.get('tab');
+  const rawFacade = params.get('facade');
+  const rawMode = params.get('mode');
+
+  const tab: ProjectTab = VALID_TABS.includes(rawTab as ProjectTab)
+    ? (rawTab as ProjectTab)
+    : 'design';
+  const facade: Facade = VALID_FACADES.includes(rawFacade as Facade)
+    ? (rawFacade as Facade)
+    : 'Güney';
+  const viewMode: '2d' | '3d' = rawMode === '3d' ? '3d' : '2d';
+
+  const parsedId = rawProject ? Number(rawProject) : NaN;
+  if (Number.isInteger(parsedId) && parsedId > 0) {
+    return { view: 'project', projectId: parsedId, tab, facade, viewMode };
+  }
+  if (rawView === 'admin') {
+    return { view: 'admin', projectId: null, tab, facade, viewMode };
+  }
+  return { view: 'home', projectId: null, tab, facade, viewMode };
+}
+
 const WorkspacePage: React.FC = () => {
   const confirm = useConfirm();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const initialNav = useMemo(() => parseInitialNav(searchParams), []);
+
   const [user, setUser] = useState<User | null>(null);
   const [authChecked, setAuthChecked] = useState(false);
 
@@ -89,18 +118,28 @@ const WorkspacePage: React.FC = () => {
   const [projects, setProjects] = useState<Project[]>([]);
 
   // Navigation flow state: Home Dashboard -> Project (with 4 workflow tabs) | Admin
-  const [view, setView] = useState<AppView>('home');
-  const [activeProjectId, setActiveProjectId] = useState<number | null>(null);
-  const [projectTab, setProjectTab] = useState<ProjectTab>('design');
+  const [view, setView] = useState<AppView>(initialNav.view);
+  const [activeProjectId, setActiveProjectId] = useState<number | null>(initialNav.projectId);
+  const [projectTab, setProjectTab] = useState<ProjectTab>(initialNav.tab);
 
   const [summary, setSummary] = useState<ProjectSummary | null>(null);
-  const [activeFacade, setActiveFacade] = useState<Facade>('Güney');
-  const [viewMode, setViewMode] = useState<'3d' | '2d'>('2d');
+  const loadedProjectIdRef = useRef<number | null>(null);
+  const [activeFacade, setActiveFacade] = useState<Facade>(initialNav.facade);
+  const [viewMode, setViewMode] = useState<'3d' | '2d'>(initialNav.viewMode);
   const [selectedWindow, setSelectedWindow] = useState<WindowWithCalc | null>(null);
 
   const [showNewProjectModal, setShowNewProjectModal] = useState(false);
   const [showWindowModal, setShowWindowModal] = useState(false);
-  const [copySource, setCopySource] = useState<WindowWithCalc | null>(null);
+  const [draftTemplatesByProject, setDraftTemplatesByProject] = useState<
+    Record<number, WindowWithCalc[]>
+  >(() => {
+    try {
+      const raw = localStorage.getItem('framescan_draft_pozs');
+      return raw ? (JSON.parse(raw) as Record<number, WindowWithCalc[]>) : {};
+    } catch {
+      return {};
+    }
+  });
   const [shareUrl, setShareUrl] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [statusBusy, setStatusBusy] = useState(false);
@@ -152,6 +191,7 @@ const WorkspacePage: React.FC = () => {
   const loadProjectSummary = useCallback(async (projectId: number) => {
     try {
       const data = await api.getProject(projectId);
+      loadedProjectIdRef.current = projectId;
       setSummary(data);
       setShareUrl(
         data.project.share_token
@@ -164,18 +204,47 @@ const WorkspacePage: React.FC = () => {
       });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Proje detayı alınamadı');
+      if (loadedProjectIdRef.current !== projectId) {
+        setActiveProjectId(null);
+        setView('home');
+      }
     }
   }, []);
 
   useEffect(() => {
+    if (user && view === 'admin' && user.role !== 'admin') {
+      setView('home');
+    }
+  }, [user, view]);
+
+  useEffect(() => {
+    if (!user) return;
     if (activeProjectId !== null) {
       loadProjectSummary(activeProjectId);
     } else {
+      loadedProjectIdRef.current = null;
       setSummary(null);
       setSelectedWindow(null);
       setShareUrl(null);
     }
-  }, [activeProjectId, loadProjectSummary]);
+  }, [user, activeProjectId, loadProjectSummary]);
+
+  useEffect(() => {
+    const next = new URLSearchParams();
+    if (view === 'project' && activeProjectId !== null) {
+      next.set('project', String(activeProjectId));
+      next.set('tab', projectTab);
+      if (projectTab === 'design') {
+        if (viewMode === '3d') next.set('mode', '3d');
+        if (activeFacade !== 'Güney') next.set('facade', activeFacade);
+      }
+    } else if (view === 'admin') {
+      next.set('view', 'admin');
+    }
+    if (next.toString() !== searchParams.toString()) {
+      setSearchParams(next, { replace: true });
+    }
+  }, [view, activeProjectId, projectTab, viewMode, activeFacade, searchParams, setSearchParams]);
 
   const openProject = (projectId: number, tab: ProjectTab = 'design') => {
     setActiveProjectId(projectId);
@@ -251,6 +320,22 @@ const WorkspacePage: React.FC = () => {
     }
   };
 
+  const updateDraftTemplates = useCallback(
+    (projectId: number, updater: (prev: WindowWithCalc[]) => WindowWithCalc[]) => {
+      setDraftTemplatesByProject((all) => {
+        const nextList = updater(all[projectId] ?? []);
+        const nextAll = { ...all, [projectId]: nextList };
+        try {
+          localStorage.setItem('framescan_draft_pozs', JSON.stringify(nextAll));
+        } catch {
+          // ignore storage quota errors
+        }
+        return nextAll;
+      });
+    },
+    []
+  );
+
   const handleAddWindow = async (payload: {
     label: string;
     floor: number;
@@ -269,15 +354,18 @@ const WorkspacePage: React.FC = () => {
     quantity: number;
   }) => {
     if (!activeProjectId) return;
-    const created = await api.addWindow(activeProjectId, payload);
-    setActiveFacade(created.facade);
-    await loadProjectSummary(activeProjectId);
-    setSelectedWindow(created);
+    const prof = profiles.find((p) => p.id === payload.profile_id);
+    const draft = createDraftPozTemplate(activeProjectId, payload, prof);
+    updateDraftTemplates(activeProjectId, (prev) => [
+      ...prev.filter((t) => t.label !== draft.label),
+      draft,
+    ]);
   };
 
   const handlePlaceWindow = async (template: WindowWithCalc, cell: FacadeCell) => {
     if (!activeProjectId) throw new Error('Proje seçilmedi');
     const created = await api.addWindow(activeProjectId, payloadFromTemplate(template, cell));
+    updateDraftTemplates(activeProjectId, (prev) => prev.filter((t) => t.label !== template.label));
     await loadProjectSummary(activeProjectId);
     setSelectedWindow(created);
     return created;
@@ -338,23 +426,20 @@ const WorkspacePage: React.FC = () => {
     return <LoginView onAuthenticated={(u) => setUser(u)} />;
   }
 
+  const placedLabels = new Set((summary?.windows ?? []).map((w) => w.label));
+  const draftTemplates = (activeProjectId ? draftTemplatesByProject[activeProjectId] ?? [] : []).filter(
+    (t) => !placedLabels.has(t.label)
+  );
+
   const nextWindowLabel = (() => {
-    const maxNo = (summary?.windows ?? []).reduce((max, w) => {
+    const maxNo = [...(summary?.windows ?? []), ...draftTemplates].reduce((max, w) => {
       const m = /^P-(\d+)$/i.exec(w.label.trim());
       return m ? Math.max(max, Number(m[1])) : max;
     }, 0);
     return `P-${String(maxNo + 1).padStart(2, '0')}`;
   })();
 
-  const pozVarietyCount = summary ? new Set(summary.windows.map((w) => w.label)).size : 0;
   const projectCompleted = summary?.project.status === 'completed';
-
-  const activeProjects = projects.filter((p) => p.status !== 'completed');
-  const completedProjects = projects.filter((p) => p.status === 'completed');
-
-  const currentTabIdx = PROJECT_TABS.findIndex((t) => t.id === projectTab);
-  const prevTab = currentTabIdx > 0 ? PROJECT_TABS[currentTabIdx - 1] : null;
-  const nextTab = currentTabIdx < PROJECT_TABS.length - 1 ? PROJECT_TABS[currentTabIdx + 1] : null;
 
   return (
     <div className="min-h-dvh bg-canvas text-fg flex flex-col overflow-x-hidden">
@@ -369,7 +454,13 @@ const WorkspacePage: React.FC = () => {
               title="Ana Sayfaya Dön"
             >
               <LogoMark className="w-8 h-8 group-hover:scale-105 transition-transform" />
-              <span className="font-bold text-[15px] tracking-tight text-fg">FrameScan</span>
+              <span
+                className={`font-bold text-[15px] tracking-tight text-fg ${
+                  view === 'project' ? 'hidden sm:inline' : ''
+                }`}
+              >
+                FrameScan
+              </span>
             </button>
 
             <span className="text-line-strong hidden sm:inline">/</span>
@@ -382,47 +473,11 @@ const WorkspacePage: React.FC = () => {
             )}
 
             {view === 'project' && (
-              <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
-                <button
-                  type="button"
-                  onClick={goHome}
-                  className={`${btn.ghost} h-8 px-2 text-xs shrink-0`}
-                  title="Tüm Projelere Dön"
-                >
-                  <ArrowLeft className="w-3.5 h-3.5" />
-                  <span className="hidden md:inline">Projeler</span>
-                </button>
-                {projects.length > 0 && (
-                  <select
-                    aria-label="Aktif proje seç"
-                    value={activeProjectId ?? ''}
-                    onChange={(e) => {
-                      const nextId = Number(e.target.value);
-                      if (nextId) openProject(nextId, projectTab);
-                    }}
-                    className="bg-inset border border-line rounded-xl px-2.5 h-8 text-xs font-semibold text-fg max-w-[170px] sm:max-w-[260px] truncate focus:outline-none focus:border-accent cursor-pointer"
-                  >
-                    {activeProjects.length > 0 && (
-                      <optgroup label="Devam Eden Projeler">
-                        {activeProjects.map((p) => (
-                          <option key={p.id} value={p.id}>
-                            {p.name}
-                          </option>
-                        ))}
-                      </optgroup>
-                    )}
-                    {completedProjects.length > 0 && (
-                      <optgroup label="Tamamlanan Projeler">
-                        {completedProjects.map((p) => (
-                          <option key={p.id} value={p.id}>
-                            ✓ {p.name}
-                          </option>
-                        ))}
-                      </optgroup>
-                    )}
-                  </select>
-                )}
-              </div>
+              <ProjectSwitcher
+                projects={projects}
+                activeProjectId={activeProjectId}
+                onSelect={(nextId) => openProject(nextId, projectTab)}
+              />
             )}
 
             {view === 'admin' && (
@@ -433,38 +488,6 @@ const WorkspacePage: React.FC = () => {
           </div>
 
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-            {/* Quick Home Button when not on Home */}
-            {view !== 'home' && (
-              <button type="button" onClick={goHome} className={`${btn.ghost} hidden sm:inline-flex`}>
-                <Home className="w-3.5 h-3.5" /> Ana Sayfa
-              </button>
-            )}
-
-            {/* Quick PDF & Share when inside a project */}
-            {view === 'project' && summary && (
-              <div className="hidden md:flex items-center gap-1.5">
-                <a
-                  href={api.getProjectPDFUrl(summary.project.id)}
-                  target="_blank"
-                  rel="noreferrer"
-                  className={btn.secondary}
-                >
-                  <FileDown className="w-3.5 h-3.5 text-accent" /> PDF
-                </a>
-                <button type="button" onClick={handleShare} className={btn.secondary}>
-                  {copied ? (
-                    <>
-                      <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" /> Kopyalandı
-                    </>
-                  ) : (
-                    <>
-                      <Share2 className="w-3.5 h-3.5 text-fg-muted" /> Paylaş
-                    </>
-                  )}
-                </button>
-              </div>
-            )}
-
             {/* Admin Toggle */}
             {user.role === 'admin' && (
               <button
@@ -477,16 +500,11 @@ const WorkspacePage: React.FC = () => {
               </button>
             )}
 
-            <div className="flex items-center gap-1.5 sm:pl-2.5 sm:ml-1 sm:border-l border-line">
-              <div
-                className="hidden lg:flex items-center gap-2 pr-1"
-                title={`${user.name} (${user.email})`}
-              >
-                <span className="w-7 h-7 rounded-full bg-accent-soft text-accent border border-accent/20 text-[11px] font-bold inline-flex items-center justify-center">
-                  {userInitials(user.name)}
-                </span>
-                <span className="text-xs font-medium text-fg-muted max-w-[120px] truncate">{user.name}</span>
-              </div>
+            <div
+              className={`flex items-center gap-1.5 ${
+                user.role === 'admin' ? 'sm:pl-2.5 sm:ml-1 sm:border-l border-line' : ''
+              }`}
+            >
               <ThemeToggle />
               <button type="button" onClick={handleLogout} title="Çıkış Yap" className={btn.icon}>
                 <LogOut className="w-3.5 h-3.5" />
@@ -571,10 +589,6 @@ const WorkspacePage: React.FC = () => {
                         />
                         {projectCompleted ? 'Tamamlanan' : 'Devam Eden'}
                       </button>
-
-                      <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-inset border border-line text-[11px] font-mono text-fg-muted">
-                        {summary.project.floor_count} Kat
-                      </span>
                     </div>
 
                     <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-fg-muted mt-1.5">
@@ -588,6 +602,9 @@ const WorkspacePage: React.FC = () => {
                           {summary.project.address}
                         </span>
                       )}
+                      <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-inset border border-line text-[11px] font-mono text-fg-muted">
+                        {summary.project.floor_count} Kat
+                      </span>
                     </div>
                   </div>
                 </div>
@@ -596,50 +613,27 @@ const WorkspacePage: React.FC = () => {
               {/* Project Flow Tab Bar */}
               <nav
                 aria-label="Proje akış sekmeleri"
-                className={`${card} p-1.5 flex items-center gap-1.5 overflow-x-auto`}
+                className={`${card} p-1.5 grid grid-cols-4 sm:flex items-center gap-1.5`}
               >
                 {PROJECT_TABS.map((tab) => {
                   const Icon = tab.icon;
                   const active = projectTab === tab.id;
-                  const badge =
-                    tab.id === 'cutting'
-                      ? `${pozVarietyCount}`
-                      : tab.id === 'pricing' && summary.pricing.grand_total_tl > 0
-                      ? `${fmtTL(summary.pricing.grand_total_tl)} ₺`
-                      : null;
 
                   return (
                     <button
                       key={tab.id}
                       type="button"
+                      title={tab.label}
+                      aria-label={tab.label}
                       onClick={() => setProjectTab(tab.id)}
-                      className={`flex-1 min-w-[140px] px-3.5 py-2.5 rounded-xl text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer transition-all whitespace-nowrap ${
+                      className={`sm:flex-1 px-2 sm:px-3.5 py-2.5 rounded-xl text-xs font-semibold flex items-center justify-center sm:gap-2 cursor-pointer transition-all whitespace-nowrap ${
                         active
                           ? 'bg-primary text-primary-fg shadow-xs'
                           : 'text-fg-muted hover:text-fg hover:bg-hover'
                       }`}
                     >
-                      <span
-                        className={`w-5 h-5 rounded-full text-[10px] font-bold inline-flex items-center justify-center shrink-0 ${
-                          active
-                            ? 'bg-white/20 text-primary-fg'
-                            : 'bg-inset border border-line text-fg-subtle'
-                        }`}
-                      >
-                        {tab.step}
-                      </span>
-                      <Icon className="w-3.5 h-3.5 shrink-0" />
+                      <Icon className="w-4 h-4 sm:w-3.5 sm:h-3.5 shrink-0" />
                       <span className="hidden sm:inline">{tab.label}</span>
-                      <span className="sm:hidden">{tab.shortLabel}</span>
-                      {badge && (
-                        <span
-                          className={`hidden xl:inline-block px-1.5 py-0.5 rounded-md text-[10px] font-mono ${
-                            active ? 'bg-white/15 text-primary-fg' : 'bg-inset border border-line text-fg-muted'
-                          }`}
-                        >
-                          {badge}
-                        </span>
-                      )}
                     </button>
                   );
                 })}
@@ -649,22 +643,24 @@ const WorkspacePage: React.FC = () => {
               {projectTab === 'design' && (
                 <section className="space-y-4">
                   <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div className="inline-flex items-center gap-1 bg-surface border border-line p-1 rounded-xl shadow-2xs">
+                    <div className="w-full sm:w-auto grid grid-cols-2 sm:inline-flex items-center gap-1 bg-surface border border-line p-1 rounded-xl shadow-2xs">
                       {([
-                        { mode: '2d', icon: Layers, text: '2D Teknik Cephe' },
-                        { mode: '3d', icon: Box, text: '3D Bina Önizleme' },
-                      ] as const).map(({ mode, icon: Icon, text }) => (
+                        { mode: '2d', icon: Layers, text: '2D Teknik Cephe', shortText: '2D Cephe' },
+                        { mode: '3d', icon: Box, text: '3D Bina Önizleme', shortText: '3D Bina' },
+                      ] as const).map(({ mode, icon: Icon, text, shortText }) => (
                         <button
                           key={mode}
                           type="button"
                           onClick={() => setViewMode(mode)}
-                          className={`px-3.5 h-8 rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-all ${
+                          className={`px-2.5 sm:px-3.5 h-8 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer transition-all whitespace-nowrap ${
                             viewMode === mode
                               ? 'bg-primary text-primary-fg shadow-xs'
                               : 'text-fg-muted hover:text-fg hover:bg-hover'
                           }`}
                         >
-                          <Icon className="w-3.5 h-3.5" /> {text}
+                          <Icon className="w-3.5 h-3.5 shrink-0" />
+                          <span className="hidden sm:inline">{text}</span>
+                          <span className="sm:hidden">{shortText}</span>
                         </button>
                       ))}
                     </div>
@@ -692,6 +688,7 @@ const WorkspacePage: React.FC = () => {
                         <FacadeVisualizer
                           floorCount={summary.project.floor_count}
                           windows={summary.windows}
+                          extraTemplates={draftTemplates}
                           activeFacade={activeFacade}
                           onFacadeChange={setActiveFacade}
                           selectedWindowId={selectedWindow?.id ?? null}
@@ -720,10 +717,6 @@ const WorkspacePage: React.FC = () => {
                           });
                           if (ok) await handleDeleteWindow(id);
                         }}
-                        onCopy={(w) => {
-                          setCopySource(w);
-                          setShowWindowModal(true);
-                        }}
                       />
                     </div>
                   </div>
@@ -732,7 +725,7 @@ const WorkspacePage: React.FC = () => {
 
               {/* TAB 2: CAM KESİM & POZLAR */}
               {projectTab === 'cutting' && (
-                <section className="space-y-4">
+                <section>
                   <GlassSummaryTable
                     summary={summary}
                     selectedWindowId={selectedWindow?.id ?? null}
@@ -741,29 +734,6 @@ const WorkspacePage: React.FC = () => {
                       setSelectedWindow(w);
                     }}
                   />
-                  {selectedWindow && (
-                    <div className="space-y-2">
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-semibold text-fg-muted">
-                          Seçili Poz Detayı ({selectedWindow.label})
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => setProjectTab('design')}
-                          className={`${btn.ghost} h-7.5 text-accent hover:bg-accent-soft`}
-                        >
-                          Cephede Göster <ArrowRight className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                      <WindowDetailPanel
-                        windowItem={selectedWindow}
-                        onCopy={(w) => {
-                          setCopySource(w);
-                          setShowWindowModal(true);
-                        }}
-                      />
-                    </div>
-                  )}
                 </section>
               )}
 
@@ -779,180 +749,174 @@ const WorkspacePage: React.FC = () => {
 
               {/* TAB 4: PAYLAŞIM & TESLİM */}
               {projectTab === 'delivery' && (
-                <section className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-                  {/* Status Card */}
-                  <div className={`${card} p-5 flex flex-col justify-between gap-4`}>
-                    <div>
-                      <div className="flex items-center gap-2.5">
-                        <span
-                          className={`w-9 h-9 rounded-xl inline-flex items-center justify-center ${
-                            projectCompleted
-                              ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
-                              : 'bg-accent-soft text-accent'
-                          }`}
-                        >
-                          {projectCompleted ? (
-                            <CheckCircle2 className="w-5 h-5" />
-                          ) : (
-                            <Clock className="w-5 h-5" />
-                          )}
+                <section className="max-w-3xl mx-auto">
+                  <div className={`${card} overflow-hidden divide-y divide-line`}>
+                    {/* Compact Project Totals Strip */}
+                    <div className="grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-line bg-inset/35">
+                      <div className="px-6 py-4">
+                        <div className="text-[11px] font-medium text-fg-subtle">Toplam Profil</div>
+                        <div className="text-base font-bold font-mono tabular-nums text-fg mt-0.5">
+                          {fmtTL(summary.pricing.total_profile_mtul)}{' '}
+                          <span className="text-xs font-normal text-fg-subtle">mtül</span>
+                        </div>
+                      </div>
+                      <div className="px-6 py-4">
+                        <div className="text-[11px] font-medium text-fg-subtle">Toplam Net Cam</div>
+                        <div className="text-base font-bold font-mono tabular-nums text-fg mt-0.5">
+                          {fmtM2(summary.total_glass_area_m2)}{' '}
+                          <span className="text-xs font-normal text-fg-subtle">m²</span>
+                        </div>
+                      </div>
+                      <div className="px-6 py-4">
+                        <div className="text-[11px] font-medium text-fg-subtle">Genel Toplam (KDV Dahil)</div>
+                        <div className="text-base font-bold font-mono tabular-nums text-accent mt-0.5">
+                          {fmtTL(summary.pricing.grand_total_tl)}{' '}
+                          <span className="text-xs font-semibold">TL</span>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Row 1: PDF Report */}
+                    <div className="px-6 py-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                      <div className="flex items-start gap-3.5 min-w-0">
+                        <span className="hidden sm:inline-flex w-9 h-9 rounded-xl bg-inset border border-line text-fg-muted items-center justify-center shrink-0 mt-0.5">
+                          <FileDown className="w-4 h-4" />
                         </span>
-                        <div>
-                          <h3 className="text-sm font-bold text-fg">Proje Durumu</h3>
-                          <p className="text-xs text-fg-muted">
-                            {projectCompleted ? 'Tamamlanan olarak işaretli' : 'Şu an devam ediyor'}
+                        <div className="min-w-0">
+                          <h3 className="text-sm font-semibold text-fg">Teknik PDF Kesim Raporu</h3>
+                          <p className="text-xs text-fg-muted mt-0.5">
+                            <span className="hidden sm:inline">
+                              Üretim ve müşteri sunumu için cam kesim ölçüleri ve teklif özeti
+                            </span>
+                            <span className="sm:hidden">Kesim ölçüleri ve teklif özeti</span>
                           </p>
                         </div>
                       </div>
-                      <p className="text-xs text-fg-muted mt-3 leading-relaxed">
-                        Ölçü ve teklif süreci bittiğinde projeyi tamamlandı olarak işaretleyip ana sayfadaki{' '}
-                        <b className="text-fg">Tamamlanan</b> sekmesine taşıyabilirsiniz.
-                      </p>
+                      <a
+                        href={api.getProjectPDFUrl(summary.project.id)}
+                        target="_blank"
+                        rel="noreferrer"
+                        className={`${btn.primary} shrink-0`}
+                      >
+                        <FileDown className="w-3.5 h-3.5" /> PDF İndir
+                      </a>
                     </div>
-                    <button
-                      type="button"
-                      disabled={statusBusy}
-                      onClick={() =>
-                        void handleToggleProjectStatus(
-                          summary.project,
-                          projectCompleted ? 'active' : 'completed'
-                        )
-                      }
-                      className={projectCompleted ? btn.secondary : `${btn.accent} bg-emerald-600 hover:bg-emerald-700`}
-                    >
-                      {projectCompleted ? (
-                        <>
-                          <RotateCcw className="w-3.5 h-3.5" /> Devam Edene Al
-                        </>
-                      ) : (
-                        <>
-                          <Check className="w-3.5 h-3.5" /> Projeyi Tamamlandı İşaretle
-                        </>
-                      )}
-                    </button>
-                  </div>
 
-                  {/* PDF Report Card */}
-                  <div className={`${card} p-5 flex flex-col justify-between gap-4`}>
-                    <div>
-                      <div className="flex items-center gap-2.5">
-                        <span className="w-9 h-9 rounded-xl bg-accent-soft text-accent inline-flex items-center justify-center">
-                          <FileDown className="w-5 h-5" />
+                    {/* Row 2: Shareable Client Link */}
+                    <div className="px-6 py-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                      <div className="flex items-start gap-3.5 min-w-0 flex-1">
+                        <span className="hidden sm:inline-flex w-9 h-9 rounded-xl bg-inset border border-line text-fg-muted items-center justify-center shrink-0 mt-0.5">
+                          <Share2 className="w-4 h-4" />
                         </span>
-                        <div>
-                          <h3 className="text-sm font-bold text-fg">Teknik PDF Kesim Raporu</h3>
-                          <p className="text-xs text-fg-muted">Üretim ve müşteri sunumu için hazır</p>
+                        <div className="min-w-0 flex-1">
+                          <h3 className="text-sm font-semibold text-fg">Canlı Müşteri Rapor Linki</h3>
+                          <p className="text-xs text-fg-muted mt-0.5">
+                            <span className="hidden sm:inline">
+                              Giriş gerektirmeyen salt-okunur 3D önizleme, cam ölçüleri ve teklif görünümü
+                            </span>
+                            <span className="sm:hidden">Girişsiz 3D ve teklif paylaşımı</span>
+                          </p>
                         </div>
                       </div>
-                      <div className="mt-3 p-3 rounded-xl bg-inset border border-line text-xs space-y-1">
-                        <div className="flex justify-between">
-                          <span className="text-fg-muted">Toplam PVC Profil</span>
-                          <span className="font-mono font-semibold text-fg">
-                            {fmtTL(summary.pricing.total_profile_mtul)} mtül
-                          </span>
-                        </div>
-                        <div className="flex justify-between">
-                          <span className="text-fg-muted">Toplam Net Cam</span>
-                          <span className="font-mono font-semibold text-fg">
-                            {fmtM2(summary.total_glass_area_m2)} m²
-                          </span>
-                        </div>
-                        <div className="flex justify-between pt-1 border-t border-line">
-                          <span className="text-fg-muted">Genel Toplam (KDV Dahil)</span>
-                          <span className="font-mono font-bold text-accent">
-                            {fmtTL(summary.pricing.grand_total_tl)} TL
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-                    <a
-                      href={api.getProjectPDFUrl(summary.project.id)}
-                      target="_blank"
-                      rel="noreferrer"
-                      className={btn.accent}
-                    >
-                      <FileDown className="w-4 h-4" /> PDF Raporu İndir
-                    </a>
-                  </div>
-
-                  {/* Shareable Client Link Card */}
-                  <div className={`${card} p-5 flex flex-col justify-between gap-4`}>
-                    <div>
-                      <div className="flex items-center gap-2.5">
-                        <span className="w-9 h-9 rounded-xl bg-inset border border-line text-fg-muted inline-flex items-center justify-center">
-                          <Share2 className="w-5 h-5" />
-                        </span>
-                        <div>
-                          <h3 className="text-sm font-bold text-fg">Canlı Müşteri Rapor Linki</h3>
-                          <p className="text-xs text-fg-muted">Giriş gerektirmeyen salt-okunur görünüm</p>
-                        </div>
-                      </div>
-                      <p className="text-xs text-fg-muted mt-3 leading-relaxed">
-                        Müşteriniz 3D bina önizlemesini, cam ölçülerini ve teklif tablosunu canlı olarak inceleyebilir.
-                      </p>
-                      {shareUrl && (
-                        <code className="block mt-3 truncate bg-inset border border-line px-2.5 py-2 rounded-lg text-fg font-mono text-[11px]">
-                          {shareUrl}
-                        </code>
-                      )}
-                    </div>
-
-                    <div className="flex items-center gap-2">
-                      <button type="button" onClick={handleShare} className={`${btn.secondary} flex-1`}>
-                        {copied ? (
+                      <div
+                        className={`${
+                          shareUrl ? 'grid grid-cols-2' : 'flex'
+                        } sm:flex items-center gap-2 w-full sm:w-auto shrink-0`}
+                      >
+                        {shareUrl ? (
                           <>
-                            <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" /> Kopyalandı
+                            <button
+                              type="button"
+                              onClick={handleShare}
+                              title={copied ? 'Kopyalandı' : 'Linki Kopyala'}
+                              aria-label="Linki Kopyala"
+                              className={`${btn.secondary} w-full sm:w-8.5 sm:px-0 sm:shadow-none sm:bg-surface/60 sm:text-fg-muted`}
+                            >
+                              {copied ? (
+                                <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                              ) : (
+                                <Copy className="w-3.5 h-3.5" />
+                              )}
+                              <span className="sm:hidden">{copied ? 'Kopyalandı' : 'Kopyala'}</span>
+                            </button>
+                            <a
+                              href={shareUrl}
+                              target="_blank"
+                              rel="noreferrer"
+                              className={`${btn.secondary} w-full sm:w-auto`}
+                            >
+                              Aç <ExternalLink className="w-3.5 h-3.5" />
+                            </a>
+                          </>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={handleShare}
+                            className={`${btn.secondary} w-full sm:w-auto`}
+                          >
+                            <Share2 className="w-3.5 h-3.5" /> Link Oluştur
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Row 3: Project Status */}
+                    <div className="px-6 py-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                      <div className="flex items-start gap-3.5 min-w-0">
+                        <span
+                          className={`hidden sm:inline-flex w-9 h-9 rounded-xl border items-center justify-center shrink-0 mt-0.5 ${
+                            projectCompleted
+                              ? 'bg-emerald-500/10 border-emerald-500/25 text-emerald-600 dark:text-emerald-400'
+                              : 'bg-inset border-line text-fg-muted'
+                          }`}
+                        >
+                          {projectCompleted ? (
+                            <CheckCircle2 className="w-4 h-4" />
+                          ) : (
+                            <Clock className="w-4 h-4" />
+                          )}
+                        </span>
+                        <div className="min-w-0">
+                          <h3 className="text-sm font-semibold text-fg">Proje Durumu</h3>
+                          <p className="text-xs text-fg-muted mt-0.5">
+                            <span className="hidden sm:inline">
+                              {projectCompleted
+                                ? 'Tamamlanan projeler listesinde yer alıyor'
+                                : 'Şu an devam ediyor; süreç bittiğinde tamamlandı olarak işaretleyebilirsiniz'}
+                            </span>
+                            <span className="sm:hidden">
+                              {projectCompleted
+                                ? 'Tamamlandı olarak işaretli'
+                                : 'Proje devam ediyor'}
+                            </span>
+                          </p>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={statusBusy}
+                        onClick={() =>
+                          void handleToggleProjectStatus(
+                            summary.project,
+                            projectCompleted ? 'active' : 'completed'
+                          )
+                        }
+                        className={`${btn.secondary} shrink-0`}
+                      >
+                        {projectCompleted ? (
+                          <>
+                            <RotateCcw className="w-3.5 h-3.5" /> Devam Edene Al
                           </>
                         ) : (
                           <>
-                            <Share2 className="w-3.5 h-3.5" /> {shareUrl ? 'Linki Kopyala' : 'Link Oluştur'}
+                            <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" /> Tamamlandı İşaretle
                           </>
                         )}
                       </button>
-                      {shareUrl && (
-                        <a href={shareUrl} target="_blank" rel="noreferrer" className={btn.secondary}>
-                          Aç <ExternalLink className="w-3.5 h-3.5" />
-                        </a>
-                      )}
                     </div>
                   </div>
                 </section>
               )}
-
-              {/* Step Flow Footer Navigation */}
-              <div className="flex items-center justify-between pt-2">
-                {prevTab ? (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setProjectTab(prevTab.id);
-                      window.scrollTo({ top: 0, behavior: 'smooth' });
-                    }}
-                    className={btn.secondary}
-                  >
-                    <ArrowLeft className="w-3.5 h-3.5" />
-                    <span>{prevTab.step}. {prevTab.label}</span>
-                  </button>
-                ) : (
-                  <button type="button" onClick={goHome} className={btn.ghost}>
-                    <ArrowLeft className="w-3.5 h-3.5" /> Ana Sayfa
-                  </button>
-                )}
-
-                {nextTab && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setProjectTab(nextTab.id);
-                      window.scrollTo({ top: 0, behavior: 'smooth' });
-                    }}
-                    className={btn.primary}
-                  >
-                    <span>Sonraki: {nextTab.step}. {nextTab.label}</span>
-                    <ArrowRight className="w-3.5 h-3.5" />
-                  </button>
-                )}
-              </div>
             </div>
           )
         )}
@@ -960,7 +924,6 @@ const WorkspacePage: React.FC = () => {
 
       {showNewProjectModal && (
         <NewProjectModal
-          profiles={profiles}
           onClose={() => setShowNewProjectModal(false)}
           onCreate={handleCreateProject}
         />
@@ -968,18 +931,12 @@ const WorkspacePage: React.FC = () => {
 
       {showWindowModal && summary && (
         <WindowFormModal
-          floorCount={summary.project.floor_count}
           profiles={profiles}
           defaultFacade={activeFacade}
           nextLabel={nextWindowLabel}
-          existingWindows={summary.windows}
           defaultProfileId={summary.project.default_profile_id ?? null}
           defaultColor={summary.project.default_color || DEFAULT_COLOR_CODE}
-          initialSource={copySource}
-          onClose={() => {
-            setShowWindowModal(false);
-            setCopySource(null);
-          }}
+          onClose={() => setShowWindowModal(false)}
           onSubmit={handleAddWindow}
         />
       )}

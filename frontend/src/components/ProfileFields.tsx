@@ -1,7 +1,7 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import type { PVCProfile } from '../types';
 import { PROFILE_COLORS } from '../types';
-import { field } from '../ui';
+import { CustomSelect, type SelectOption } from './CustomSelect';
 
 export const profileLabel = (p?: PVCProfile | null) => (p ? `${p.brand} ${p.model}` : 'Seçilmedi');
 
@@ -21,27 +21,50 @@ export const ProfileSelect: React.FC<ProfileSelectProps> = ({
   value,
   onChange,
   allowEmpty = false,
-  className = field,
+  className = '',
   id,
 }) => {
-  const pvc = profiles.filter((p) => p.material !== 'Alüminyum');
-  const alu = profiles.filter((p) => p.material === 'Alüminyum');
-  const option = (p: PVCProfile) => (
-    <option key={p.id} value={p.id}>
-      {p.brand} {p.model} · {p.system_depth_mm} mm · {p.glass_thickness}
-    </option>
-  );
+  const options = useMemo<SelectOption<string>[]>(() => {
+    const list: SelectOption<string>[] = [];
+    if (allowEmpty) {
+      list.push({
+        value: '',
+        label: 'Her pencerede seçilsin',
+        description: 'Varsayılan profil atanmaz',
+      });
+    }
+    const pvc = profiles.filter((p) => p.material !== 'Alüminyum');
+    const alu = profiles.filter((p) => p.material === 'Alüminyum');
+    for (const p of pvc) {
+      list.push({
+        value: String(p.id),
+        label: `${p.brand} ${p.model}`,
+        description: `${p.system_depth_mm} mm · ${p.glass_thickness}`,
+        group: 'PVC',
+        dotClassName: 'bg-accent',
+      });
+    }
+    for (const p of alu) {
+      list.push({
+        value: String(p.id),
+        label: `${p.brand} ${p.model}`,
+        description: `${p.system_depth_mm} mm · ${p.glass_thickness}`,
+        group: 'Alüminyum',
+        dotClassName: 'bg-amber-500',
+      });
+    }
+    return list;
+  }, [profiles, allowEmpty]);
+
   return (
-    <select
+    <CustomSelect
       id={id}
-      value={value ?? ''}
-      onChange={(e) => onChange(e.target.value ? Number(e.target.value) : null)}
+      options={options}
+      value={value !== null ? String(value) : ''}
+      onChange={(next) => onChange(next ? Number(next) : null)}
+      placeholder="Profil serisi seçin..."
       className={className}
-    >
-      {allowEmpty && <option value="">Her pencerede seçilsin</option>}
-      {pvc.length > 0 && <optgroup label="PVC">{pvc.map(option)}</optgroup>}
-      {alu.length > 0 && <optgroup label="Alüminyum">{alu.map(option)}</optgroup>}
-    </select>
+    />
   );
 };
 

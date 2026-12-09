@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { api } from '../api/client';
 import { btn } from '../ui';
+import { CustomSelect } from './CustomSelect';
 import { useConfirm } from './ConfirmDialog';
 import type { AdminOverview, User } from '../types';
 
@@ -251,14 +252,15 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               required
               className="bg-surface border border-line-strong rounded-lg px-3 py-1.5 text-xs text-fg"
             />
-            <select
+            <CustomSelect
+              size="sm"
               value={newRole}
-              onChange={(e) => setNewRole(e.target.value as 'user' | 'admin')}
-              className="bg-surface border border-line-strong rounded-lg px-3 py-1.5 text-xs text-fg"
-            >
-              <option value="user">Kullanıcı (User)</option>
-              <option value="admin">Yönetici (Admin)</option>
-            </select>
+              onChange={(val) => setNewRole(val as 'user' | 'admin')}
+              options={[
+                { value: 'user', label: 'Kullanıcı (User)' },
+                { value: 'admin', label: 'Yönetici (Admin)' },
+              ]}
+            />
             <button
               type="submit"
               className={btn.primary}
@@ -369,20 +371,19 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               />
             </div>
 
-            <select
-              value={selectedUserId}
-              onChange={(e) =>
-                setSelectedUserId(e.target.value === 'all' ? 'all' : Number(e.target.value))
-              }
-              className="bg-inset border border-line-strong rounded-lg px-2.5 py-1.5 text-xs text-fg"
-            >
-              <option value="all">Tüm Kullanıcılar</option>
-              {data.users.map((u) => (
-                <option key={u.id} value={u.id}>
-                  {u.name} ({u.project_count})
-                </option>
-              ))}
-            </select>
+            <CustomSelect
+              size="sm"
+              value={selectedUserId === 'all' ? 'all' : String(selectedUserId)}
+              onChange={(val) => setSelectedUserId(val === 'all' ? 'all' : Number(val))}
+              className="w-auto min-w-[165px] bg-inset"
+              options={[
+                { value: 'all', label: 'Tüm Kullanıcılar' },
+                ...data.users.map((u) => ({
+                  value: String(u.id),
+                  label: `${u.name} (${u.project_count})`,
+                })),
+              ]}
+            />
           </div>
         </div>
 

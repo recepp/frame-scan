@@ -11,6 +11,7 @@ import {
 } from '../types';
 import { btn, field, label as labelCls } from '../ui';
 import { ColorSwatches, ProfileSelect } from './ProfileFields';
+import { CustomSelect } from './CustomSelect';
 
 type BayType = 'fixed' | 'single_casement' | 'tilt_turn' | 'vasistas';
 
@@ -227,7 +228,7 @@ export const WindowFormModal: React.FC<WindowFormModalProps> = ({
           )}
 
           <div className="grid grid-cols-2 gap-3">
-            <div>
+            <div className="flex flex-col justify-between">
               <label className={labelCls}>Boşluk Eni (mm)</label>
               <input
                 type="number"
@@ -239,7 +240,7 @@ export const WindowFormModal: React.FC<WindowFormModalProps> = ({
                 className={field}
               />
             </div>
-            <div>
+            <div className="flex flex-col justify-between">
               <label className={labelCls}>Boşluk Boyu (mm)</label>
               <input
                 type="number"
@@ -299,10 +300,10 @@ export const WindowFormModal: React.FC<WindowFormModalProps> = ({
           <div>
             <div>
               <label className={labelCls}>Açılım Tipi</label>
-              <select
+              <CustomSelect
+                options={OPENING_OPTIONS}
                 value={openingType}
-                onChange={(e) => {
-                  const next = e.target.value as OpeningType;
+                onChange={(next) => {
                   setOpeningType(next);
                   const nextPreset = PRESET_SASHES[next];
                   if (nextPreset) setSashTypes(nextPreset.defaults);
@@ -337,14 +338,7 @@ export const WindowFormModal: React.FC<WindowFormModalProps> = ({
                     setUseCustomGrid(false);
                   }
                 }}
-                className={field}
-              >
-                {OPENING_OPTIONS.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </option>
-                ))}
-              </select>
+              />
             </div>
           </div>
 

@@ -278,3 +278,62 @@ export const PRESET_SASHES: Partial<Record<OpeningType, { names: string[]; defau
   french_single: { names: ['Üst Kanat'], defaults: ['tilt_turn'] },
   french_triple: { names: ['Üst Orta Kanat'], defaults: ['single_casement'] },
 };
+
+/** Body of POST /api/projects/{id}/windows. */
+export interface NewWindowPayload {
+  label: string;
+  floor: number;
+  facade: Facade;
+  axis_index: number;
+  opening_width_mm: number;
+  opening_height_mm: number;
+  profile_id: number;
+  opening_type: OpeningType;
+  column_count?: number;
+  lower_transom_mm?: number;
+  bay_config?: string;
+  hinge_side: string;
+  color: string;
+  sash_types?: string;
+  quantity: number;
+}
+
+/** A spot on the building: facade, floor (0 = zemin) and axis (1-based). */
+export interface FacadeCell {
+  facade: Facade;
+  floor: number;
+  axis_index: number;
+}
+
+/** Highest axis a window can be placed on. Keep in sync with validateWindowBounds in the backend. */
+export const MAX_AXIS_INDEX = 12;
+
+/** Copies a poz (everything but its position) to a new spot. */
+export function payloadFromTemplate(tpl: WindowItem, cell: FacadeCell): NewWindowPayload {
+  return {
+    label: tpl.label,
+    facade: cell.facade,
+    floor: cell.floor,
+    axis_index: cell.axis_index,
+    opening_width_mm: tpl.opening_width_mm,
+    opening_height_mm: tpl.opening_height_mm,
+    profile_id: tpl.profile_id,
+    opening_type: tpl.opening_type,
+    column_count: tpl.column_count,
+    lower_transom_mm: tpl.lower_transom_mm,
+    bay_config: tpl.bay_config,
+    hinge_side: tpl.hinge_side,
+    color: tpl.color || DEFAULT_COLOR_CODE,
+    sash_types: tpl.sash_types,
+    quantity: 1,
+  };
+}
+
+/** One template window per poz code (the first window using it), sorted by code. */
+export function pozTemplatesOf<T extends WindowItem>(windows: T[]): T[] {
+  const seen = new Map<string, T>();
+  for (const w of windows) {
+    if (!seen.has(w.label)) seen.set(w.label, w);
+  }
+  return [...seen.values()].sort((a, b) => a.label.localeCompare(b.label, 'tr', { numeric: true }));
+}

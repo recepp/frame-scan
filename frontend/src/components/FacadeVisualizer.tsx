@@ -1,7 +1,8 @@
-import React from 'react';
-import { Plus } from 'lucide-react';
-import type { Facade, OpeningType, WindowWithCalc } from '../types';
-import { FACADES, profileColor } from '../types';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { MousePointerClick, Plus, X } from 'lucide-react';
+import type { Facade, FacadeCell, OpeningType, WindowWithCalc } from '../types';
+import { FACADES, MAX_AXIS_INDEX, pozTemplatesOf, profileColor } from '../types';
+import { PozPalette } from './PozPalette';
 
 interface FacadeVisualizerProps {
   floorCount: number;
@@ -11,7 +12,16 @@ interface FacadeVisualizerProps {
   selectedWindowId: number | null;
   onSelectWindow: (win: WindowWithCalc) => void;
   onAddWindow?: () => void;
+  /**
+   * Places a copy of a poz on a cell. When given, a poz palette is shown next to the drawing:
+   * drag a poz onto a cell, or click it and then click cells. Returns the created window.
+   */
+  onPlaceWindow?: (template: WindowWithCalc, cell: FacadeCell) => Promise<WindowWithCalc>;
+  /** Removes a window just placed (the "Geri al" action). */
+  onUndoPlace?: (windowId: number) => Promise<void>;
 }
+
+const floorName = (f: number) => (f === 0 ? 'Zemin' : `${f}. Kat`);
 
 export const FacadeVisualizer: React.FC<FacadeVisualizerProps> = ({
   floorCount,
@@ -21,14 +31,50 @@ export const FacadeVisualizer: React.FC<FacadeVisualizerProps> = ({
   selectedWindowId,
   onSelectWindow,
   onAddWindow,
+  onPlaceWindow,
+  onUndoPlace,
 }) => {
   const facadeWindows = windows.filter((w) => w.facade === activeFacade);
+  const editable = !!onPlaceWindow;
 
-  // Determine how many axes (columns) to draw on this elevation
-  const maxAxis = Math.max(
-    4,
-    ...facadeWindows.map((w) => w.axis_index)
-  );
+  // Placement: a poz is "armed" by clicking it in the palette, or being dragged.
+  const [armedLabel, setArmedLabel] = useState<string | null>(null);
+  const [dragLabel, setDragLabel] = useState<string | null>(null);
+  const [hoverCell, setHoverCell] = useState<{ floor: number; axis: number } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState<{ text: string; undoId?: number; error?: boolean } | null>(null);
+  const svgRef = useRef<SVGSVGElement | null>(null);
+
+  const templates = useMemo(() => pozTemplatesOf(windows), [windows]);
+  const pozCounts = useMemo(() => {
+    const c: Record<string, number> = {};
+    for (const w of windows) c[w.label] = (c[w.label] ?? 0) + w.quantity;
+    return c;
+  }, [windows]);
+  const placingLabel = dragLabel ?? armedLabel;
+  const placingTemplate = templates.find((t) => t.label === placingLabel) ?? null;
+  const placing = editable && !!placingTemplate;
+
+  // Leave placement mode with Esc.
+  useEffect(() => {
+    if (!armedLabel) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setArmedLabel(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [armedLabel]);
+
+  // Notices fade after a few seconds.
+  useEffect(() => {
+    if (!notice) return;
+    const t = window.setTimeout(() => setNotice(null), notice.undoId ? 6000 : 3500);
+    return () => window.clearTimeout(t);
+  }, [notice]);
+
+  // Determine how many axes (columns) to draw on this elevation; while placing, one empty axis more.
+  const usedAxis = Math.max(4, ...facadeWindows.map((w) => w.axis_index));
+  const maxAxis = placing ? Math.min(MAX_AXIS_INDEX, usedAxis + 1) : usedAxis;
   const floors = Math.max(1, floorCount);
 
   const marginLeft = 78;
@@ -54,6 +100,56 @@ export const FacadeVisualizer: React.FC<FacadeVisualizerProps> = ({
   // Scale factor: 1000mm -> ~52px, clamped nicely to fit inside each floor/axis cell
   const pxPerMM = 0.052;
 
+  const occupantOf = (floor: number, axis: number) =>
+    facadeWindows.find((w) => w.floor === floor && w.axis_index === axis) ?? null;
+
+  /** Floor/axis cell under a screen point, or null outside the building. */
+  const cellAt = (clientX: number, clientY: number) => {
+    const svg = svgRef.current;
+    const ctm = svg?.getScreenCTM();
+    if (!svg || !ctm) return null;
+    const pt = svg.createSVGPoint();
+    pt.x = clientX;
+    pt.y = clientY;
+    const p = pt.matrixTransform(ctm.inverse());
+    const col = Math.floor((p.x - marginLeft) / colWidth);
+    const row = Math.floor((p.y - marginTop) / floorHeight);
+    if (col < 0 || col >= maxAxis || row < 0 || row >= floors) return null;
+    return { floor: floors - 1 - row, axis: col + 1 };
+  };
+
+  const place = async (label: string, cell: { floor: number; axis: number }) => {
+    const tpl = templates.find((t) => t.label === label);
+    if (!tpl || !onPlaceWindow || busy) return;
+    const where = `${activeFacade} · ${floorName(cell.floor)} · A${cell.axis}`;
+    const occupant = occupantOf(cell.floor, cell.axis);
+    if (occupant) {
+      setNotice({ text: `${where} dolu (${occupant.label}).`, error: true });
+      return;
+    }
+    setBusy(true);
+    try {
+      const created = await onPlaceWindow(tpl, { facade: activeFacade, floor: cell.floor, axis_index: cell.axis });
+      setNotice({ text: `${label} → ${where} eklendi.`, undoId: created.id });
+    } catch (err) {
+      setNotice({ text: err instanceof Error ? err.message : 'Pencere eklenemedi', error: true });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const undo = async (id: number) => {
+    if (!onUndoPlace) return;
+    setNotice(null);
+    try {
+      await onUndoPlace(id);
+    } catch (err) {
+      setNotice({ text: err instanceof Error ? err.message : 'Geri alınamadı', error: true });
+    }
+  };
+
+  const hoverOccupant = hoverCell ? occupantOf(hoverCell.floor, hoverCell.axis) : null;
+
   return (
     <div className="bg-surface border border-line rounded-xl overflow-hidden flex flex-col">
       {/* Facade Toolbar */}
@@ -63,7 +159,9 @@ export const FacadeVisualizer: React.FC<FacadeVisualizerProps> = ({
             İnşaat Cephe & Kat Modeli
           </h2>
           <p className="text-xs text-fg-muted">
-            Kesit detayı ve net cam formülünü incelemek için pencereye tıklayın
+            {editable
+              ? 'Pozu cepheye sürükleyip bırakın ya da poza tıklayıp boş hücrelere tıklayın'
+              : 'Kesit detayı ve net cam formülünü incelemek için pencereye tıklayın'}
           </p>
         </div>
 
@@ -97,7 +195,7 @@ export const FacadeVisualizer: React.FC<FacadeVisualizerProps> = ({
             })}
           </div>
 
-          {onAddWindow && (
+          {onAddWindow && !editable && (
             <button
               type="button"
               onClick={onAddWindow}
@@ -109,13 +207,113 @@ export const FacadeVisualizer: React.FC<FacadeVisualizerProps> = ({
         </div>
       </div>
 
+      <div className="flex flex-col md:flex-row min-w-0">
+      {editable && (
+        <aside className="md:w-48 shrink-0 border-b md:border-b-0 md:border-r border-line bg-surface md:p-3">
+          <div className="hidden md:block text-[11px] font-medium uppercase tracking-[0.06em] text-fg-subtle mb-2">
+            Pozlar
+          </div>
+          <PozPalette
+            templates={templates}
+            counts={pozCounts}
+            armedLabel={armedLabel}
+            onArm={(label) => {
+              setArmedLabel(label);
+              setHoverCell(null);
+            }}
+            onDragStart={(label) => setDragLabel(label)}
+            onDragEnd={() => {
+              setDragLabel(null);
+              setHoverCell(null);
+            }}
+            onNewPoz={onAddWindow}
+          />
+        </aside>
+      )}
+
       {/* Architectural SVG Elevation */}
-      <div className="p-4 overflow-x-auto bg-[var(--draw-bg)] flex justify-center">
+      <div className="relative flex-1 min-w-0 p-4 overflow-x-auto bg-[var(--draw-bg)] flex justify-center">
+        {armedLabel && placingTemplate && (
+          <div className="absolute top-2 left-1/2 -translate-x-1/2 z-10 flex items-center gap-2 pl-3 pr-1 h-8 rounded-full bg-primary text-primary-fg text-xs shadow-md whitespace-nowrap">
+            <MousePointerClick className="w-3.5 h-3.5" />
+            <span>
+              <b>{armedLabel}</b> yerleştiriliyor · boş hücreye tıklayın
+            </span>
+            <button
+              type="button"
+              onClick={() => setArmedLabel(null)}
+              title="Bitir (Esc)"
+              className="w-6 h-6 inline-flex items-center justify-center rounded-full hover:bg-white/15 cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
+
+        {notice && (
+          <div
+            role="status"
+            className={`absolute bottom-3 left-1/2 -translate-x-1/2 z-10 flex items-center gap-3 px-3 h-9 rounded-lg border text-xs shadow-md whitespace-nowrap ${
+              notice.error
+                ? 'bg-surface border-red-500/40 text-red-700 dark:text-red-300'
+                : 'bg-surface border-line text-fg'
+            }`}
+          >
+            <span>{notice.text}</span>
+            {notice.undoId && onUndoPlace && (
+              <button
+                type="button"
+                onClick={() => undo(notice.undoId!)}
+                className="font-semibold text-accent hover:underline cursor-pointer"
+              >
+                Geri al
+              </button>
+            )}
+          </div>
+        )}
+
         <svg
+          ref={svgRef}
           viewBox={`0 0 ${svgW} ${svgH}`}
-          className="w-full max-w-[920px] h-auto select-none"
+          className={`w-full max-w-[920px] h-auto select-none ${placing ? 'cursor-crosshair' : ''}`}
           role="img"
           aria-label={`${activeFacade} Cephesi İnşaat Modeli`}
+          onMouseMove={armedLabel ? (e) => setHoverCell(cellAt(e.clientX, e.clientY)) : undefined}
+          onMouseLeave={armedLabel ? () => setHoverCell(null) : undefined}
+          onClick={
+            armedLabel
+              ? (e) => {
+                  const cell = cellAt(e.clientX, e.clientY);
+                  if (cell) void place(armedLabel, cell);
+                }
+              : undefined
+          }
+          onDragOver={
+            editable
+              ? (e) => {
+                  if (!dragLabel) return;
+                  const cell = cellAt(e.clientX, e.clientY);
+                  setHoverCell(cell);
+                  if (cell && !occupantOf(cell.floor, cell.axis)) {
+                    e.preventDefault();
+                    e.dataTransfer.dropEffect = 'copy';
+                  }
+                }
+              : undefined
+          }
+          onDragLeave={editable ? () => setHoverCell(null) : undefined}
+          onDrop={
+            editable
+              ? (e) => {
+                  e.preventDefault();
+                  const label = dragLabel ?? e.dataTransfer.getData('text/plain');
+                  const cell = cellAt(e.clientX, e.clientY);
+                  setDragLabel(null);
+                  setHoverCell(null);
+                  if (label && cell) void place(label, cell);
+                }
+              : undefined
+          }
         >
           <defs>
             <linearGradient id="glassGrad" x1="0" y1="0" x2="1" y2="1">
@@ -303,8 +501,8 @@ export const FacadeVisualizer: React.FC<FacadeVisualizerProps> = ({
             return (
               <g
                 key={win.id}
-                onClick={() => onSelectWindow(win)}
-                className="cursor-pointer group"
+                onClick={armedLabel ? undefined : () => onSelectWindow(win)}
+                className={armedLabel ? undefined : 'cursor-pointer group'}
                 data-testid={`facade-window-${win.label}`}
               >
                 {/* Selection Halo */}
@@ -459,8 +657,34 @@ export const FacadeVisualizer: React.FC<FacadeVisualizerProps> = ({
             );
           })}
 
+          {/* Placement target: the hovered cell, green-ish when free, red when taken */}
+          {placing && hoverCell && placingTemplate && (() => {
+            const cx = marginLeft + (hoverCell.axis - 1) * colWidth;
+            const cy = marginTop + (floors - 1 - hoverCell.floor) * floorHeight;
+            const taken = !!hoverOccupant;
+            const scale = Math.min(
+              1,
+              (colWidth - 26) / (placingTemplate.opening_width_mm * pxPerMM),
+              (floorHeight - 28) / (placingTemplate.opening_height_mm * pxPerMM)
+            );
+            const gw = Math.max(54, placingTemplate.opening_width_mm * pxPerMM * scale);
+            const gh = Math.max(46, placingTemplate.opening_height_mm * pxPerMM * scale);
+            const color = taken ? '#dc2626' : 'var(--draw-sel)';
+            return (
+              <g pointerEvents="none">
+                <rect x={cx + 3} y={cy + 3} width={colWidth - 6} height={floorHeight - 12} rx="4" fill={color} fillOpacity="0.08" stroke={color} strokeWidth="1.5" strokeDasharray="5 4" />
+                {!taken && (
+                  <rect x={cx + (colWidth - gw) / 2} y={cy + (floorHeight - 6 - gh) / 2} width={gw} height={gh} rx="1.5" fill={color} fillOpacity="0.18" stroke={color} strokeWidth="1.2" />
+                )}
+                <text x={cx + colWidth / 2} y={cy + floorHeight - 14} textAnchor="middle" fill={color} fontSize="9" fontWeight="700">
+                  {taken ? `Dolu · ${hoverOccupant!.label}` : `${placingTemplate.label} · ${floorName(hoverCell.floor)} · A${hoverCell.axis}`}
+                </text>
+              </g>
+            );
+          })()}
+
           {/* Empty Facade Hint */}
-          {facadeWindows.length === 0 && (
+          {facadeWindows.length === 0 && !placing && (
             <text
               x={marginLeft + buildingW / 2}
               y={marginTop + buildingH / 2}
@@ -472,6 +696,7 @@ export const FacadeVisualizer: React.FC<FacadeVisualizerProps> = ({
             </text>
           )}
         </svg>
+      </div>
       </div>
     </div>
   );

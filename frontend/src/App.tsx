@@ -27,7 +27,8 @@ import type {
   User,
   WindowWithCalc,
 } from './types';
-import { DEFAULT_COLOR_CODE } from './types';
+import { DEFAULT_COLOR_CODE, payloadFromTemplate } from './types';
+import type { FacadeCell } from './types';
 import { FacadeVisualizer } from './components/FacadeVisualizer';
 import { Building3DViewer } from './components/Building3DViewer';
 import { WindowDetailPanel } from './components/WindowDetailPanel';
@@ -53,7 +54,7 @@ const WorkspacePage: React.FC = () => {
   const [activeProjectId, setActiveProjectId] = useState<number | null>(null);
   const [summary, setSummary] = useState<ProjectSummary | null>(null);
   const [activeFacade, setActiveFacade] = useState<Facade>('Güney');
-  const [viewMode, setViewMode] = useState<'3d' | '2d'>('3d');
+  const [viewMode, setViewMode] = useState<'3d' | '2d'>('2d');
   const [activeTab, setActiveTab] = useState<'workspace' | 'admin'>('workspace');
   const [sidebarOpen, setSidebarOpen] = useState(() =>
     typeof window !== 'undefined' ? window.innerWidth >= 1024 : true
@@ -217,6 +218,15 @@ const WorkspacePage: React.FC = () => {
     setActiveFacade(created.facade);
     await loadProjectSummary(activeProjectId);
     setSelectedWindow(created);
+  };
+
+  // Places a copy of a poz from the 2D palette; the facade view stays where it is.
+  const handlePlaceWindow = async (template: WindowWithCalc, cell: FacadeCell) => {
+    if (!activeProjectId) throw new Error('Proje seçilmedi');
+    const created = await api.addWindow(activeProjectId, payloadFromTemplate(template, cell));
+    await loadProjectSummary(activeProjectId);
+    setSelectedWindow(created);
+    return created;
   };
 
   const handleDeleteWindow = async (windowId: number) => {
@@ -715,8 +725,8 @@ const WorkspacePage: React.FC = () => {
                 <div className="space-y-3">
                   <div className="inline-flex items-center gap-0.5 bg-hover p-0.5 rounded-lg">
                     {([
-                      { mode: '3d', icon: Box, text: '3D model' },
                       { mode: '2d', icon: Layers, text: 'Teknik cephe' },
+                      { mode: '3d', icon: Box, text: '3D önizleme' },
                     ] as const).map(({ mode, icon: Icon, text }) => (
                       <button
                         key={mode}
@@ -749,6 +759,9 @@ const WorkspacePage: React.FC = () => {
                       onFacadeChange={setActiveFacade}
                       selectedWindowId={selectedWindow?.id ?? null}
                       onSelectWindow={(w) => setSelectedWindow(w)}
+                      onAddWindow={() => setShowWindowModal(true)}
+                      onPlaceWindow={handlePlaceWindow}
+                      onUndoPlace={handleDeleteWindow}
                     />
                   )}
                 </div>

@@ -164,7 +164,7 @@ export const FacadeVisualizer: React.FC<FacadeVisualizerProps> = ({
           <h2 className="text-sm font-bold text-fg tracking-tight">
             İnşaat Cephe &amp; Kat Modeli
           </h2>
-          <p className="text-xs text-fg-muted mt-0.5">
+          <p className="hidden sm:block text-xs text-fg-muted mt-0.5">
             {editable
               ? 'Pozu cepheye sürükleyip bırakın ya da poza tıklayıp boş hücrelere yerleştirin'
               : 'Kesit detayı ve net cam formülünü incelemek için pencereye tıklayın'}
@@ -172,7 +172,7 @@ export const FacadeVisualizer: React.FC<FacadeVisualizerProps> = ({
         </div>
 
         <div className="flex flex-col sm:flex-row sm:items-center gap-2 w-full sm:w-auto">
-          <div className="grid grid-cols-4 sm:flex items-center gap-1 bg-inset p-1 rounded-xl border border-line w-full sm:w-auto">
+          <div className="grid grid-cols-4 sm:flex items-center gap-0.5 sm:gap-1 bg-inset p-1 rounded-xl border border-line w-full sm:w-auto">
             {FACADES.map((f) => {
               const active = f === activeFacade;
               return (
@@ -180,7 +180,7 @@ export const FacadeVisualizer: React.FC<FacadeVisualizerProps> = ({
                   key={f}
                   type="button"
                   onClick={() => onFacadeChange(f)}
-                  className={`px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+                  className={`min-w-0 px-1 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs font-semibold transition-all flex items-center justify-center gap-1 sm:gap-1.5 cursor-pointer whitespace-nowrap ${
                     active
                       ? 'bg-primary text-primary-fg shadow-xs'
                       : 'text-fg-muted hover:text-fg hover:bg-hover'
@@ -188,10 +188,10 @@ export const FacadeVisualizer: React.FC<FacadeVisualizerProps> = ({
                 >
                   <span>{f}</span>
                   <span
-                    className={`px-1.5 py-0.5 rounded-md text-[10px] font-mono tabular-nums ${
+                    className={`hidden sm:inline sm:px-1.5 sm:py-0.5 sm:rounded-md text-[10px] font-mono tabular-nums ${
                       active
-                        ? 'bg-white/15 text-primary-fg'
-                        : 'bg-surface border border-line text-fg-muted'
+                        ? 'text-primary-fg/75 sm:text-primary-fg sm:bg-white/15'
+                        : 'text-fg-subtle sm:text-fg-muted sm:bg-surface sm:border sm:border-line'
                     }`}
                   >
                     {facadeCounts[f]}
@@ -205,7 +205,7 @@ export const FacadeVisualizer: React.FC<FacadeVisualizerProps> = ({
             <button
               type="button"
               onClick={onAddWindow}
-              className="w-full sm:w-auto px-3.5 py-2 sm:py-1.5 rounded-xl bg-accent hover:bg-accent-hover text-white text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer shadow-xs transition-all"
+              className="w-full sm:w-auto px-3.5 py-2 sm:py-1.5 rounded-xl bg-accent hover:bg-accent-hover text-accent-fg text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer shadow-xs transition-all"
             >
               <Plus className="w-3.5 h-3.5" /> Pencere Ekle
             </button>
@@ -241,18 +241,18 @@ export const FacadeVisualizer: React.FC<FacadeVisualizerProps> = ({
       )}
 
       {/* Architectural SVG Elevation */}
-      <div className="relative flex-1 min-w-0 p-4 overflow-x-auto bg-[var(--draw-bg)] flex justify-center">
+      <div className="relative flex-1 min-w-0 p-3 sm:p-4 overflow-x-auto bg-[var(--draw-bg)] flex justify-start sm:justify-center">
         {armedLabel && placingTemplate && (
-          <div className="absolute top-2 left-1/2 -translate-x-1/2 z-10 flex items-center gap-2 pl-3 pr-1 h-8 rounded-full bg-primary text-primary-fg text-xs shadow-md whitespace-nowrap">
-            <MousePointerClick className="w-3.5 h-3.5" />
-            <span>
-              <b>{armedLabel}</b> yerleştiriliyor · boş hücreye tıklayın
+          <div className="absolute top-2 left-1/2 -translate-x-1/2 z-10 flex items-center gap-1.5 sm:gap-2 pl-3 pr-1 h-8 max-w-[calc(100%-16px)] rounded-full bg-primary text-primary-fg text-[11px] sm:text-xs shadow-md">
+            <MousePointerClick className="w-3.5 h-3.5 shrink-0" />
+            <span className="truncate">
+              <b>{armedLabel}</b> · boş hücreye dokunun
             </span>
             <button
               type="button"
               onClick={() => setArmedLabel(null)}
               title="Bitir (Esc)"
-              className="w-6 h-6 inline-flex items-center justify-center rounded-full hover:bg-white/15 cursor-pointer"
+              className="w-6 h-6 inline-flex items-center justify-center rounded-full hover:bg-white/15 cursor-pointer shrink-0"
             >
               <X className="w-3.5 h-3.5" />
             </button>
@@ -262,18 +262,18 @@ export const FacadeVisualizer: React.FC<FacadeVisualizerProps> = ({
         {notice && (
           <div
             role="status"
-            className={`absolute bottom-3 left-1/2 -translate-x-1/2 z-10 flex items-center gap-3 px-3 h-9 rounded-lg border text-xs shadow-md whitespace-nowrap ${
+            className={`absolute bottom-3 left-1/2 -translate-x-1/2 z-10 flex items-center gap-2.5 px-3 py-1.5 min-h-9 max-w-[calc(100%-16px)] rounded-lg border text-xs shadow-md ${
               notice.error
                 ? 'bg-surface border-red-500/40 text-red-700 dark:text-red-300'
                 : 'bg-surface border-line text-fg'
             }`}
           >
-            <span>{notice.text}</span>
+            <span className="truncate">{notice.text}</span>
             {notice.undoId && onUndoPlace && (
               <button
                 type="button"
                 onClick={() => undo(notice.undoId!)}
-                className="font-semibold text-accent hover:underline cursor-pointer"
+                className="font-semibold text-accent hover:underline cursor-pointer shrink-0"
               >
                 Geri al
               </button>
@@ -284,7 +284,7 @@ export const FacadeVisualizer: React.FC<FacadeVisualizerProps> = ({
         <svg
           ref={svgRef}
           viewBox={`0 0 ${svgW} ${svgH}`}
-          className={`w-full max-w-[920px] h-auto select-none ${placing ? 'cursor-crosshair' : ''}`}
+          className={`min-w-[520px] sm:min-w-0 w-full max-w-[920px] h-auto select-none ${placing ? 'cursor-crosshair' : ''}`}
           role="img"
           aria-label={`${activeFacade} Cephesi İnşaat Modeli`}
           onMouseMove={armedLabel ? (e) => setHoverCell(cellAt(e.clientX, e.clientY)) : undefined}

@@ -7,8 +7,8 @@ import { card, fieldSm } from '../ui';
 
 interface GlassSummaryTableProps {
   summary: ProjectSummary;
-  selectedWindowId: number | null;
-  onSelectWindow: (win: WindowWithCalc) => void;
+  selectedWindowId?: number | null;
+  onSelectWindow?: (win: WindowWithCalc) => void;
 }
 
 /** Groups identical pane dimensions into compact labels like "2× 475×1240". */
@@ -23,8 +23,6 @@ function formatPaneSummary(panes: GlassPane[]): string[] {
 
 export const GlassSummaryTable: React.FC<GlassSummaryTableProps> = ({
   summary,
-  selectedWindowId,
-  onSelectWindow,
 }) => {
   const [activeList, setActiveList] = useState<'cutting' | 'poz'>('cutting');
   const [pozFilter, setPozFilter] = useState('');
@@ -76,30 +74,30 @@ export const GlassSummaryTable: React.FC<GlassSummaryTableProps> = ({
     <div className={`${card} overflow-hidden`}>
       {/* Unified Header with Segmented Switch */}
       <div className="px-4 sm:px-5 py-3.5 border-b border-line flex flex-wrap items-center justify-between gap-3">
-        <div className="inline-flex items-center gap-1 bg-inset p-1 rounded-xl border border-line">
+        <div className="w-full sm:w-auto grid grid-cols-2 sm:inline-flex items-center gap-1 bg-inset p-1 rounded-xl border border-line">
           <button
             type="button"
             onClick={() => setActiveList('cutting')}
-            className={`px-3.5 h-8 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-all ${
+            className={`px-2.5 sm:px-3.5 h-8 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-all whitespace-nowrap ${
               activeList === 'cutting'
                 ? 'bg-primary text-primary-fg shadow-xs'
                 : 'text-fg-muted hover:text-fg hover:bg-hover'
             }`}
           >
-            <Scissors className="w-3.5 h-3.5" />
-            <span>Cam Kesim Listesi</span>
+            <Scissors className="w-3.5 h-3.5 shrink-0" />
+            <span>Cam Kesim</span>
           </button>
           <button
             type="button"
             onClick={() => setActiveList('poz')}
-            className={`px-3.5 h-8 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-all ${
+            className={`px-2.5 sm:px-3.5 h-8 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-all whitespace-nowrap ${
               activeList === 'poz'
                 ? 'bg-primary text-primary-fg shadow-xs'
                 : 'text-fg-muted hover:text-fg hover:bg-hover'
             }`}
           >
-            <Grid className="w-3.5 h-3.5" />
-            <span>Pencere Poz Listesi</span>
+            <Grid className="w-3.5 h-3.5 shrink-0" />
+            <span>Poz Listesi</span>
           </button>
         </div>
 
@@ -194,7 +192,6 @@ export const GlassSummaryTable: React.FC<GlassSummaryTableProps> = ({
               ) : (
                 visiblePozGroups.map((g) => {
                   const w = g.windows[0];
-                  const selected = g.windows.some((x) => x.id === selectedWindowId);
                   const paneLines = formatPaneSummary(w.calculation.panes);
                   const isExpanded = !!expandedPoz[g.key];
                   const visibleLocations = isExpanded ? g.windows : g.windows.slice(0, 3);
@@ -203,19 +200,10 @@ export const GlassSummaryTable: React.FC<GlassSummaryTableProps> = ({
                   return (
                     <tr
                       key={g.key}
-                      onClick={() => onSelectWindow(w)}
-                      className={`cursor-pointer transition-colors ${
-                        selected ? 'bg-accent-soft/55' : 'hover:bg-hover/35'
-                      }`}
+                      className="hover:bg-hover/35 transition-colors"
                     >
                       <td className="py-3 pl-5 pr-3 whitespace-nowrap">
-                        <span
-                          className={`inline-block px-2 py-0.5 rounded-md font-bold text-[11px] ${
-                            selected
-                              ? 'bg-primary text-primary-fg'
-                              : 'bg-inset border border-line text-fg'
-                          }`}
-                        >
+                        <span className="inline-block px-2 py-0.5 rounded-md font-bold text-[11px] bg-inset border border-line text-fg">
                           {w.label}
                         </span>
                       </td>
@@ -240,31 +228,21 @@ export const GlassSummaryTable: React.FC<GlassSummaryTableProps> = ({
                       <td className="py-3 px-3">
                         <div className="flex flex-wrap items-center gap-1">
                           {visibleLocations.map((x) => (
-                            <button
+                            <span
                               key={x.id}
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                onSelectWindow(x);
-                              }}
                               title={`${x.floor === 0 ? 'Zemin Kat' : `${x.floor}. Kat`} · ${x.facade} · Aks A${x.axis_index}`}
-                              className={`px-1.5 py-0.5 rounded-md border text-[10px] font-medium whitespace-nowrap cursor-pointer transition-colors ${
-                                x.id === selectedWindowId
-                                  ? 'bg-primary border-primary text-primary-fg'
-                                  : 'bg-surface border-line text-fg-muted hover:border-accent hover:text-fg'
-                              }`}
+                              className="px-1.5 py-0.5 rounded-md border text-[10px] font-medium whitespace-nowrap bg-surface border-line text-fg-muted"
                             >
                               {x.facade} {x.floor === 0 ? 'Z' : `${x.floor}.K`} A{x.axis_index}
                               {x.quantity > 1 ? ` ×${x.quantity}` : ''}
-                            </button>
+                            </span>
                           ))}
                           {hiddenCount > 0 && (
                             <button
                               type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setExpandedPoz((prev) => ({ ...prev, [g.key]: true }));
-                              }}
+                              onClick={() =>
+                                setExpandedPoz((prev) => ({ ...prev, [g.key]: true }))
+                              }
                               className="px-1.5 py-0.5 rounded-md text-[10px] font-semibold text-accent hover:bg-accent-soft cursor-pointer transition-colors whitespace-nowrap"
                             >
                               +{hiddenCount} daha
@@ -273,10 +251,9 @@ export const GlassSummaryTable: React.FC<GlassSummaryTableProps> = ({
                           {isExpanded && g.windows.length > 3 && (
                             <button
                               type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setExpandedPoz((prev) => ({ ...prev, [g.key]: false }));
-                              }}
+                              onClick={() =>
+                                setExpandedPoz((prev) => ({ ...prev, [g.key]: false }))
+                              }
                               className="px-1.5 py-0.5 rounded-md text-[10px] font-medium text-fg-subtle hover:text-fg cursor-pointer transition-colors whitespace-nowrap"
                             >
                               Gizle

@@ -480,7 +480,7 @@ export const Building3DViewer: React.FC<Building3DViewerProps> = ({
       {/* 3D Controls Header */}
       <div className="px-4 sm:px-5 py-3.5 border-b border-line flex flex-wrap items-center justify-between gap-3 bg-surface">
         <div className="flex items-center gap-2.5">
-          <span className="w-8 h-8 rounded-xl bg-accent-soft text-accent inline-flex items-center justify-center shrink-0">
+          <span className="hidden sm:inline-flex w-8 h-8 rounded-xl bg-accent-soft text-accent items-center justify-center shrink-0">
             <Box className="w-4 h-4" />
           </span>
           <h2 className="text-sm font-bold text-fg tracking-tight">
@@ -489,26 +489,19 @@ export const Building3DViewer: React.FC<Building3DViewerProps> = ({
         </div>
 
         <div className="flex flex-col sm:flex-row sm:items-center gap-2 w-full sm:w-auto">
-          <div className="grid grid-cols-5 sm:flex items-center gap-1 bg-inset p-1 rounded-xl border border-line w-full sm:w-auto">
+          <div className="grid grid-cols-4 sm:flex items-center gap-1 bg-inset p-1 rounded-xl border border-line w-full sm:w-auto">
             {(['iso', 'Güney', 'Kuzey', 'Doğu', 'Batı'] as CameraPreset[]).map((preset) => (
               <button
                 key={preset}
                 type="button"
                 onClick={() => moveCameraTo(preset)}
-                className={`px-2 sm:px-2.5 py-1.5 sm:py-1 rounded-lg text-[11px] font-semibold transition-all cursor-pointer text-center truncate ${
+                className={`${preset === 'iso' ? 'hidden sm:block ' : ''}px-2 sm:px-2.5 py-1.5 sm:py-1 rounded-lg text-[11px] font-semibold transition-all cursor-pointer text-center truncate ${
                   activePreset === preset
                     ? 'bg-primary text-primary-fg shadow-xs'
                     : 'text-fg-muted hover:text-fg hover:bg-hover'
                 }`}
               >
-                {preset === 'iso' ? (
-                  <>
-                    <span className="sm:hidden">3D</span>
-                    <span className="hidden sm:inline">İzometrik</span>
-                  </>
-                ) : (
-                  preset
-                )}
+                {preset === 'iso' ? 'İzometrik' : preset}
               </button>
             ))}
           </div>

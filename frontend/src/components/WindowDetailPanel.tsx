@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Layers, Ruler, Trash2, Calculator, Copy, ChevronDown, ChevronRight, Info } from 'lucide-react';
+import { Layers, Ruler, Trash2, Calculator, ChevronDown, ChevronRight, Info } from 'lucide-react';
 import type { WindowWithCalc } from '../types';
 import { profileColor } from '../types';
 import { fmtM2 } from '../utils/format';
@@ -10,7 +10,6 @@ interface WindowDetailPanelProps {
   /** 'stacked' arranges the 3 detail cards vertically (ideal for a side column). */
   layout?: 'horizontal' | 'stacked';
   onDelete?: (windowId: number) => void;
-  onCopy?: (windowItem: WindowWithCalc) => void;
 }
 
 export const WindowDetailPanel: React.FC<WindowDetailPanelProps> = ({
@@ -18,7 +17,6 @@ export const WindowDetailPanel: React.FC<WindowDetailPanelProps> = ({
   readOnly = false,
   layout = 'horizontal',
   onDelete,
-  onCopy,
 }) => {
   const [infoOpen, setInfoOpen] = useState(false);
   const [paramsOpen, setParamsOpen] = useState(false);
@@ -69,17 +67,6 @@ export const WindowDetailPanel: React.FC<WindowDetailPanelProps> = ({
           >
             <Info className="w-3.5 h-3.5" />
           </button>
-          {!readOnly && onCopy && (
-            <button
-              type="button"
-              onClick={() => onCopy(windowItem)}
-              title="Bu pozu başka bir konuma kopyala"
-              aria-label="Kopyala"
-              className="w-8 h-8 rounded-xl border border-line bg-surface inline-flex items-center justify-center text-fg-muted hover:text-accent hover:border-accent/40 hover:bg-accent-soft transition-all cursor-pointer"
-            >
-              <Copy className="w-3.5 h-3.5" />
-            </button>
-          )}
           {!readOnly && onDelete && (
             <button
               type="button"
@@ -346,7 +333,7 @@ export const WindowDetailPanel: React.FC<WindowDetailPanelProps> = ({
               )}
             </button>
             {paramsOpen && (
-              <div className="px-3.5 pb-3.5 pt-1 grid grid-cols-2 gap-2 text-[11px] border-t border-line/70">
+              <div className="px-3.5 pb-3.5 pt-1 grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px] border-t border-line/70">
                 <div className="flex justify-between bg-surface border border-line/70 px-2.5 py-2 rounded-lg">
                   <span className="text-fg-muted">Duvar Boşluğu</span>
                   <span className="font-mono font-semibold text-fg">{profile.wall_clearance_mm} mm</span>
@@ -371,7 +358,7 @@ export const WindowDetailPanel: React.FC<WindowDetailPanelProps> = ({
                   <span className="text-fg-muted">Cam Takoz/Conta</span>
                   <span className="font-mono font-semibold text-fg">{profile.glass_clearance_mm} mm</span>
                 </div>
-                <div className="flex justify-between bg-surface border border-line/70 px-2.5 py-2 rounded-lg col-span-2">
+                <div className="flex justify-between bg-surface border border-line/70 px-2.5 py-2 rounded-lg sm:col-span-2">
                   <span className="text-fg-muted">Cam Yuvası</span>
                   <span className="font-mono font-semibold text-fg">{profile.glass_rebate_mm} mm</span>
                 </div>

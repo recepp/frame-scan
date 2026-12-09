@@ -3,8 +3,6 @@ import {
   Plus,
   Search,
   Building2,
-  MapPin,
-  User as UserIcon,
   ArrowRight,
   Trash2,
   FileDown,
@@ -14,7 +12,6 @@ import {
   Layers,
 } from 'lucide-react';
 import type { Project, ProjectStatus, PVCProfile, User } from '../types';
-import { profileColor } from '../types';
 import { api } from '../api/client';
 import { btn, card, fieldSm } from '../ui';
 
@@ -88,14 +85,11 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
         <div className="absolute inset-0 bg-blueprint opacity-35 pointer-events-none" />
         <div className="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
-            <div className="text-xs font-semibold uppercase tracking-[0.08em] text-accent">
-              Ana Sayfa · Şantiye Yönetimi
-            </div>
-            <h1 className="text-2xl sm:text-[26px] font-bold tracking-tight text-fg mt-1">
+            <h1 className="text-2xl sm:text-[26px] font-bold tracking-tight text-fg">
               Hoş geldiniz, {user.name.split(' ')[0]}
             </h1>
             <p className="text-sm text-fg-muted mt-1 max-w-xl">
-              Devam eden ve tamamlanan tüm projelerinizi buradan takip edin; bir projeye tıklayarak cephe tasarımı, cam kesim listesi ve teklif akışına geçin.
+              Projelerinizi takip edin; cephe, cam listesi ve teklif akışı için bir proje seçin.
             </p>
           </div>
           <button
@@ -109,9 +103,12 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
       </section>
 
       {/* Filter & Search Toolbar */}
-      <section className="space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="inline-flex items-center gap-1 bg-surface border border-line p-1 rounded-xl shadow-2xs self-start">
+      <section className="space-y-3 sm:space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3">
+          <div
+            role="tablist"
+            className="w-full sm:w-auto grid grid-cols-3 sm:inline-flex items-center gap-1 bg-surface border border-line p-1 rounded-xl shadow-2xs sm:self-start"
+          >
             {([
               { key: 'all', label: 'Tümü', count: stats.total },
               { key: 'active', label: 'Devam Eden', count: stats.active },
@@ -122,16 +119,18 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
                 <button
                   key={tab.key}
                   type="button"
+                  role="tab"
+                  aria-selected={active}
                   onClick={() => setFilter(tab.key)}
-                  className={`px-3 h-8 rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-all ${
+                  className={`px-2 sm:px-3 h-8 rounded-lg text-xs font-semibold flex items-center justify-center sm:gap-1.5 cursor-pointer transition-all whitespace-nowrap ${
                     active
-                      ? 'bg-primary text-primary-fg shadow-xs'
-                      : 'text-fg-muted hover:text-fg hover:bg-hover'
+                      ? 'bg-primary text-primary-fg border border-primary sm:border-0 shadow-xs'
+                      : 'bg-inset/70 sm:bg-transparent border border-line/70 sm:border-0 text-fg-muted hover:text-fg hover:bg-hover'
                   }`}
                 >
                   <span>{tab.label}</span>
                   <span
-                    className={`px-1.5 py-0.5 rounded-md text-[10px] font-mono tabular-nums ${
+                    className={`hidden sm:inline px-1.5 py-0.5 rounded-md text-[10px] font-mono tabular-nums ${
                       active ? 'bg-white/15 text-primary-fg' : 'bg-inset border border-line text-fg-muted'
                     }`}
                   >
@@ -181,46 +180,50 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
             )}
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2.5 sm:gap-5">
             {filtered.map((p) => {
               const done = isCompleted(p);
               const winCount = (p.windows ?? []).reduce((s, w) => s + (w.quantity || 1), 0);
               const pozCount = new Set((p.windows ?? []).map((w) => w.label)).size;
-              const defProf = profiles.find((pr) => pr.id === p.default_profile_id);
-              const color = profileColor(p.default_color);
               const isBusy = busyId === p.id;
 
               return (
                 <article
                   key={p.id}
                   onClick={() => onOpenProject(p.id)}
-                  className={`${card} group p-4 sm:p-5 flex flex-col justify-between gap-4 cursor-pointer transition-all hover:border-accent/45 hover:shadow-md`}
+                  className={`${card} group p-3.5 sm:p-6 flex flex-col justify-between gap-3 sm:gap-6 cursor-pointer transition-all duration-200 hover:border-line-strong hover:shadow-[0_10px_30px_-10px_rgba(15,23,42,0.08)] dark:hover:shadow-[0_10px_30px_-10px_rgba(0,0,0,0.45)] hover:-translate-y-0.5`}
                 >
-                  <div className="space-y-3">
-                    {/* Top row: Status badge + quick tools */}
-                    <div className="flex items-center justify-between gap-2">
-                      <span
-                        className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${
-                          done
-                            ? 'bg-emerald-500/12 border-emerald-500/30 text-emerald-700 dark:text-emerald-300'
-                            : 'bg-accent-soft border-accent/25 text-accent'
-                        }`}
-                      >
-                        <span
-                          className={`w-1.5 h-1.5 rounded-full ${
-                            done ? 'bg-emerald-500' : 'bg-accent animate-pulse'
-                          }`}
-                        />
-                        {done ? 'Tamamlanan' : 'Devam Eden'}
-                      </span>
+                  {/* Top: Title, Customer/Address & Quick Tools */}
+                  <div className="space-y-2.5 sm:space-y-5">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <span
+                            title={done ? 'Tamamlanan' : 'Devam Eden'}
+                            className={`w-2 h-2 rounded-full shrink-0 ${
+                              done ? 'bg-emerald-500' : 'bg-accent'
+                            }`}
+                          />
+                          <h3 className="text-[15px] sm:text-lg font-semibold tracking-tight text-fg truncate">
+                            {p.name}
+                          </h3>
+                        </div>
+                        <p className="text-[11px] sm:text-xs text-fg-muted mt-0.5 sm:mt-1 truncate pl-4">
+                          {p.customer || 'Genel Müşteri'}
+                          {p.address ? ` · ${p.address}` : ''}
+                        </p>
+                      </div>
 
-                      <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
+                      <div
+                        className="flex items-center gap-0.5 shrink-0 sm:opacity-60 sm:group-hover:opacity-100 transition-opacity"
+                        onClick={(e) => e.stopPropagation()}
+                      >
                         <a
                           href={api.getProjectPDFUrl(p.id)}
                           target="_blank"
                           rel="noreferrer"
                           title="PDF Raporu İndir"
-                          className="w-7.5 h-7.5 rounded-lg inline-flex items-center justify-center text-fg-subtle hover:text-accent hover:bg-accent-soft transition-colors"
+                          className="w-7 h-7 sm:w-7.5 sm:h-7.5 rounded-lg inline-flex items-center justify-center text-fg-muted hover:text-fg hover:bg-hover transition-colors"
                         >
                           <FileDown className="w-3.5 h-3.5" />
                         </a>
@@ -228,75 +231,57 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
                           type="button"
                           onClick={() => onDeleteProject(p)}
                           title="Projeyi Sil"
-                          className="w-7.5 h-7.5 rounded-lg inline-flex items-center justify-center text-fg-subtle hover:text-red-600 dark:hover:text-red-400 hover:bg-red-500/10 transition-colors cursor-pointer"
+                          className="w-7 h-7 sm:w-7.5 sm:h-7.5 rounded-lg inline-flex items-center justify-center text-fg-muted hover:text-red-600 dark:hover:text-red-400 hover:bg-red-500/10 transition-colors cursor-pointer"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
                       </div>
                     </div>
 
-                    {/* Title & Customer */}
-                    <div>
-                      <h3 className="text-base font-bold text-fg group-hover:text-accent transition-colors truncate">
-                        {p.name}
-                      </h3>
-                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-fg-muted mt-1">
-                        <span className="inline-flex items-center gap-1 truncate">
-                          <UserIcon className="w-3.5 h-3.5 text-fg-subtle shrink-0" />
-                          <span className="truncate">{p.customer || 'Genel Müşteri'}</span>
-                        </span>
-                        {p.address && (
-                          <span className="inline-flex items-center gap-1 truncate">
-                            <MapPin className="w-3.5 h-3.5 text-fg-subtle shrink-0" />
-                            <span className="truncate">{p.address}</span>
-                          </span>
-                        )}
+                    {/* Borderless Editorial Metrics */}
+                    <div className="flex items-center gap-4 sm:gap-7 pl-4">
+                      <div className="flex items-baseline gap-1 sm:block">
+                        <div className="text-xs sm:text-lg font-semibold font-mono tabular-nums text-fg leading-none">
+                          {p.floor_count}
+                        </div>
+                        <div className="text-[11px] text-fg-subtle sm:mt-1">Kat</div>
                       </div>
-                    </div>
-
-                    {/* Specs chips */}
-                    <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-                      <span className="px-2 py-0.5 rounded-md bg-inset border border-line font-mono text-fg-muted">
-                        {p.floor_count} kat
-                      </span>
-                      <span className="px-2 py-0.5 rounded-md bg-inset border border-line font-mono text-fg-muted">
-                        {winCount} pencere · {pozCount} poz
-                      </span>
-                      <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-inset border border-line text-fg-muted">
-                        <span
-                          className="w-2.5 h-2.5 rounded-xs border border-line-strong"
-                          style={{ backgroundColor: color.hex }}
-                        />
-                        {defProf ? `${defProf.brand} ${defProf.model}` : color.label}
-                      </span>
+                      <div className="flex items-baseline gap-1 sm:block">
+                        <div className="text-xs sm:text-lg font-semibold font-mono tabular-nums text-fg leading-none">
+                          {winCount}
+                        </div>
+                        <div className="text-[11px] text-fg-subtle sm:mt-1">Pencere</div>
+                      </div>
+                      <div className="flex items-baseline gap-1 sm:block">
+                        <div className="text-xs sm:text-lg font-semibold font-mono tabular-nums text-fg leading-none">
+                          {pozCount}
+                        </div>
+                        <div className="text-[11px] text-fg-subtle sm:mt-1">Poz</div>
+                      </div>
                     </div>
                   </div>
 
-                  {/* Footer Actions */}
-                  <div className="pt-3 border-t border-line flex items-center justify-between gap-2">
+                  {/* Subtle Footer */}
+                  <div className="pt-2.5 sm:pt-4 border-t border-line/60 flex items-center justify-between gap-2">
                     <button
                       type="button"
                       disabled={isBusy}
                       onClick={(e) => handleStatusClick(e, p)}
-                      className={`px-2.5 h-7.5 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1.5 border transition-colors cursor-pointer ${
-                        done
-                          ? 'bg-inset border-line text-fg-muted hover:text-fg hover:bg-hover'
-                          : 'bg-emerald-500/10 border-emerald-500/25 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20'
-                      }`}
+                      className="text-[11px] sm:text-xs font-medium inline-flex items-center gap-1.5 text-fg-muted hover:text-fg transition-colors cursor-pointer"
                     >
                       {done ? (
                         <>
-                          <RotateCcw className="w-3 h-3" /> Devam Edene Al
+                          <RotateCcw className="w-3.5 h-3.5" /> Devam edene al
                         </>
                       ) : (
                         <>
-                          <Check className="w-3 h-3" /> Tamamlandı İşaretle
+                          <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" /> Tamamlandı işaretle
                         </>
                       )}
                     </button>
 
-                    <span className="inline-flex items-center gap-1 text-xs font-semibold text-accent group-hover:translate-x-0.5 transition-transform">
-                      Projeyi Aç <ArrowRight className="w-3.5 h-3.5" />
+                    <span className="w-6 h-6 sm:w-7 sm:h-7 rounded-full bg-inset text-fg-muted group-hover:bg-primary group-hover:text-primary-fg inline-flex items-center justify-center transition-colors">
+                      <ArrowRight className="w-3.5 h-3.5" />
                     </span>
                   </div>
                 </article>

@@ -199,6 +199,87 @@ export const WindowDetailPanel: React.FC<WindowDetailPanelProps> = ({
                   rx="2"
                 />
 
+                {/* Inner Opening: Custom Draw.io Layout Tree OR Legacy Preset */}
+                {calc.has_custom_layout && calc.panes.length > 0 ? (
+                  <>
+                    {calc.panes.map((pane) => {
+                      const px = ix + (pane.rect_x ?? 0) * iw;
+                      const py = iy + (pane.rect_y ?? 0) * ih;
+                      const pw = Math.max(4, (pane.rect_w ?? 1) * iw);
+                      const ph = Math.max(4, (pane.rect_h ?? 1) * ih);
+                      const pDimFont = Math.max(6, Math.min(10, pw / 7, ph / 3.5));
+                      const pRoleFont = Math.max(5.5, Math.min(7.5, pw / 10, ph / 5));
+                      const isPanel = pane.bay_type === 'panel';
+                      return (
+                        <g key={pane.index}>
+                          <rect
+                            x={px}
+                            y={py}
+                            width={pw}
+                            height={ph}
+                            fill={isPanel ? profileColor(windowItem.color).hex : 'var(--draw-glass-a)'}
+                            fillOpacity={isPanel ? 0.8 : 0.55}
+                            stroke="var(--draw-glass-edge)"
+                            strokeWidth="1"
+                          />
+                          {pw >= 28 && ph >= 18 && (
+                            <text
+                              x={px + pw / 2}
+                              y={pw >= 44 && ph >= 30 ? py + ph / 2 - 1.5 : py + ph / 2 + pDimFont * 0.35}
+                              textAnchor="middle"
+                              fill="var(--draw-text-strong)"
+                              fontSize={pDimFont}
+                              fontWeight="700"
+                            >
+                              {pane.width_mm}×{pane.height_mm}
+                            </text>
+                          )}
+                          {pw >= 44 && ph >= 30 && (
+                            <text
+                              x={px + pw / 2}
+                              y={py + ph / 2 + pRoleFont + 2}
+                              textAnchor="middle"
+                              fill="var(--draw-text)"
+                              fontSize={pRoleFont}
+                            >
+                              {pane.role}
+                            </text>
+                          )}
+                        </g>
+                      );
+                    })}
+                    {(calc.mullions ?? []).map((m, idx) => {
+                      const mx = ix + m.rect_x * iw;
+                      const my = iy + m.rect_y * ih;
+                      const mw = m.axis === 'vertical' ? Math.max(3, m.rect_w * iw) : m.rect_w * iw;
+                      const mh = m.axis === 'horizontal' ? Math.max(3, m.rect_h * ih) : m.rect_h * ih;
+                      return m.mullion_type === 'floating' ? (
+                        <line
+                          key={idx}
+                          x1={mx}
+                          y1={my}
+                          x2={mx}
+                          y2={my + mh}
+                          stroke="var(--draw-wall-edge)"
+                          strokeWidth="1.2"
+                          strokeDasharray="3 2"
+                        />
+                      ) : (
+                        <rect
+                          key={idx}
+                          x={mx}
+                          y={my}
+                          width={mw}
+                          height={mh}
+                          fill={profileColor(windowItem.color).hex}
+                          stroke="var(--draw-wall-edge)"
+                          strokeWidth="0.8"
+                        />
+                      );
+                    })}
+                  </>
+                ) : (
+                  <>
                 {/* Inner Opening (true-ratio cols + optional proportional lower transom) */}
                 {upperPanes.map((pane, idx) => {
                   const px = ix + idx * (colW + gap);
@@ -282,6 +363,8 @@ export const WindowDetailPanel: React.FC<WindowDetailPanelProps> = ({
                       {bottomPane.width_mm}×{bottomPane.height_mm} (Alt Sabit)
                     </text>
                   </g>
+                )}
+                  </>
                 )}
 
                 {/* Left Dimension (Rough Opening Height) */}

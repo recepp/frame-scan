@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { MousePointerClick, Plus, X } from 'lucide-react';
+import { MousePointerClick, Plus, Trash2, CheckSquare, X } from 'lucide-react';
 import type { Facade, FacadeCell, OpeningType, WindowWithCalc } from '../types';
 import { FACADES, MAX_AXIS_INDEX, pozTemplatesOf, profileColor } from '../types';
 import { PozPalette } from './PozPalette';
@@ -14,6 +14,7 @@ interface FacadeVisualizerProps {
   selectedWindowId: number | null;
   onSelectWindow: (win: WindowWithCalc) => void;
   onAddWindow?: () => void;
+  onEditPoz?: (tpl: WindowWithCalc) => void;
   /**
    * Places a copy of a poz on a cell. When given, a poz palette is shown next to the drawing:
    * drag a poz onto a cell, or click it and then click cells. Returns the created window.
@@ -21,6 +22,8 @@ interface FacadeVisualizerProps {
   onPlaceWindow?: (template: WindowWithCalc, cell: FacadeCell) => Promise<WindowWithCalc>;
   /** Removes a window just placed (the "Geri al" action). */
   onUndoPlace?: (windowId: number) => Promise<void>;
+  /** Bulk-deletes multiple selected windows at once. */
+  onBulkDeleteWindows?: (windowIds: number[]) => Promise<void>;
 }
 
 const floorName = (f: number) => (f === 0 ? 'Zemin' : `${f}. Kat`);
@@ -34,8 +37,10 @@ export const FacadeVisualizer: React.FC<FacadeVisualizerProps> = ({
   selectedWindowId,
   onSelectWindow,
   onAddWindow,
+  onEditPoz,
   onPlaceWindow,
   onUndoPlace,
+  onBulkDeleteWindows,
 }) => {
   const facadeWindows = windows.filter((w) => w.facade === activeFacade);
   const editable = !!onPlaceWindow;
@@ -46,6 +51,9 @@ export const FacadeVisualizer: React.FC<FacadeVisualizerProps> = ({
   const [hoverCell, setHoverCell] = useState<{ floor: number; axis: number } | null>(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ text: string; undoId?: number; error?: boolean } | null>(null);
+  // Bulk-select delete mode
+  const [bulkMode, setBulkMode] = useState(false);
+  const [bulkSelectedIds, setBulkSelectedIds] = useState<Set<number>>(new Set());
   const svgRef = useRef<SVGSVGElement | null>(null);
 
   const templates = useMemo(
@@ -61,15 +69,54 @@ export const FacadeVisualizer: React.FC<FacadeVisualizerProps> = ({
   const placingTemplate = templates.find((t) => t.label === placingLabel) ?? null;
   const placing = editable && !!placingTemplate;
 
-  // Leave placement mode with Esc.
+  // Leave placement or bulk mode with Esc.
   useEffect(() => {
-    if (!armedLabel) return;
+    if (!armedLabel && !bulkMode) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setArmedLabel(null);
+      if (e.key === 'Escape') {
+        setArmedLabel(null);
+        setBulkMode(false);
+        setBulkSelectedIds(new Set());
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [armedLabel]);
+  }, [armedLabel, bulkMode]);
+
+  const toggleBulkId = (id: number) => {
+    setBulkSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const toggleBulkGroup = (ids: number[]) => {
+    if (ids.length === 0) return;
+    setBulkSelectedIds((prev) => {
+      const next = new Set(prev);
+      const allSelected = ids.every((id) => next.has(id));
+      for (const id of ids) {
+        if (allSelected) next.delete(id);
+        else next.add(id);
+      }
+      return next;
+    });
+  };
+
+  const handleConfirmBulkDelete = async () => {
+    if (!onBulkDeleteWindows || bulkSelectedIds.size === 0 || busy) return;
+    setBusy(true);
+    try {
+      const ids = [...bulkSelectedIds];
+      await onBulkDeleteWindows(ids);
+      setBulkSelectedIds(new Set());
+      setBulkMode(false);
+    } finally {
+      setBusy(false);
+    }
+  };
 
   // Notices fade after a few seconds.
   useEffect(() => {
@@ -201,6 +248,28 @@ export const FacadeVisualizer: React.FC<FacadeVisualizerProps> = ({
             })}
           </div>
 
+          {onBulkDeleteWindows && windows.length > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                setBulkMode((v) => {
+                  const next = !v;
+                  if (next) setArmedLabel(null);
+                  else setBulkSelectedIds(new Set());
+                  return next;
+                });
+              }}
+              className={`px-3 py-1.5 rounded-xl border text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-all whitespace-nowrap ${
+                bulkMode
+                  ? 'bg-red-600 text-white border-red-600 shadow-xs'
+                  : 'border-red-500/35 bg-red-500/10 text-red-600 dark:text-red-400 hover:bg-red-600 hover:text-white hover:border-red-600'
+              }`}
+            >
+              <CheckSquare className="w-3.5 h-3.5" />
+              <span>{bulkMode ? 'Toplu Silme Açık' : 'Toplu Sil'}</span>
+            </button>
+          )}
+
           {onAddWindow && !editable && (
             <button
               type="button"
@@ -212,6 +281,57 @@ export const FacadeVisualizer: React.FC<FacadeVisualizerProps> = ({
           )}
         </div>
       </div>
+
+      {/* Bulk Delete Action Bar */}
+      {bulkMode && onBulkDeleteWindows && (
+        <div className="px-4 sm:px-5 py-2.5 border-b border-red-500/25 bg-red-500/8 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="text-red-700 dark:text-red-300 font-medium">
+            Silmek istediğiniz <b>pencerelere</b>, <b>kat adına</b> veya <b>aks numarasına</b> tıklayın.
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {facadeWindows.length > 0 && (
+              <button
+                type="button"
+                onClick={() => toggleBulkGroup(facadeWindows.map((w) => w.id))}
+                className="px-2.5 h-7 rounded-lg border border-red-500/30 bg-surface text-fg text-[11px] font-semibold hover:bg-hover cursor-pointer"
+              >
+                {facadeWindows.every((w) => bulkSelectedIds.has(w.id))
+                  ? `${activeFacade} Seçimini Kaldır`
+                  : `${activeFacade} Cephesini Seç (${facadeWindows.length})`}
+              </button>
+            )}
+            {bulkSelectedIds.size > 0 && (
+              <button
+                type="button"
+                onClick={() => setBulkSelectedIds(new Set())}
+                className="px-2.5 h-7 rounded-lg border border-line bg-surface text-fg-muted text-[11px] font-semibold hover:bg-hover cursor-pointer"
+              >
+                Temizle
+              </button>
+            )}
+            <button
+              type="button"
+              disabled={bulkSelectedIds.size === 0 || busy}
+              onClick={handleConfirmBulkDelete}
+              className="px-3 h-7 rounded-lg bg-red-600 hover:bg-red-700 text-white text-[11px] font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-45"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              Seçilenleri Sil ({bulkSelectedIds.size})
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setBulkMode(false);
+                setBulkSelectedIds(new Set());
+              }}
+              className="w-7 h-7 rounded-lg border border-line bg-surface text-fg-muted hover:text-fg inline-flex items-center justify-center cursor-pointer"
+              title="İptal (Esc)"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+      )}
 
       <div className="flex flex-col md:flex-row min-w-0">
       {editable && (
@@ -236,6 +356,7 @@ export const FacadeVisualizer: React.FC<FacadeVisualizerProps> = ({
               setHoverCell(null);
             }}
             onNewPoz={onAddWindow}
+            onEditPoz={onEditPoz}
           />
         </aside>
       )}
@@ -399,24 +520,36 @@ export const FacadeVisualizer: React.FC<FacadeVisualizerProps> = ({
                     strokeWidth="1"
                   />
                 )}
-                <circle
-                  cx={axX}
-                  cy={marginTop + buildingH + 24}
-                  r="11"
-                  fill="var(--draw-label-bg)"
-                  stroke="var(--draw-line)"
-                  strokeWidth="1.2"
-                />
-                <text
-                  x={axX}
-                  y={marginTop + buildingH + 28}
-                  textAnchor="middle"
-                  fill="var(--draw-text-strong)"
-                  fontSize="10"
-                  fontWeight="700"
+                <g
+                  onClick={
+                    bulkMode
+                      ? () =>
+                          toggleBulkGroup(
+                            facadeWindows.filter((w) => w.axis_index === idx + 1).map((w) => w.id)
+                          )
+                      : undefined
+                  }
+                  className={bulkMode ? 'cursor-pointer' : undefined}
                 >
-                  A{idx + 1}
-                </text>
+                  <circle
+                    cx={axX}
+                    cy={marginTop + buildingH + 24}
+                    r="11"
+                    fill={bulkMode ? '#fef2f2' : 'var(--draw-label-bg)'}
+                    stroke={bulkMode ? '#dc2626' : 'var(--draw-line)'}
+                    strokeWidth="1.2"
+                  />
+                  <text
+                    x={axX}
+                    y={marginTop + buildingH + 28}
+                    textAnchor="middle"
+                    fill={bulkMode ? '#b91c1c' : 'var(--draw-text-strong)'}
+                    fontSize="10"
+                    fontWeight="700"
+                  >
+                    A{idx + 1}
+                  </text>
+                </g>
               </g>
             );
           })}
@@ -449,25 +582,49 @@ export const FacadeVisualizer: React.FC<FacadeVisualizerProps> = ({
                   stroke="var(--draw-line)"
                   strokeDasharray="3 3"
                 />
-                <text
-                  x={marginLeft - 10}
-                  y={yTop + floorHeight / 2 - 4}
-                  textAnchor="end"
-                  fill="var(--draw-text-strong)"
-                  fontSize="10"
-                  fontWeight="700"
+                <g
+                  onClick={
+                    bulkMode
+                      ? () =>
+                          toggleBulkGroup(
+                            facadeWindows.filter((w) => w.floor === floorIndex).map((w) => w.id)
+                          )
+                      : undefined
+                  }
+                  className={bulkMode ? 'cursor-pointer' : undefined}
                 >
-                  {label}
-                </text>
-                <text
-                  x={marginLeft - 10}
-                  y={yTop + floorHeight / 2 + 10}
-                  textAnchor="end"
-                  fill="var(--draw-text)"
-                  fontSize="9"
-                >
-                  +{elevationM}m
-                </text>
+                  {bulkMode && (
+                    <rect
+                      x={6}
+                      y={yTop + floorHeight / 2 - 18}
+                      width={marginLeft - 12}
+                      height={34}
+                      rx="6"
+                      fill="#fef2f2"
+                      stroke="#fca5a5"
+                      strokeWidth="1"
+                    />
+                  )}
+                  <text
+                    x={marginLeft - 10}
+                    y={yTop + floorHeight / 2 - 4}
+                    textAnchor="end"
+                    fill={bulkMode ? '#b91c1c' : 'var(--draw-text-strong)'}
+                    fontSize="10"
+                    fontWeight="700"
+                  >
+                    {label}
+                  </text>
+                  <text
+                    x={marginLeft - 10}
+                    y={yTop + floorHeight / 2 + 10}
+                    textAnchor="end"
+                    fill={bulkMode ? '#dc2626' : 'var(--draw-text)'}
+                    fontSize="9"
+                  >
+                    {bulkMode ? 'Katı seç' : `+${elevationM}m`}
+                  </text>
+                </g>
               </g>
             );
           })}
@@ -499,7 +656,8 @@ export const FacadeVisualizer: React.FC<FacadeVisualizerProps> = ({
 
             const wx = cellX + (colWidth - wPx) / 2;
             const wy = cellY + (floorHeight - 6 - hPx) / 2;
-            const isSelected = win.id === selectedWindowId;
+            const isSelected = !bulkMode && win.id === selectedWindowId;
+            const isBulkSelected = bulkMode && bulkSelectedIds.has(win.id);
 
             const framePad = 5;
             const ix = wx + framePad;
@@ -510,8 +668,14 @@ export const FacadeVisualizer: React.FC<FacadeVisualizerProps> = ({
             return (
               <g
                 key={win.id}
-                onClick={armedLabel ? undefined : () => onSelectWindow(win)}
-                className={armedLabel ? undefined : 'cursor-pointer group'}
+                onClick={
+                  bulkMode
+                    ? () => toggleBulkId(win.id)
+                    : armedLabel
+                    ? undefined
+                    : () => onSelectWindow(win)
+                }
+                className={bulkMode || !armedLabel ? 'cursor-pointer group' : undefined}
                 data-testid={`facade-window-${win.label}`}
               >
                 {/* Selection Halo */}
@@ -526,6 +690,30 @@ export const FacadeVisualizer: React.FC<FacadeVisualizerProps> = ({
                     stroke="var(--draw-sel)"
                     strokeWidth="2"
                   />
+                )}
+                {isBulkSelected && (
+                  <g pointerEvents="none">
+                    <rect
+                      x={wx - 5}
+                      y={wy - 5}
+                      width={wPx + 10}
+                      height={hPx + 10}
+                      rx="5"
+                      fill="#dc2626"
+                      fillOpacity="0.16"
+                      stroke="#dc2626"
+                      strokeWidth="2.2"
+                    />
+                    <circle cx={wx + wPx + 2} cy={wy - 2} r="8" fill="#dc2626" />
+                    <path
+                      d={`M${wx + wPx - 1.5} ${wy - 2} L${wx + wPx + 1} ${wy + 0.8} L${wx + wPx + 5.5} ${wy - 4.5}`}
+                      fill="none"
+                      stroke="#ffffff"
+                      strokeWidth="1.8"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </g>
                 )}
 
                 {/* Rough Wall Opening Dashed Border */}
@@ -552,8 +740,63 @@ export const FacadeVisualizer: React.FC<FacadeVisualizerProps> = ({
                   rx="1.5"
                 />
 
-                {/* Panes (supports 1/2/3 columns and optional French balcony lower transom) */}
+                {/* Panes (supports custom Draw.io layouts as well as 1/2/3 columns + French transom) */}
                 {(() => {
+                  if (win.calculation.has_custom_layout && win.calculation.panes.length > 0) {
+                    return (
+                      <>
+                        {win.calculation.panes.map((pane) => {
+                          const px = ix + (pane.rect_x ?? 0) * iw;
+                          const py = iy + (pane.rect_y ?? 0) * ih;
+                          const pw = Math.max(2, (pane.rect_w ?? 1) * iw);
+                          const ph = Math.max(2, (pane.rect_h ?? 1) * ih);
+                          return (
+                            <PaneSVG
+                              key={pane.index}
+                              x={px}
+                              y={py}
+                              w={pw}
+                              h={ph}
+                              pane={pane}
+                              openingType={(pane.bay_type as OpeningType | undefined) || 'fixed'}
+                              isLeft={pane.hinge_side !== 'right'}
+                              selected={isSelected}
+                            />
+                          );
+                        })}
+                        {(win.calculation.mullions ?? []).map((m, idx) => {
+                          const mx = ix + m.rect_x * iw;
+                          const my = iy + m.rect_y * ih;
+                          const mw = m.axis === 'vertical' ? Math.max(2.2, m.rect_w * iw) : m.rect_w * iw;
+                          const mh = m.axis === 'horizontal' ? Math.max(2.2, m.rect_h * ih) : m.rect_h * ih;
+                          return m.mullion_type === 'floating' ? (
+                            <line
+                              key={idx}
+                              x1={mx}
+                              y1={my}
+                              x2={mx}
+                              y2={my + mh}
+                              stroke="var(--draw-wall-edge)"
+                              strokeWidth="0.9"
+                              strokeDasharray="2 1.5"
+                            />
+                          ) : (
+                            <rect
+                              key={idx}
+                              x={mx}
+                              y={my}
+                              width={mw}
+                              height={mh}
+                              fill={profileColor(win.color).hex}
+                              stroke="var(--draw-wall-edge)"
+                              strokeWidth="0.6"
+                            />
+                          );
+                        })}
+                      </>
+                    );
+                  }
+
                   const hasTransom = win.calculation.has_transom && win.calculation.panes.length >= 2;
                   const lowerRatio =
                     win.calculation.frame_inner_h_mm > 0 && win.calculation.lower_bay_height_mm > 0

@@ -278,7 +278,25 @@ type UpsertWindowInput struct {
 	HingeSide       string             `json:"hinge_side"`
 	Color           string             `json:"color"`
 	SashTypes       string             `json:"sash_types"`
+	LayoutJSON      string             `json:"layout_json"`
+	PozTemplateID   *uint              `json:"poz_template_id,omitempty"`
 	Quantity        int                `json:"quantity"`
+}
+
+type UpsertPozTemplateInput struct {
+	Label           string             `json:"label"`
+	OpeningWidthMM  int                `json:"opening_width_mm"`
+	OpeningHeightMM int                `json:"opening_height_mm"`
+	ProfileID       uint               `json:"profile_id"`
+	OpeningType     domain.OpeningType `json:"opening_type"`
+	ColumnCount     int                `json:"column_count"`
+	LowerTransomMM  int                `json:"lower_transom_mm"`
+	BayConfig       string             `json:"bay_config"`
+	HingeSide       string             `json:"hinge_side"`
+	Color           string             `json:"color"`
+	SashTypes       string             `json:"sash_types"`
+	LayoutJSON      string             `json:"layout_json"`
+	SyncWindows     bool               `json:"sync_windows"`
 }
 
 func (s *ProjectService) AddWindow(projectID, userID uint, isAdmin bool, in UpsertWindowInput) (domain.WindowWithCalc, error) {
@@ -358,6 +376,8 @@ func (s *ProjectService) AddWindow(projectID, userID uint, isAdmin bool, in Upse
 		HingeSide:       in.HingeSide,
 		Color:           in.Color,
 		SashTypes:       in.SashTypes,
+		LayoutJSON:      strings.TrimSpace(in.LayoutJSON),
+		PozTemplateID:   in.PozTemplateID,
 		Quantity:        in.Quantity,
 	}
 
@@ -372,6 +392,306 @@ func (s *ProjectService) AddWindow(projectID, userID uint, isAdmin bool, in Upse
 	}
 	win.Profile = &profile
 	return domain.WindowWithCalc{Window: win, Calculation: calc}, nil
+}
+
+func (s *ProjectService) UpdateWindow(projectID, windowID, userID uint, isAdmin bool, in UpsertWindowInput) (domain.WindowWithCalc, error) {
+	var project domain.Project
+	if err := s.store.DB.First(&project, projectID).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return domain.WindowWithCalc{}, ErrNotFound
+		}
+		return domain.WindowWithCalc{}, err
+	}
+	if err := s.checkAccess(project, userID, isAdmin); err != nil {
+		return domain.WindowWithCalc{}, err
+	}
+
+	var existing domain.Window
+	if err := s.store.DB.Where("id = ? AND project_id = ?", windowID, projectID).First(&existing).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return domain.WindowWithCalc{}, ErrNotFound
+		}
+		return domain.WindowWithCalc{}, err
+	}
+
+	var profile domain.PVCProfile
+	if err := s.store.DB.First(&profile, in.ProfileID).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return domain.WindowWithCalc{}, fmt.Errorf("%w: seçilen PVC profil bulunamadı", ErrBadRequest)
+		}
+		return domain.WindowWithCalc{}, err
+	}
+	if !domain.ValidFacade(in.Facade) {
+		return domain.WindowWithCalc{}, fmt.Errorf("%w: geçersiz cephe (%s)", ErrBadRequest, in.Facade)
+	}
+	if in.Quantity <= 0 {
+		in.Quantity = 1
+	}
+	if in.AxisIndex <= 0 {
+		in.AxisIndex = 1
+	}
+	if err := validateWindowBounds(in, project.FloorCount); err != nil {
+		return domain.WindowWithCalc{}, err
+	}
+	if in.HingeSide == "" {
+		in.HingeSide = "left"
+	}
+	in.Color = strings.TrimSpace(in.Color)
+	if in.Color == "" {
+		in.Color = domain.DefaultColorCode
+	}
+	if !domain.ValidColor(in.Color) {
+		return domain.WindowWithCalc{}, fmt.Errorf("%w: geçersiz profil rengi (%s)", ErrBadRequest, in.Color)
+	}
+	label := strings.TrimSpace(in.Label)
+	if label == "" {
+		label = existing.Label
+	}
+
+	existing.Label = label
+	existing.Floor = in.Floor
+	existing.Facade = in.Facade
+	existing.AxisIndex = in.AxisIndex
+	existing.OpeningWidthMM = in.OpeningWidthMM
+	existing.OpeningHeightMM = in.OpeningHeightMM
+	existing.ProfileID = profile.ID
+	existing.OpeningType = in.OpeningType
+	existing.ColumnCount = in.ColumnCount
+	existing.LowerTransomMM = in.LowerTransomMM
+	existing.BayConfig = strings.TrimSpace(in.BayConfig)
+	existing.HingeSide = in.HingeSide
+	existing.Color = in.Color
+	existing.SashTypes = strings.TrimSpace(in.SashTypes)
+	existing.LayoutJSON = strings.TrimSpace(in.LayoutJSON)
+	if in.PozTemplateID != nil {
+		existing.PozTemplateID = in.PozTemplateID
+	}
+	existing.Quantity = in.Quantity
+
+	calc, err := domain.CalculateWindowGlassWithConfig(existing, profile)
+	if err != nil {
+		return domain.WindowWithCalc{}, fmt.Errorf("%w: %v", ErrBadRequest, err)
+	}
+	if err := s.store.DB.Save(&existing).Error; err != nil {
+		return domain.WindowWithCalc{}, err
+	}
+	existing.Profile = &profile
+	return domain.WindowWithCalc{Window: existing, Calculation: calc}, nil
+}
+
+func (s *ProjectService) CreatePozTemplate(projectID, userID uint, isAdmin bool, in UpsertPozTemplateInput) (domain.PozTemplateWithCalc, error) {
+	var project domain.Project
+	if err := s.store.DB.First(&project, projectID).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return domain.PozTemplateWithCalc{}, ErrNotFound
+		}
+		return domain.PozTemplateWithCalc{}, err
+	}
+	if err := s.checkAccess(project, userID, isAdmin); err != nil {
+		return domain.PozTemplateWithCalc{}, err
+	}
+
+	var profile domain.PVCProfile
+	if err := s.store.DB.First(&profile, in.ProfileID).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return domain.PozTemplateWithCalc{}, fmt.Errorf("%w: seçilen PVC profil bulunamadı", ErrBadRequest)
+		}
+		return domain.PozTemplateWithCalc{}, err
+	}
+	if in.OpeningWidthMM < minOpeningMM || in.OpeningWidthMM > maxOpeningWidthMM {
+		return domain.PozTemplateWithCalc{}, fmt.Errorf("%w: boşluk eni %d ile %d mm arasında olmalıdır", ErrBadRequest, minOpeningMM, maxOpeningWidthMM)
+	}
+	if in.OpeningHeightMM < minOpeningMM || in.OpeningHeightMM > maxOpeningHeightMM {
+		return domain.PozTemplateWithCalc{}, fmt.Errorf("%w: boşluk boyu %d ile %d mm arasında olmalıdır", ErrBadRequest, minOpeningMM, maxOpeningHeightMM)
+	}
+	in.Color = strings.TrimSpace(in.Color)
+	if in.Color == "" {
+		in.Color = domain.DefaultColorCode
+	}
+	if !domain.ValidColor(in.Color) {
+		return domain.PozTemplateWithCalc{}, fmt.Errorf("%w: geçersiz profil rengi (%s)", ErrBadRequest, in.Color)
+	}
+	if in.HingeSide == "" {
+		in.HingeSide = "left"
+	}
+	if in.OpeningType == "" {
+		in.OpeningType = domain.OpeningCustomLayout
+	}
+	label := strings.TrimSpace(in.Label)
+	if label == "" {
+		var count int64
+		s.store.DB.Model(&domain.PozTemplate{}).Where("project_id = ?", projectID).Count(&count)
+		label = fmt.Sprintf("P-%02d", count+1)
+	}
+
+	tpl := domain.PozTemplate{
+		ProjectID:       projectID,
+		Label:           label,
+		OpeningWidthMM:  in.OpeningWidthMM,
+		OpeningHeightMM: in.OpeningHeightMM,
+		ProfileID:       profile.ID,
+		OpeningType:     in.OpeningType,
+		ColumnCount:     in.ColumnCount,
+		LowerTransomMM:  in.LowerTransomMM,
+		BayConfig:       strings.TrimSpace(in.BayConfig),
+		HingeSide:       in.HingeSide,
+		SashTypes:       strings.TrimSpace(in.SashTypes),
+		Color:           in.Color,
+		LayoutJSON:      strings.TrimSpace(in.LayoutJSON),
+	}
+
+	calc, err := domain.CalculateWindowGlassWithConfig(windowFromPozTemplate(tpl), profile)
+	if err != nil {
+		return domain.PozTemplateWithCalc{}, fmt.Errorf("%w: %v", ErrBadRequest, err)
+	}
+	if err := s.store.DB.Create(&tpl).Error; err != nil {
+		return domain.PozTemplateWithCalc{}, err
+	}
+	tpl.Profile = &profile
+	return domain.PozTemplateWithCalc{PozTemplate: tpl, Calculation: calc, PlacedCount: 0}, nil
+}
+
+func (s *ProjectService) UpdatePozTemplate(projectID, templateID, userID uint, isAdmin bool, in UpsertPozTemplateInput) (domain.PozTemplateWithCalc, error) {
+	var project domain.Project
+	if err := s.store.DB.First(&project, projectID).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return domain.PozTemplateWithCalc{}, ErrNotFound
+		}
+		return domain.PozTemplateWithCalc{}, err
+	}
+	if err := s.checkAccess(project, userID, isAdmin); err != nil {
+		return domain.PozTemplateWithCalc{}, err
+	}
+
+	var tpl domain.PozTemplate
+	if err := s.store.DB.Where("id = ? AND project_id = ?", templateID, projectID).First(&tpl).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return domain.PozTemplateWithCalc{}, ErrNotFound
+		}
+		return domain.PozTemplateWithCalc{}, err
+	}
+	oldLabel := tpl.Label
+
+	var profile domain.PVCProfile
+	if err := s.store.DB.First(&profile, in.ProfileID).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return domain.PozTemplateWithCalc{}, fmt.Errorf("%w: seçilen PVC profil bulunamadı", ErrBadRequest)
+		}
+		return domain.PozTemplateWithCalc{}, err
+	}
+	if in.OpeningWidthMM < minOpeningMM || in.OpeningWidthMM > maxOpeningWidthMM {
+		return domain.PozTemplateWithCalc{}, fmt.Errorf("%w: boşluk eni %d ile %d mm arasında olmalıdır", ErrBadRequest, minOpeningMM, maxOpeningWidthMM)
+	}
+	if in.OpeningHeightMM < minOpeningMM || in.OpeningHeightMM > maxOpeningHeightMM {
+		return domain.PozTemplateWithCalc{}, fmt.Errorf("%w: boşluk boyu %d ile %d mm arasında olmalıdır", ErrBadRequest, minOpeningMM, maxOpeningHeightMM)
+	}
+	in.Color = strings.TrimSpace(in.Color)
+	if in.Color == "" {
+		in.Color = domain.DefaultColorCode
+	}
+	if !domain.ValidColor(in.Color) {
+		return domain.PozTemplateWithCalc{}, fmt.Errorf("%w: geçersiz profil rengi (%s)", ErrBadRequest, in.Color)
+	}
+	if in.HingeSide == "" {
+		in.HingeSide = "left"
+	}
+	label := strings.TrimSpace(in.Label)
+	if label == "" {
+		label = tpl.Label
+	}
+
+	tpl.Label = label
+	tpl.OpeningWidthMM = in.OpeningWidthMM
+	tpl.OpeningHeightMM = in.OpeningHeightMM
+	tpl.ProfileID = profile.ID
+	tpl.OpeningType = in.OpeningType
+	tpl.ColumnCount = in.ColumnCount
+	tpl.LowerTransomMM = in.LowerTransomMM
+	tpl.BayConfig = strings.TrimSpace(in.BayConfig)
+	tpl.HingeSide = in.HingeSide
+	tpl.SashTypes = strings.TrimSpace(in.SashTypes)
+	tpl.Color = in.Color
+	tpl.LayoutJSON = strings.TrimSpace(in.LayoutJSON)
+
+	calc, err := domain.CalculateWindowGlassWithConfig(windowFromPozTemplate(tpl), profile)
+	if err != nil {
+		return domain.PozTemplateWithCalc{}, fmt.Errorf("%w: %v", ErrBadRequest, err)
+	}
+	if err := s.store.DB.Save(&tpl).Error; err != nil {
+		return domain.PozTemplateWithCalc{}, err
+	}
+
+	if in.SyncWindows {
+		updates := map[string]any{
+			"label":             tpl.Label,
+			"opening_width_mm":  tpl.OpeningWidthMM,
+			"opening_height_mm": tpl.OpeningHeightMM,
+			"profile_id":        tpl.ProfileID,
+			"opening_type":      tpl.OpeningType,
+			"column_count":      tpl.ColumnCount,
+			"lower_transom_mm":  tpl.LowerTransomMM,
+			"bay_config":        tpl.BayConfig,
+			"hinge_side":        tpl.HingeSide,
+			"sash_types":        tpl.SashTypes,
+			"color":             tpl.Color,
+			"layout_json":       tpl.LayoutJSON,
+			"poz_template_id":   tpl.ID,
+		}
+		if err := s.store.DB.Model(&domain.Window{}).
+			Where("project_id = ? AND (poz_template_id = ? OR (poz_template_id IS NULL AND label = ?))", projectID, tpl.ID, oldLabel).
+			Updates(updates).Error; err != nil {
+			return domain.PozTemplateWithCalc{}, err
+		}
+	}
+
+	var placed int64
+	s.store.DB.Model(&domain.Window{}).
+		Where("project_id = ? AND (poz_template_id = ? OR label = ?)", projectID, tpl.ID, tpl.Label).
+		Count(&placed)
+
+	tpl.Profile = &profile
+	return domain.PozTemplateWithCalc{PozTemplate: tpl, Calculation: calc, PlacedCount: int(placed)}, nil
+}
+
+func (s *ProjectService) DeletePozTemplate(projectID, templateID, userID uint, isAdmin bool) error {
+	var project domain.Project
+	if err := s.store.DB.First(&project, projectID).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return ErrNotFound
+		}
+		return err
+	}
+	if err := s.checkAccess(project, userID, isAdmin); err != nil {
+		return err
+	}
+	res := s.store.DB.Where("id = ? AND project_id = ?", templateID, projectID).Delete(&domain.PozTemplate{})
+	if res.Error != nil {
+		return res.Error
+	}
+	if res.RowsAffected == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+func windowFromPozTemplate(t domain.PozTemplate) domain.Window {
+	return domain.Window{
+		ProjectID:       t.ProjectID,
+		Label:           t.Label,
+		OpeningWidthMM:  t.OpeningWidthMM,
+		OpeningHeightMM: t.OpeningHeightMM,
+		ProfileID:       t.ProfileID,
+		Profile:         t.Profile,
+		OpeningType:     t.OpeningType,
+		ColumnCount:     t.ColumnCount,
+		LowerTransomMM:  t.LowerTransomMM,
+		BayConfig:       t.BayConfig,
+		HingeSide:       t.HingeSide,
+		SashTypes:       t.SashTypes,
+		Color:           t.Color,
+		LayoutJSON:      t.LayoutJSON,
+		Quantity:        1,
+	}
 }
 
 // Bounds for window input. Keep in sync with WINDOW_LIMITS in frontend/src/components/WindowFormModal.tsx.
@@ -429,6 +749,27 @@ func (s *ProjectService) DeleteWindow(projectID, windowID, userID uint, isAdmin 
 		return ErrNotFound
 	}
 	return nil
+}
+
+func (s *ProjectService) BulkDeleteWindows(projectID uint, windowIDs []uint, userID uint, isAdmin bool) (int64, error) {
+	if len(windowIDs) == 0 {
+		return 0, fmt.Errorf("%w: silinecek pencere seçilmedi", ErrBadRequest)
+	}
+	var project domain.Project
+	if err := s.store.DB.First(&project, projectID).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return 0, ErrNotFound
+		}
+		return 0, err
+	}
+	if err := s.checkAccess(project, userID, isAdmin); err != nil {
+		return 0, err
+	}
+	res := s.store.DB.Where("project_id = ? AND id IN ?", projectID, windowIDs).Delete(&domain.Window{})
+	if res.Error != nil {
+		return 0, res.Error
+	}
+	return res.RowsAffected, nil
 }
 
 func (s *ProjectService) GetProjectSummary(projectID, userID uint, isAdmin bool) (domain.ProjectSummary, error) {
@@ -646,6 +987,9 @@ func (s *ProjectService) buildSummary(project domain.Project) (domain.ProjectSum
 
 		pName := fmt.Sprintf("%s %s", w.Profile.Brand, w.Profile.Model)
 		for _, pane := range calc.Panes {
+			if pane.BayType == "panel" {
+				continue
+			}
 			k := cutKey{w: pane.WidthMM, h: pane.HeightMM, profileName: pName}
 			if g, ok := cutMap[k]; ok {
 				g.Count += w.Quantity
@@ -750,6 +1094,39 @@ func (s *ProjectService) buildSummary(project domain.Project) (domain.ProjectSum
 	}
 
 	summary.Project.Windows = nil // avoid duplicating raw windows in JSON
+
+	// Load project-scoped persistent poz templates
+	var rawTemplates []domain.PozTemplate
+	if err := s.store.DB.Preload("Profile").Where("project_id = ?", project.ID).Order("id asc").Find(&rawTemplates).Error; err == nil {
+		placedByTpl := make(map[uint]int)
+		placedByLabel := make(map[string]int)
+		for _, w := range summary.Windows {
+			if w.PozTemplateID != nil {
+				placedByTpl[*w.PozTemplateID] += w.Quantity
+			}
+			placedByLabel[w.Label] += w.Quantity
+		}
+		summary.PozTemplates = make([]domain.PozTemplateWithCalc, 0, len(rawTemplates))
+		for _, tpl := range rawTemplates {
+			if tpl.Profile == nil {
+				continue
+			}
+			calc, err := domain.CalculateWindowGlassWithConfig(windowFromPozTemplate(tpl), *tpl.Profile)
+			if err != nil {
+				continue
+			}
+			placed := placedByTpl[tpl.ID]
+			if placed == 0 {
+				placed = placedByLabel[tpl.Label]
+			}
+			summary.PozTemplates = append(summary.PozTemplates, domain.PozTemplateWithCalc{
+				PozTemplate: tpl,
+				Calculation: calc,
+				PlacedCount: placed,
+			})
+		}
+	}
+
 	return summary, nil
 }
 

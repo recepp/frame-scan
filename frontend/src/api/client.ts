@@ -3,11 +3,13 @@ import type {
   AuthResponse,
   Facade,
   OpeningType,
+  PozTemplateWithCalc,
   Project,
   ProjectStatus,
   ProjectSummary,
   PVCProfile,
   ShareResponse,
+  UpsertPozTemplatePayload,
   User,
   WindowWithCalc,
 } from '../types';
@@ -158,6 +160,8 @@ export const api = {
       hinge_side?: string;
       color?: string;
       sash_types?: string;
+      layout_json?: string;
+      poz_template_id?: number;
       quantity: number;
     }
   ) =>
@@ -166,8 +170,59 @@ export const api = {
       body: JSON.stringify(payload),
     }),
 
+  updateWindow: (
+    projectId: number,
+    windowId: number,
+    payload: {
+      label: string;
+      floor: number;
+      facade: Facade;
+      axis_index: number;
+      opening_width_mm: number;
+      opening_height_mm: number;
+      profile_id: number;
+      opening_type: OpeningType;
+      column_count?: number;
+      lower_transom_mm?: number;
+      bay_config?: string;
+      hinge_side?: string;
+      color?: string;
+      sash_types?: string;
+      layout_json?: string;
+      poz_template_id?: number;
+      quantity: number;
+    }
+  ) =>
+    request<WindowWithCalc>(`/api/projects/${projectId}/windows/${windowId}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
+
   deleteWindow: (projectId: number, windowId: number) =>
     request<void>(`/api/projects/${projectId}/windows/${windowId}`, {
+      method: 'DELETE',
+    }),
+
+  bulkDeleteWindows: (projectId: number, windowIds: number[]) =>
+    request<{ deleted: number }>(`/api/projects/${projectId}/windows/bulk-delete`, {
+      method: 'POST',
+      body: JSON.stringify({ window_ids: windowIds }),
+    }),
+
+  createPozTemplate: (projectId: number, payload: UpsertPozTemplatePayload) =>
+    request<PozTemplateWithCalc>(`/api/projects/${projectId}/poz-templates`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  updatePozTemplate: (projectId: number, templateId: number, payload: UpsertPozTemplatePayload) =>
+    request<PozTemplateWithCalc>(`/api/projects/${projectId}/poz-templates/${templateId}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
+
+  deletePozTemplate: (projectId: number, templateId: number) =>
+    request<void>(`/api/projects/${projectId}/poz-templates/${templateId}`, {
       method: 'DELETE',
     }),
 

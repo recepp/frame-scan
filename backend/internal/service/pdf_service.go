@@ -475,6 +475,45 @@ func renderCADPositionsRowPNG(groups []pozGroup) ([]byte, error) {
 		ix0, iy0, ix1, iy1 := x0+pad, y0+pad, x1-pad, y1-pad
 		strokeRect(img, ix0, iy0, ix1, iy1, ink)
 
+		// Custom Draw.io-style recursive layout rendering
+		if w.Calculation.HasCustomLayout && len(w.Calculation.Panes) > 0 {
+			iw := float64(ix1 - ix0)
+			ih := float64(iy1 - iy0)
+			for _, pane := range w.Calculation.Panes {
+				px0 := ix0 + int(math.Round(pane.RectX*iw))
+				py0 := iy0 + int(math.Round(pane.RectY*ih))
+				px1 := ix0 + int(math.Round((pane.RectX+pane.RectW)*iw))
+				py1 := iy0 + int(math.Round((pane.RectY+pane.RectH)*ih))
+				paneType := domain.OpeningFixed
+				if pane.BayType != "" {
+					paneType = domain.OpeningType(pane.BayType)
+				}
+				pSpec := glassSpec
+				if pane.GlassType != "" {
+					pSpec = asciiSafe(pane.GlassType)
+				}
+				drawCADPane(img, px0, py0, px1, py1, pane, paneType, pane.HingeSide != "right", pSpec, ink, glassTint, blueInk)
+			}
+			for _, m := range w.Calculation.Mullions {
+				mx0 := ix0 + int(math.Round(m.RectX*iw))
+				my0 := iy0 + int(math.Round(m.RectY*ih))
+				mx1 := ix0 + int(math.Round((m.RectX+m.RectW)*iw))
+				my1 := iy0 + int(math.Round((m.RectY+m.RectH)*ih))
+				if m.MullionType == "floating" {
+					drawLine(img, mx0, my0, mx0, my1, dimInk)
+				} else {
+					if mx1-mx0 < 3 {
+						mx1 = mx0 + 3
+					}
+					if my1-my0 < 3 {
+						my1 = my0 + 3
+					}
+					fillRect(img, mx0, my0, mx1, my1, frameFill)
+					strokeRect(img, mx0, my0, mx1, my1, ink)
+				}
+			}
+			drawDimH(img, x0, x1, y1+20, fmt.Sprintf("%d", w.Calculation.FrameOuterWMM), ink)
+		} else {
 		// Draw panes, optional horizontal transom (French balcony), and 1/2/3 vertical bays
 		upperY1 := iy1
 		upperPanes := w.Calculation.Panes
@@ -550,6 +589,7 @@ func renderCADPositionsRowPNG(groups []pozGroup) ([]byte, error) {
 			}
 			// Overall horizontal dimension line
 			drawDimH(img, x0, x1, y1+32, fmt.Sprintf("%d", w.Calculation.FrameOuterWMM), ink)
+		}
 		}
 
 		// Right vertical dimension line (Frame Outer Height)

@@ -37,6 +37,7 @@ const (
 	OpeningTripleCenterSash OpeningType = "triple_center_sash" // Üç Gözlü (Sabit + Açılır + Sabit)
 	OpeningSlidingDouble    OpeningType = "sliding_double"     // Sürme Sistem (Çift Kanat)
 	OpeningCustomGrid       OpeningType = "custom_grid"        // Özel Çok Bölmeli / Fransız Sistem
+	OpeningCustomLayout     OpeningType = "custom_layout"      // Manuel Çizim (Poz Stüdyosu)
 )
 
 func ValidOpeningType(o OpeningType) bool {
@@ -52,7 +53,8 @@ func ValidOpeningType(o OpeningType) bool {
 		OpeningFrenchTriple,
 		OpeningTripleCenterSash,
 		OpeningSlidingDouble,
-		OpeningCustomGrid:
+		OpeningCustomGrid,
+		OpeningCustomLayout:
 		return true
 	default:
 		return false
@@ -85,6 +87,8 @@ func OpeningTypeLabelTR(o OpeningType) string {
 		return "Sürme Sistem (Çift Kanat)"
 	case OpeningCustomGrid:
 		return "Özel Çok Bölmeli / Fransız"
+	case OpeningCustomLayout:
+		return "Özel Çizim"
 	default:
 		return string(o)
 	}
@@ -167,6 +171,8 @@ type Window struct {
 	HingeSide       string      `gorm:"size:16;not null;default:'left'" json:"hinge_side"` // left | right | bottom
 	SashTypes       string      `gorm:"size:64" json:"sash_types"`                      // CSV opening per operable sash of a preset, e.g. "single_casement,tilt_turn"
 	Color           string      `gorm:"size:32;not null;default:'beyaz'" json:"color"`       // Profil rengi kodu (bkz. ProfileColors)
+	LayoutJSON      string      `gorm:"type:text" json:"layout_json,omitempty"`              // Manuel çizim ağaç yapısı (LayoutNode JSON)
+	PozTemplateID   *uint       `gorm:"index" json:"poz_template_id,omitempty"`              // Bağlı proje poz şablonu (opsiyonel)
 	Quantity        int         `gorm:"not null;default:1" json:"quantity"`
 	CreatedAt       time.Time   `json:"created_at"`
 	UpdatedAt       time.Time   `json:"updated_at"`
@@ -174,15 +180,56 @@ type Window struct {
 
 func (Window) TableName() string { return "fs_windows" }
 
+// PozTemplate stores a project-scoped reusable window/poz design in the database.
+type PozTemplate struct {
+	ID              uint        `gorm:"primaryKey" json:"id"`
+	ProjectID       uint        `gorm:"index;not null" json:"project_id"`
+	Label           string      `gorm:"size:64;not null" json:"label"`
+	OpeningWidthMM  int         `gorm:"not null" json:"opening_width_mm"`
+	OpeningHeightMM int         `gorm:"not null" json:"opening_height_mm"`
+	ProfileID       uint        `gorm:"not null" json:"profile_id"`
+	Profile         *PVCProfile `gorm:"foreignKey:ProfileID" json:"profile,omitempty"`
+	OpeningType     OpeningType `gorm:"size:32;not null" json:"opening_type"`
+	ColumnCount     int         `gorm:"not null;default:0" json:"column_count"`
+	LowerTransomMM  int         `gorm:"not null;default:0" json:"lower_transom_mm"`
+	BayConfig       string      `gorm:"size:255" json:"bay_config"`
+	HingeSide       string      `gorm:"size:16;not null;default:'left'" json:"hinge_side"`
+	SashTypes       string      `gorm:"size:64" json:"sash_types"`
+	Color           string      `gorm:"size:32;not null;default:'beyaz'" json:"color"`
+	LayoutJSON      string      `gorm:"type:text" json:"layout_json,omitempty"`
+	CreatedAt       time.Time   `json:"created_at"`
+	UpdatedAt       time.Time   `json:"updated_at"`
+}
+
+func (PozTemplate) TableName() string { return "fs_poz_templates" }
+
+// PozTemplateWithCalc combines a PozTemplate with its live calculation and placement count.
+type PozTemplateWithCalc struct {
+	PozTemplate
+	Calculation CalculationResult `json:"calculation"`
+	PlacedCount int               `json:"placed_count"`
+}
+
 // GlassPane represents a single calculated net glass cutting piece.
 type GlassPane struct {
-	Index    int     `json:"index"`
-	Role     string  `json:"role"`      // "Sabit", "Açılır Kanat", "Sol Kanat", "Sağ Kanat"
-	BayType  string  `json:"bay_type,omitempty"` // "fixed" | "single_casement" | "tilt_turn" | "vasistas"
-	WidthMM  int     `json:"width_mm"`  // Net cam eni
-	HeightMM int     `json:"height_mm"` // Net cam boyu
-	AreaM2   float64 `json:"area_m2"`   // Tek cam m²
-	Operable bool    `json:"operable"`
+	Index     int     `json:"index"`
+	NodeID    string  `json:"node_id,omitempty"`
+	Role      string  `json:"role"`               // "Sabit", "Açılır Kanat", "Sol Kanat", "Sağ Kanat"
+	BayType   string  `json:"bay_type,omitempty"` // "fixed" | "single_casement" | "tilt_turn" | "vasistas" | "sliding" | "panel"
+	HingeSide string  `json:"hinge_side,omitempty"`
+	GlassType string  `json:"glass_type,omitempty"`
+	WidthMM   int     `json:"width_mm"`  // Net cam eni
+	HeightMM  int     `json:"height_mm"` // Net cam boyu
+	AreaM2    float64 `json:"area_m2"`   // Tek cam m²
+	Operable  bool    `json:"operable"`
+	RectX     float64 `json:"rect_x,omitempty"`
+	RectY     float64 `json:"rect_y,omitempty"`
+	RectW     float64 `json:"rect_w,omitempty"`
+	RectH     float64 `json:"rect_h,omitempty"`
+	BayXMM    int     `json:"bay_x_mm,omitempty"`
+	BayYMM    int     `json:"bay_y_mm,omitempty"`
+	BayWMM    int     `json:"bay_w_mm,omitempty"`
+	BayHMM    int     `json:"bay_h_mm,omitempty"`
 }
 
 // FormulaStep explains a single engineering deduction step for transparency in UI.
@@ -211,6 +258,8 @@ type CalculationResult struct {
 	SashMtul         float64       `json:"sash_mtul"`          // Kanat toplam mtül (adet dahil)
 	TotalProfileMtul float64       `json:"total_profile_mtul"` // Toplam PVC profil mtül (adet dahil)
 	Panes            []GlassPane   `json:"panes"`
+	Mullions         []MullionBar  `json:"mullions,omitempty"`
+	HasCustomLayout  bool          `json:"has_custom_layout,omitempty"`
 	SingleWindowM2   float64       `json:"single_window_m2"`
 	TotalGlassM2     float64       `json:"total_glass_m2"` // SingleWindowM2 * Quantity
 	TotalPaneCount   int           `json:"total_pane_count"`
@@ -261,9 +310,10 @@ type GlassCuttingGroup struct {
 
 // ProjectSummary aggregates the full project with calculated windows, cutting list, and pricing.
 type ProjectSummary struct {
-	Project            Project             `json:"project"`
-	Windows            []WindowWithCalc    `json:"windows"`
-	CuttingList        []GlassCuttingGroup `json:"cutting_list"`
+	Project            Project               `json:"project"`
+	Windows            []WindowWithCalc      `json:"windows"`
+	PozTemplates       []PozTemplateWithCalc `json:"poz_templates"`
+	CuttingList        []GlassCuttingGroup   `json:"cutting_list"`
 	Pricing            PricingSummary      `json:"pricing"`
 	TotalWindowUnits   int                 `json:"total_window_units"`
 	TotalGlassPanes    int                 `json:"total_glass_panes"`

@@ -51,7 +51,7 @@ func NewStore() (*Store, error) {
 
 	log.Printf("[db] connected using %s", engine)
 
-	if err := db.AutoMigrate(&domain.User{}, &domain.PVCProfile{}, &domain.Project{}, &domain.Window{}); err != nil {
+	if err := db.AutoMigrate(&domain.User{}, &domain.PVCProfile{}, &domain.Project{}, &domain.PozTemplate{}, &domain.Window{}); err != nil {
 		return nil, fmt.Errorf("failed to migrate schema: %w", err)
 	}
 

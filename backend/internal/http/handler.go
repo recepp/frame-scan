@@ -90,7 +90,12 @@ func (h *Handler) Router() http.Handler {
 				r.Put("/status", h.updateProjectStatus)
 				r.Delete("/", h.deleteProject)
 				r.Post("/windows", h.addWindow)
+				r.Post("/windows/bulk-delete", h.bulkDeleteWindows)
+				r.Put("/windows/{windowId}", h.updateWindow)
 				r.Delete("/windows/{windowId}", h.deleteWindow)
+				r.Post("/poz-templates", h.createPozTemplate)
+				r.Put("/poz-templates/{templateId}", h.updatePozTemplate)
+				r.Delete("/poz-templates/{templateId}", h.deletePozTemplate)
 				r.Get("/pdf", h.getProjectPDF)
 				r.Post("/share", h.shareProject)
 			})
@@ -425,6 +430,95 @@ func (h *Handler) addWindow(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, win)
 }
 
+func (h *Handler) updateWindow(w http.ResponseWriter, r *http.Request) {
+	claims, _ := h.callerClaims(r)
+	projectID, err := parseUintParam(r, "id")
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "geçersiz proje ID"})
+		return
+	}
+	windowID, err := parseUintParam(r, "windowId")
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "geçersiz pencere ID"})
+		return
+	}
+	var in service.UpsertWindowInput
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "geçersiz JSON gövdesi"})
+		return
+	}
+	win, err := h.projects.UpdateWindow(projectID, windowID, claims.UserID, claims.Role == "admin", in)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, win)
+}
+
+func (h *Handler) createPozTemplate(w http.ResponseWriter, r *http.Request) {
+	claims, _ := h.callerClaims(r)
+	projectID, err := parseUintParam(r, "id")
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "geçersiz proje ID"})
+		return
+	}
+	var in service.UpsertPozTemplateInput
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "geçersiz JSON gövdesi"})
+		return
+	}
+	tpl, err := h.projects.CreatePozTemplate(projectID, claims.UserID, claims.Role == "admin", in)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, tpl)
+}
+
+func (h *Handler) updatePozTemplate(w http.ResponseWriter, r *http.Request) {
+	claims, _ := h.callerClaims(r)
+	projectID, err := parseUintParam(r, "id")
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "geçersiz proje ID"})
+		return
+	}
+	templateID, err := parseUintParam(r, "templateId")
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "geçersiz poz şablonu ID"})
+		return
+	}
+	var in service.UpsertPozTemplateInput
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "geçersiz JSON gövdesi"})
+		return
+	}
+	tpl, err := h.projects.UpdatePozTemplate(projectID, templateID, claims.UserID, claims.Role == "admin", in)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, tpl)
+}
+
+func (h *Handler) deletePozTemplate(w http.ResponseWriter, r *http.Request) {
+	claims, _ := h.callerClaims(r)
+	projectID, err := parseUintParam(r, "id")
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "geçersiz proje ID"})
+		return
+	}
+	templateID, err := parseUintParam(r, "templateId")
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "geçersiz poz şablonu ID"})
+		return
+	}
+	if err := h.projects.DeletePozTemplate(projectID, templateID, claims.UserID, claims.Role == "admin"); err != nil {
+		writeErr(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
 func (h *Handler) deleteWindow(w http.ResponseWriter, r *http.Request) {
 	claims, _ := h.callerClaims(r)
 	projectID, err := parseUintParam(r, "id")
@@ -442,6 +536,28 @@ func (h *Handler) deleteWindow(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func (h *Handler) bulkDeleteWindows(w http.ResponseWriter, r *http.Request) {
+	claims, _ := h.callerClaims(r)
+	projectID, err := parseUintParam(r, "id")
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "geçersiz proje ID"})
+		return
+	}
+	var body struct {
+		WindowIDs []uint `json:"window_ids"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "geçersiz JSON gövdesi"})
+		return
+	}
+	deleted, err := h.projects.BulkDeleteWindows(projectID, body.WindowIDs, claims.UserID, claims.Role == "admin")
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]int64{"deleted": deleted})
 }
 
 func (h *Handler) getProjectPDF(w http.ResponseWriter, r *http.Request) {

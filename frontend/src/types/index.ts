@@ -25,7 +25,42 @@ export type OpeningType =
   | 'french_triple'
   | 'triple_center_sash'
   | 'sliding_double'
-  | 'custom_grid';
+  | 'custom_grid'
+  | 'custom_layout';
+
+export type LeafOpeningType =
+  | 'fixed'
+  | 'single_casement'
+  | 'tilt_turn'
+  | 'vasistas'
+  | 'sliding'
+  | 'panel';
+
+export interface LayoutNode {
+  id: string;
+  kind: 'split' | 'leaf';
+  axis?: 'vertical' | 'horizontal';
+  ratio?: number;
+  split_mm?: number;
+  mullion_type?: 'standard' | 'floating';
+  children?: [LayoutNode, LayoutNode];
+  opening_type?: LeafOpeningType;
+  hinge_side?: 'left' | 'right' | 'bottom';
+  glass_type?: string;
+  has_flyscreen?: boolean;
+}
+
+export interface MullionBar {
+  node_id: string;
+  axis: 'vertical' | 'horizontal';
+  mullion_type: 'standard' | 'floating';
+  length_mm: number;
+  width_mm: number;
+  rect_x: number;
+  rect_y: number;
+  rect_w: number;
+  rect_h: number;
+}
 
 export interface PVCProfile {
   id: number;
@@ -72,12 +107,23 @@ export interface Project {
 
 export interface GlassPane {
   index: number;
+  node_id?: string;
   role: string;
   width_mm: number;
   height_mm: number;
   area_m2: number;
   operable: boolean;
   bay_type?: string;
+  hinge_side?: string;
+  glass_type?: string;
+  rect_x?: number;
+  rect_y?: number;
+  rect_w?: number;
+  rect_h?: number;
+  bay_x_mm?: number;
+  bay_y_mm?: number;
+  bay_w_mm?: number;
+  bay_h_mm?: number;
 }
 
 export interface FormulaStep {
@@ -104,6 +150,8 @@ export interface CalculationResult {
   sash_mtul: number;
   total_profile_mtul: number;
   panes: GlassPane[];
+  mullions?: MullionBar[];
+  has_custom_layout?: boolean;
   single_window_m2: number;
   total_glass_m2: number;
   total_pane_count: number;
@@ -154,7 +202,50 @@ export interface WindowItem {
   color?: string;
   /** CSV opening per operable sash of a preset, e.g. "single_casement,tilt_turn". */
   sash_types?: string;
+  /** Custom Draw.io-style recursive layout tree JSON. */
+  layout_json?: string;
+  /** Linked project poz template ID, if placed from the project poz pool. */
+  poz_template_id?: number;
   quantity: number;
+}
+
+export interface PozTemplate {
+  id: number;
+  project_id: number;
+  label: string;
+  opening_width_mm: number;
+  opening_height_mm: number;
+  profile_id: number;
+  profile?: PVCProfile;
+  opening_type: OpeningType;
+  column_count?: number;
+  lower_transom_mm?: number;
+  bay_config?: string;
+  hinge_side: string;
+  color?: string;
+  sash_types?: string;
+  layout_json?: string;
+}
+
+export interface PozTemplateWithCalc extends PozTemplate {
+  calculation: CalculationResult;
+  placed_count: number;
+}
+
+export interface UpsertPozTemplatePayload {
+  label: string;
+  opening_width_mm: number;
+  opening_height_mm: number;
+  profile_id: number;
+  opening_type: OpeningType;
+  column_count?: number;
+  lower_transom_mm?: number;
+  bay_config?: string;
+  hinge_side: string;
+  color: string;
+  sash_types?: string;
+  layout_json?: string;
+  sync_windows?: boolean;
 }
 
 export interface WindowWithCalc extends WindowItem {
@@ -173,6 +264,7 @@ export interface GlassCuttingGroup {
 export interface ProjectSummary {
   project: Project;
   windows: WindowWithCalc[];
+  poz_templates?: PozTemplateWithCalc[];
   cutting_list: GlassCuttingGroup[];
   pricing: PricingSummary;
   total_window_units: number;
@@ -233,6 +325,7 @@ export const OPENING_OPTIONS: { value: OpeningType; label: string }[] = [
   { value: 'french_triple', label: 'Fransız Balkon (3 Göz + Alt Sabit)' },
   { value: 'custom_grid', label: 'Özel Çok Bölmeli / Fransız (1–6 Göz)' },
   { value: 'sliding_double', label: 'Sürme Sistem (Çift Kanat)' },
+  { value: 'custom_layout', label: 'Özel Çizim (Poz Stüdyosu)' },
 ];
 
 
@@ -299,6 +392,8 @@ export interface NewWindowPayload {
   hinge_side: string;
   color: string;
   sash_types?: string;
+  layout_json?: string;
+  poz_template_id?: number;
   quantity: number;
 }
 
@@ -329,7 +424,36 @@ export function payloadFromTemplate(tpl: WindowItem, cell: FacadeCell): NewWindo
     hinge_side: tpl.hinge_side,
     color: tpl.color || DEFAULT_COLOR_CODE,
     sash_types: tpl.sash_types,
+    layout_json: tpl.layout_json,
+    poz_template_id: tpl.poz_template_id,
     quantity: 1,
+  };
+}
+
+/** Converts a persistent PozTemplateWithCalc into a WindowWithCalc compatible with PozPalette / FacadeVisualizer. */
+export function windowLikeFromPozTemplate(tpl: PozTemplateWithCalc): WindowWithCalc {
+  return {
+    id: 0,
+    project_id: tpl.project_id,
+    label: tpl.label,
+    floor: 0,
+    facade: 'Güney',
+    axis_index: 1,
+    opening_width_mm: tpl.opening_width_mm,
+    opening_height_mm: tpl.opening_height_mm,
+    profile_id: tpl.profile_id,
+    profile: tpl.profile,
+    opening_type: tpl.opening_type,
+    column_count: tpl.column_count,
+    lower_transom_mm: tpl.lower_transom_mm,
+    bay_config: tpl.bay_config,
+    hinge_side: tpl.hinge_side,
+    color: tpl.color || DEFAULT_COLOR_CODE,
+    sash_types: tpl.sash_types,
+    layout_json: tpl.layout_json,
+    poz_template_id: tpl.id,
+    quantity: 1,
+    calculation: tpl.calculation,
   };
 }
 

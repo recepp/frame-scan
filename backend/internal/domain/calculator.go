@@ -108,6 +108,15 @@ func CalculateWindowGlassWithConfig(win Window, profile PVCProfile) (Calculation
 	mullionMtulSingle := 0.0
 	sashMtulSingle := 0.0
 
+	// Custom Draw.io-style recursive layout tree takes precedence when provided.
+	if strings.TrimSpace(win.LayoutJSON) != "" {
+		root, err := ParseLayoutJSON(win.LayoutJSON)
+		if err != nil {
+			return CalculationResult{}, err
+		}
+		return calculateFromLayoutTree(root, frameOuterW, frameOuterH, frameInnerW, frameInnerH, profile, quantity, steps)
+	}
+
 	// Parametric multi-bay / custom French balcony path (1..6 columns + optional custom lower transom mm + per-bay types)
 	useParametric := openingType == OpeningCustomGrid || win.ColumnCount > 0 || win.LowerTransomMM > 0 || strings.TrimSpace(win.BayConfig) != ""
 	if useParametric {

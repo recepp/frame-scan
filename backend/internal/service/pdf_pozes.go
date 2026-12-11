@@ -23,9 +23,9 @@ type pozGroup struct {
 // pozKey keeps windows that share a label but differ in build apart, so a
 // mislabelled window never hides behind another poz's drawing.
 func pozKey(w domain.Window) string {
-	return fmt.Sprintf("%s|%d|%d|%d|%s|%s|%d|%d|%s|%s|%s",
+	return fmt.Sprintf("%s|%d|%d|%d|%s|%s|%d|%d|%s|%s|%s|%s",
 		w.Label, w.OpeningWidthMM, w.OpeningHeightMM, w.ProfileID, w.Color,
-		w.OpeningType, w.ColumnCount, w.LowerTransomMM, w.BayConfig, w.SashTypes, w.HingeSide)
+		w.OpeningType, w.ColumnCount, w.LowerTransomMM, w.BayConfig, w.SashTypes, w.HingeSide, w.LayoutJSON)
 }
 
 func groupPozes(windows []domain.WindowWithCalc) []pozGroup {

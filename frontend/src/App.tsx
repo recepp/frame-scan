@@ -19,6 +19,8 @@ import {
   User as UserIcon,
   MapPin,
   Send,
+  PenTool,
+  X,
 } from 'lucide-react';
 import { api, getAuthToken, setAuthToken } from './api/client';
 import type {
@@ -28,15 +30,22 @@ import type {
   ProjectStatus,
   ProjectSummary,
   PVCProfile,
+  UpsertPozTemplatePayload,
   User,
   WindowWithCalc,
 } from './types';
-import { DEFAULT_COLOR_CODE, createDraftPozTemplate, payloadFromTemplate } from './types';
+import {
+  DEFAULT_COLOR_CODE,
+  createDraftPozTemplate,
+  payloadFromTemplate,
+  windowLikeFromPozTemplate,
+} from './types';
 import type { FacadeCell } from './types';
 import { FacadeVisualizer } from './components/FacadeVisualizer';
 import { Building3DViewer } from './components/Building3DViewer';
 import { WindowDetailPanel } from './components/WindowDetailPanel';
 import { WindowFormModal } from './components/WindowFormModal';
+import { PozStudio } from './components/PozStudio';
 import { GlassSummaryTable } from './components/GlassSummaryTable';
 import { PricingSummaryCard } from './components/PricingSummaryCard';
 import { ShareReportView } from './components/ShareReportView';
@@ -130,6 +139,8 @@ const WorkspacePage: React.FC = () => {
 
   const [showNewProjectModal, setShowNewProjectModal] = useState(false);
   const [showWindowModal, setShowWindowModal] = useState(false);
+  const [showPozStudio, setShowPozStudio] = useState(false);
+  const [editingTemplateId, setEditingTemplateId] = useState<number | null>(null);
   const [draftTemplatesByProject, setDraftTemplatesByProject] = useState<
     Record<number, WindowWithCalc[]>
   >(() => {
@@ -377,6 +388,48 @@ const WorkspacePage: React.FC = () => {
     await loadProjectSummary(activeProjectId);
   };
 
+  const handleBulkDeleteWindows = async (windowIds: number[]) => {
+    if (!activeProjectId || windowIds.length === 0) return;
+    const ok = await confirm({
+      title: `${windowIds.length} pencere silinsin mi?`,
+      message: `Seçilen ${windowIds.length} pencere projeden kalıcı olarak silinecek.`,
+      confirmText: `${windowIds.length} Pencereyi Sil`,
+      danger: true,
+    });
+    if (!ok) return;
+    await api.bulkDeleteWindows(activeProjectId, windowIds);
+    if (selectedWindow && windowIds.includes(selectedWindow.id)) {
+      setSelectedWindow(null);
+    }
+    await loadProjectSummary(activeProjectId);
+  };
+
+  const handleSavePozTemplate = async (
+    payload: UpsertPozTemplatePayload,
+    editId: number | null
+  ) => {
+    if (!activeProjectId) throw new Error('Proje seçilmedi');
+    const saved = editId
+      ? await api.updatePozTemplate(activeProjectId, editId, payload)
+      : await api.createPozTemplate(activeProjectId, payload);
+    await loadProjectSummary(activeProjectId);
+    return saved;
+  };
+
+  const handleDeletePozTemplate = async (templateId: number) => {
+    if (!activeProjectId) return;
+    const tpl = (summary?.poz_templates ?? []).find((t) => t.id === templateId);
+    const ok = await confirm({
+      title: `${tpl?.label ?? 'Poz'} şablonu silinsin mi?`,
+      message: 'Şablon proje poz havuzundan kaldırılacak (cephedeki mevcut pencereler korunur).',
+      confirmText: 'Sil',
+      danger: true,
+    });
+    if (!ok) return;
+    await api.deletePozTemplate(activeProjectId, templateId);
+    await loadProjectSummary(activeProjectId);
+  };
+
   const handleUpdatePricing = async (payload: {
     glass_price_per_m2: number;
     profile_price_per_mtul: number;
@@ -426,10 +479,17 @@ const WorkspacePage: React.FC = () => {
     return <LoginView onAuthenticated={(u) => setUser(u)} />;
   }
 
-  const placedLabels = new Set((summary?.windows ?? []).map((w) => w.label));
-  const draftTemplates = (activeProjectId ? draftTemplatesByProject[activeProjectId] ?? [] : []).filter(
-    (t) => !placedLabels.has(t.label)
-  );
+  const dbPozTemplates = (summary?.poz_templates ?? []).map(windowLikeFromPozTemplate);
+  const placedLabels = new Set([
+    ...(summary?.windows ?? []).map((w) => w.label),
+    ...dbPozTemplates.map((t) => t.label),
+  ]);
+  const draftTemplates = [
+    ...dbPozTemplates,
+    ...(activeProjectId ? draftTemplatesByProject[activeProjectId] ?? [] : []).filter(
+      (t) => !placedLabels.has(t.label)
+    ),
+  ];
 
   const nextWindowLabel = (() => {
     const maxNo = [...(summary?.windows ?? []), ...draftTemplates].reduce((max, w) => {
@@ -682,7 +742,10 @@ const WorkspacePage: React.FC = () => {
                             setActiveFacade(w.facade);
                             setSelectedWindow(w);
                           }}
-                          onAddWindow={() => setShowWindowModal(true)}
+                          onAddWindow={() => {
+                            setEditingTemplateId(null);
+                            setShowPozStudio(true);
+                          }}
                         />
                       ) : (
                         <FacadeVisualizer
@@ -693,9 +756,22 @@ const WorkspacePage: React.FC = () => {
                           onFacadeChange={setActiveFacade}
                           selectedWindowId={selectedWindow?.id ?? null}
                           onSelectWindow={(w) => setSelectedWindow(w)}
-                          onAddWindow={() => setShowWindowModal(true)}
+                          onAddWindow={() => {
+                            setEditingTemplateId(null);
+                            setShowPozStudio(true);
+                          }}
+                          onEditPoz={(tpl) => {
+                            const found = (summary.poz_templates ?? []).find(
+                              (t) => t.id === tpl.poz_template_id || t.label === tpl.label
+                            );
+                            if (found) {
+                              setEditingTemplateId(found.id);
+                            }
+                            setShowPozStudio(true);
+                          }}
                           onPlaceWindow={handlePlaceWindow}
                           onUndoPlace={handleDeleteWindow}
+                          onBulkDeleteWindows={handleBulkDeleteWindows}
                         />
                       )}
                     </div>
@@ -939,6 +1015,63 @@ const WorkspacePage: React.FC = () => {
           onClose={() => setShowWindowModal(false)}
           onSubmit={handleAddWindow}
         />
+      )}
+
+      {showPozStudio && summary && (
+        <div
+          className="fixed inset-0 z-50 bg-canvas overflow-y-auto flex flex-col"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Poz Stüdyosu"
+        >
+          <header className="sticky top-0 z-20 border-b border-line bg-surface/90 backdrop-blur-md">
+            <div className="max-w-[1600px] mx-auto px-3 sm:px-6 h-14 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span className="w-8 h-8 rounded-xl bg-blue-600/12 text-blue-600 dark:text-blue-400 inline-flex items-center justify-center shrink-0">
+                  <PenTool className="w-4 h-4" />
+                </span>
+                <div className="min-w-0">
+                  <h2 className="text-sm font-bold text-fg leading-tight truncate">
+                    Poz Stüdyosu
+                  </h2>
+                  <p className="text-[11px] text-fg-muted truncate">
+                    {summary.project.name} · Manuel Pencere Çizim Editörü
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowPozStudio(false);
+                  setEditingTemplateId(null);
+                }}
+                className={`${btn.secondary} h-9 px-3 text-xs shrink-0`}
+              >
+                <X className="w-4 h-4" />
+                <span>Kapat</span>
+              </button>
+            </div>
+          </header>
+
+          <div className="max-w-[1600px] w-full mx-auto px-3 sm:px-6 py-4 flex-1">
+            <PozStudio
+              profiles={profiles}
+              pozTemplates={summary.poz_templates ?? []}
+              defaultProfileId={summary.project.default_profile_id}
+              defaultColor={summary.project.default_color}
+              nextLabel={nextWindowLabel}
+              initialEditTemplateId={editingTemplateId}
+              onClearInitialEdit={() => setEditingTemplateId(null)}
+              onSaveTemplate={handleSavePozTemplate}
+              onDeleteTemplate={handleDeletePozTemplate}
+              onGoToFacade={() => {
+                setShowPozStudio(false);
+                setEditingTemplateId(null);
+                setProjectTab('design');
+              }}
+            />
+          </div>
+        </div>
       )}
 
       <Footer />

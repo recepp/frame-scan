@@ -3,7 +3,7 @@ import { X, FolderPlus } from 'lucide-react';
 import type { PVCProfile } from '../types';
 import { DEFAULT_COLOR_CODE, profileColor } from '../types';
 import { ColorSwatches, ProfileSelect } from './ProfileFields';
-import { btn, field, label } from '../ui';
+import { btn, field, label, modal } from '../ui';
 
 interface NewProjectModalProps {
   profiles: PVCProfile[];
@@ -67,39 +67,40 @@ export const NewProjectModal: React.FC<NewProjectModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/45 dark:bg-black/65 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto animate-[fs-fade_140ms_ease-out]"
+      className={modal.backdrop}
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="bg-surface border border-line rounded-2xl w-full max-w-lg shadow-2xl overflow-hidden my-auto animate-[fs-pop_160ms_ease-out]">
-        <div className="px-5 py-4 border-b border-line flex items-center justify-between bg-inset/60">
-          <div className="flex items-center gap-2.5">
-            <span className="w-8 h-8 rounded-xl bg-accent-soft text-accent inline-flex items-center justify-center">
-              <FolderPlus className="w-4 h-4" />
+      <form onSubmit={handleSubmit} className={`${modal.panel} max-w-lg`}>
+        <div className={modal.header}>
+          <div className="flex items-center gap-3 min-w-0">
+            <span className={modal.iconBadge}>
+              <FolderPlus className="w-4.5 h-4.5" />
             </span>
-            <div>
-              <h3 className="text-sm font-bold text-fg">Yeni Proje Oluştur</h3>
-              <p className="text-[11px] text-fg-muted">Müşteri ve proje bilgilerini girin</p>
+            <div className="min-w-0">
+              <h3 className="text-[15px] font-bold text-fg leading-tight">Yeni Proje Oluştur</h3>
+              <p className="text-xs text-fg-muted mt-0.5 truncate">Müşteri ve proje bilgilerini girin</p>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-fg-muted hover:text-fg hover:bg-hover cursor-pointer transition-colors"
+            aria-label="Kapat"
+            className={modal.closeBtn}
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-5 space-y-4">
+        <div className={modal.body}>
           {error && (
             <div className="p-3 rounded-xl bg-red-500/10 border border-red-500/30 text-red-700 dark:text-red-300 text-xs">
               {error}
             </div>
           )}
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
             <div>
               <label className={label}>Müşteri / Firma *</label>
               <input
@@ -124,60 +125,63 @@ export const NewProjectModal: React.FC<NewProjectModalProps> = ({
             </div>
           </div>
 
-          <div>
-            <label className={label}>Marka &amp; Profil Serisi *</label>
-            <ProfileSelect
-              profiles={profiles}
-              value={selectedProfileId}
-              onChange={(id) => {
-                if (id) setSelectedProfileId(id);
-              }}
-            />
-            <p className="text-[11px] text-fg-subtle mt-1">
-              Bu belge içindeki tüm pencere ve kapılarda bu marka/seri geçerli olur.
-            </p>
-          </div>
-
-          <div>
-            <label className={label}>
-              Varsayılan Profil Rengi: <span className="text-fg">{profileColor(selectedColor).label}</span>
-            </label>
-            <ColorSwatches value={selectedColor} onChange={setSelectedColor} size="sm" />
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="p-3.5 rounded-2xl bg-inset/45 border border-line/70 space-y-3.5">
             <div>
-              <label className={label}>Profil (₺/mtül)</label>
+              <label className={label}>Marka &amp; Profil Serisi *</label>
+              <ProfileSelect
+                profiles={profiles}
+                value={selectedProfileId}
+                onChange={(id) => {
+                  if (id) setSelectedProfileId(id);
+                }}
+              />
+              <p className="text-[11px] text-fg-subtle mt-1.5">
+                Bu belge içindeki tüm pencere ve kapılarda bu marka/seri geçerli olur.
+              </p>
+            </div>
+
+            <div>
+              <label className={label}>
+                Varsayılan Profil Rengi:{' '}
+                <span className="font-semibold text-fg">{profileColor(selectedColor).label}</span>
+              </label>
+              <ColorSwatches value={selectedColor} onChange={setSelectedColor} size="sm" />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <div>
+              <label className={label}>Profil Birim Fiyatı (₺/mtül)</label>
               <input
                 type="number"
                 min={0}
                 step="10"
                 value={profilePrice}
                 onChange={(e) => setProfilePrice(Number(e.target.value))}
-                className={`${field} tabular-nums`}
+                className={`${field} font-mono tabular-nums`}
               />
             </div>
             <div>
-              <label className={label}>Cam (₺/m²)</label>
+              <label className={label}>Cam Birim Fiyatı (₺/m²)</label>
               <input
                 type="number"
                 min={0}
                 step="10"
                 value={glassPrice}
                 onChange={(e) => setGlassPrice(Number(e.target.value))}
-                className={`${field} tabular-nums`}
+                className={`${field} font-mono tabular-nums`}
               />
             </div>
           </div>
+        </div>
 
-          <div className="flex items-center justify-end pt-2 border-t border-line">
-            <button type="submit" disabled={submitting} className={btn.accent}>
-              <FolderPlus className="w-3.5 h-3.5" />
-              {submitting ? 'Oluşturuluyor...' : 'Projeyi Oluştur'}
-            </button>
-          </div>
-        </form>
-      </div>
+        <div className={`${modal.footer} justify-end`}>
+          <button type="submit" disabled={submitting} className={`${btn.accent} h-9.5 px-5`}>
+            <FolderPlus className="w-4 h-4" />
+            {submitting ? 'Oluşturuluyor...' : 'Projeyi Oluştur'}
+          </button>
+        </div>
+      </form>
     </div>
   );
 };

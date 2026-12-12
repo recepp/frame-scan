@@ -73,7 +73,7 @@ const Dialog: React.FC<{ opts: ConfirmOptions; onClose: (ok: boolean) => void }>
 
   return (
     <div
-      className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/40 dark:bg-black/60 backdrop-blur-[2px] animate-[fs-fade_120ms_ease-out]"
+      className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-slate-950/50 dark:bg-black/70 backdrop-blur-sm animate-[fs-fade_160ms_ease-out]"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose(false);
       }}
@@ -83,26 +83,26 @@ const Dialog: React.FC<{ opts: ConfirmOptions; onClose: (ok: boolean) => void }>
         aria-modal="true"
         aria-labelledby="confirm-title"
         aria-describedby={opts.message ? 'confirm-message' : undefined}
-        className="w-full max-w-sm bg-surface border border-line rounded-2xl shadow-2xl p-5 animate-[fs-pop_140ms_ease-out]"
+        className="w-full max-w-sm bg-surface border border-line/90 rounded-3xl shadow-[0_24px_60px_-15px_rgba(15,23,42,0.28)] dark:shadow-[0_24px_64px_-15px_rgba(0,0,0,0.7)] ring-1 ring-black/[0.03] dark:ring-white/[0.06] overflow-hidden animate-[fs-pop_180ms_cubic-bezier(0.16,1,0.3,1)]"
       >
-        <div className="flex gap-3.5">
+        <div className="p-5 sm:p-6 flex gap-3.5">
           {opts.danger && (
-            <span className="w-9 h-9 shrink-0 rounded-full bg-red-500/10 text-red-600 dark:text-red-400 flex items-center justify-center">
+            <span className="w-10 h-10 shrink-0 rounded-2xl bg-red-500/12 border border-red-500/20 text-red-600 dark:text-red-400 flex items-center justify-center">
               <AlertTriangle className="w-4.5 h-4.5" />
             </span>
           )}
           <div className="min-w-0 pt-0.5">
-            <h2 id="confirm-title" className="text-[15px] font-semibold text-fg">
+            <h2 id="confirm-title" className="text-[15px] font-bold text-fg leading-snug">
               {opts.title}
             </h2>
             {opts.message && (
-              <div id="confirm-message" className="mt-1.5 text-sm text-fg-muted leading-relaxed">
+              <div id="confirm-message" className="mt-1.5 text-xs sm:text-sm text-fg-muted leading-relaxed">
                 {opts.message}
               </div>
             )}
           </div>
         </div>
-        <div className="mt-5 flex justify-end gap-2">
+        <div className="px-5 sm:px-6 py-3.5 border-t border-line/80 bg-inset/45 flex justify-end gap-2">
           <button type="button" onClick={() => onClose(false)} className={`${btn.secondary} h-9 px-4`}>
             {opts.cancelText ?? 'Vazgeç'}
           </button>

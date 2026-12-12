@@ -31,11 +31,12 @@ import {
   thresholdTypeLabel,
   unitTypeLabel,
 } from '../types';
-import { createStarterLayout } from '../utils/layoutEngine';
-import type { DoorStudioDraft } from './PozStudio';
+import { createStarterLayout, type StarterPresetId } from '../utils/layoutEngine';
+import type { DoorStudioDraft, WindowStudioDraft } from './PozStudio';
 import { ColorSwatches } from './ProfileFields';
+import { CustomSelect } from './CustomSelect';
 import { fmtM2 } from '../utils/format';
-import { btn, card, fieldSm } from '../ui';
+import { btn, card, fieldSm, modal } from '../ui';
 
 type FilterTab = 'all' | 'window' | 'door' | 'accessory';
 
@@ -45,7 +46,7 @@ interface ProjectListPanelProps {
   accessoryCatalog: AccessoryCatalogItem[];
   selectedWindowId: number | null;
   onSelectWindow: (w: WindowWithCalc) => void;
-  onOpenPozStudio: (preset?: 'window' | 'wc_door' | 'bathroom_door' | 'balcony_door') => void;
+  onOpenPozStudio: (draft?: WindowStudioDraft) => void;
   onOpenDoorStudio: (draft: DoorStudioDraft) => void;
   onQuickAddWindowOrDoor: (payload: NewWindowPayload) => Promise<void>;
   onUpdateWindow: (windowId: number, payload: NewWindowPayload) => Promise<void>;
@@ -146,6 +147,19 @@ export const ProjectListPanel: React.FC<ProjectListPanelProps> = ({
   const [filter, setFilter] = useState<FilterTab>('all');
   const [busyId, setBusyId] = useState<number | null>(null);
 
+  // Quick Window Modal state
+  const [quickWinPreset, setQuickWinPreset] = useState<StarterPresetId | null>(null);
+  const [winLabel, setWinLabel] = useState('');
+  const [winWidth, setWinWidth] = useState(1400);
+  const [winHeight, setWinHeight] = useState(1500);
+  const [winQty, setWinQty] = useState(1);
+  const [winColor, setWinColor] = useState<string>(
+    summary.project.default_color || DEFAULT_COLOR_CODE
+  );
+  const [winAccessories, setWinAccessories] = useState<AccessoryItem[]>([]);
+  const [winSaving, setWinSaving] = useState(false);
+  const [winError, setWinError] = useState<string | null>(null);
+
   // Quick Door Modal state
   const [quickDoorType, setQuickDoorType] = useState<DoorSubtype | null>(null);
   const [doorLabel, setDoorLabel] = useState('');
@@ -194,6 +208,54 @@ export const ProjectListPanel: React.FC<ProjectListPanelProps> = ({
     if (filter === 'accessory') return [];
     return summary.windows;
   }, [filter, summary.windows, windowsOnly, doorsOnly]);
+
+  const applyWindowPreset = (preset: StarterPresetId, keepLabel = false) => {
+    const starter = createStarterLayout(preset);
+    setQuickWinPreset(preset);
+    if (!keepLabel) {
+      setWinLabel(nextCode(summary.windows, 'P'));
+      setWinQty(1);
+      setWinColor(summary.project.default_color || DEFAULT_COLOR_CODE);
+      setWinAccessories([]);
+    }
+    setWinWidth(starter.width);
+    setWinHeight(starter.height);
+    setWinError(null);
+  };
+
+  const openQuickWindow = (preset: StarterPresetId = 'double') => {
+    applyWindowPreset(preset, false);
+  };
+
+  const handleSaveQuickWindow = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!quickWinPreset) return;
+    setWinSaving(true);
+    setWinError(null);
+    try {
+      const starter = createStarterLayout(quickWinPreset);
+      await onQuickAddWindowOrDoor({
+        label: winLabel.trim() || nextCode(summary.windows, 'P'),
+        opening_width_mm: winWidth,
+        opening_height_mm: winHeight,
+        profile_id: projectProfileId,
+        opening_type: 'custom_layout',
+        hinge_side: 'left',
+        color: winColor,
+        unit_type: 'window',
+        door_subtype: '',
+        threshold_type: 'frame',
+        layout_json: JSON.stringify(starter.layout),
+        accessories_json: winAccessories.length > 0 ? JSON.stringify(winAccessories) : '',
+        quantity: Math.max(1, winQty),
+      });
+      setQuickWinPreset(null);
+    } catch (err) {
+      setWinError(err instanceof Error ? err.message : 'Pencere eklenemedi');
+    } finally {
+      setWinSaving(false);
+    }
+  };
 
   const applyDoorSubtype = (subtype: DoorSubtype, keepLabel = false) => {
     const starterId =
@@ -413,10 +475,10 @@ export const ProjectListPanel: React.FC<ProjectListPanelProps> = ({
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            onClick={() => onOpenPozStudio('window')}
+            onClick={() => openQuickWindow('double')}
             className={btn.secondary}
           >
-            <PenTool className="w-3.5 h-3.5" /> Pencere Çiz
+            <LayoutGrid className="w-3.5 h-3.5" /> + Pencere Ekle
           </button>
           <button
             type="button"
@@ -455,18 +517,26 @@ export const ProjectListPanel: React.FC<ProjectListPanelProps> = ({
               <label className="block text-[11px] font-medium text-fg-subtle mb-1">
                 Aksesuar Kataloğu
               </label>
-              <select
+              <CustomSelect
+                size="sm"
+                searchable
+                searchPlaceholder="Aksesuar ara..."
                 value={accCode}
-                onChange={(e) => handleSelectCatalogAcc(e.target.value)}
-                className={fieldSm}
-              >
-                {accessoryCatalog.map((c) => (
-                  <option key={c.code} value={c.code}>
-                    [{c.category_label}] {c.name} ({fmtTL(c.default_price)} ₺/{c.unit})
-                  </option>
-                ))}
-                <option value="custom">Özel Aksesuar / Kalem Gir...</option>
-              </select>
+                onChange={handleSelectCatalogAcc}
+                options={[
+                  ...accessoryCatalog.map((c) => ({
+                    value: c.code,
+                    label: c.name,
+                    rightLabel: `${fmtTL(c.default_price)} ₺/${c.unit}`,
+                    group: c.category_label,
+                  })),
+                  {
+                    value: 'custom',
+                    label: 'Özel Aksesuar / Kalem Gir...',
+                    group: 'Diğer',
+                  },
+                ]}
+              />
             </div>
             <div className="sm:col-span-3">
               <label className="block text-[11px] font-medium text-fg-subtle mb-1">
@@ -498,15 +568,16 @@ export const ProjectListPanel: React.FC<ProjectListPanelProps> = ({
               <label className="block text-[11px] font-medium text-fg-subtle mb-1">
                 Birim
               </label>
-              <select
+              <CustomSelect<AccessoryUnit>
+                size="sm"
                 value={accUnit}
-                onChange={(e) => setAccUnit(e.target.value as AccessoryUnit)}
-                className={fieldSm}
-              >
-                <option value="adet">adet</option>
-                <option value="mtul">mtül</option>
-                <option value="m2">m²</option>
-              </select>
+                onChange={setAccUnit}
+                options={[
+                  { value: 'adet', label: 'adet' },
+                  { value: 'mtul', label: 'mtül' },
+                  { value: 'm2', label: 'm²' },
+                ]}
+              />
             </div>
             <div className="sm:col-span-2">
               <label className="block text-[11px] font-medium text-fg-subtle mb-1">
@@ -649,7 +720,7 @@ export const ProjectListPanel: React.FC<ProjectListPanelProps> = ({
                             className="w-2.5 h-2.5 rounded-full border border-black/20 inline-block"
                             style={{ backgroundColor: col.hex }}
                           />
-                          {w.profile ? `${w.profile.brand} ${w.profile.model}` : ''} ({col.label})
+                          {col.label}
                         </span>
                         <span className="font-mono">
                           {w.calculation.total_profile_mtul.toFixed(2)} mtül
@@ -788,172 +859,420 @@ export const ProjectListPanel: React.FC<ProjectListPanelProps> = ({
         </div>
       )}
 
-      {/* Quick Door Add Modal */}
-      {quickDoorType && (
+      {/* Quick Window Add Modal */}
+      {quickWinPreset && (
         <div
-          className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4"
+          className={modal.backdrop}
           role="dialog"
           aria-modal="true"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) setQuickWinPreset(null);
+          }}
         >
           <form
-            onSubmit={handleSaveQuickDoor}
-            className={`${card} w-full max-w-xl max-h-[90dvh] overflow-y-auto p-5 space-y-4`}
+            onSubmit={handleSaveQuickWindow}
+            className={`${modal.panel} max-w-xl`}
           >
-            <div className="flex items-center justify-between border-b border-line pb-3">
-              <div>
-                <h3 className="text-base font-bold text-fg">PVC Kapı Ekle</h3>
-                <p className="text-xs text-fg-muted">
-                  Kapı türünü seçin; standart ölçü ve aksesuarlar otomatik dolar.
-                </p>
+            <div className={modal.header}>
+              <div className="flex items-center gap-3 min-w-0">
+                <span className={modal.iconBadge}>
+                  <LayoutGrid className="w-4.5 h-4.5" />
+                </span>
+                <div className="min-w-0">
+                  <h3 className="text-[15px] font-bold text-fg leading-tight">Pencere Ekle</h3>
+                  <p className="text-xs text-fg-muted mt-0.5 truncate">
+                    Pencere türünü seçin veya Tasarım Yap ile özelleştirin
+                  </p>
+                </div>
               </div>
               <button
                 type="button"
-                onClick={() => setQuickDoorType(null)}
-                className={btn.icon}
+                onClick={() => setQuickWinPreset(null)}
+                aria-label="Kapat"
+                className={modal.closeBtn}
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            {doorError && (
-              <div className="px-3 py-2 rounded-xl bg-red-500/10 border border-red-500/30 text-red-700 dark:text-red-300 text-xs">
-                {doorError}
-              </div>
-            )}
+            <div className={modal.body}>
+              {winError && (
+                <div className="px-3.5 py-2.5 rounded-xl bg-red-500/10 border border-red-500/30 text-red-700 dark:text-red-300 text-xs">
+                  {winError}
+                </div>
+              )}
 
-            {/* Door Subtype Picker inside Modal */}
-            <div>
-              <label className="block text-[11px] font-semibold text-fg-subtle mb-1.5">
-                Kapı Türü
-              </label>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                {(
-                  [
-                    { id: 'wc', label: 'Tuvalet (WC)', sub: '80×205 Lambri' },
-                    { id: 'bathroom', label: 'Banyo', sub: 'Buzlu + Panel' },
-                    { id: 'balcony', label: 'Balkon', sub: '90×215 Camlı' },
-                    { id: 'exterior', label: 'Dış Kapı', sub: '95×215 Barelli' },
-                  ] as { id: DoorSubtype; label: string; sub: string }[]
-                ).map((d) => {
-                  const active = quickDoorType === d.id;
-                  return (
-                    <button
-                      key={d.id}
-                      type="button"
-                      onClick={() => applyDoorSubtype(d.id, true)}
-                      className={`px-3 py-2 rounded-xl border text-left cursor-pointer transition-all ${
-                        active
-                          ? 'bg-accent-soft border-accent text-accent'
-                          : 'bg-inset/40 border-line text-fg-muted hover:text-fg hover:bg-hover'
-                      }`}
-                    >
-                      <div className="text-xs font-bold leading-tight">{d.label}</div>
-                      <div className="text-[10px] opacity-80 mt-0.5">{d.sub}</div>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
               <div>
-                <label className="block text-[11px] font-medium text-fg-subtle mb-1">Poz Kodu</label>
-                <input
-                  type="text"
-                  required
-                  value={doorLabel}
-                  onChange={(e) => setDoorLabel(e.target.value)}
-                  className={fieldSm}
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] font-medium text-fg-subtle mb-1">En (mm)</label>
-                <input
-                  type="number"
-                  min={500}
-                  max={2400}
-                  value={doorWidth}
-                  onChange={(e) => setDoorWidth(Number(e.target.value))}
-                  className={`${fieldSm} tabular-nums`}
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] font-medium text-fg-subtle mb-1">Boy (mm)</label>
-                <input
-                  type="number"
-                  min={1600}
-                  max={2800}
-                  value={doorHeight}
-                  onChange={(e) => setDoorHeight(Number(e.target.value))}
-                  className={`${fieldSm} tabular-nums`}
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] font-medium text-fg-subtle mb-1">Eşik Tipi</label>
-                <select
-                  value={doorThreshold}
-                  onChange={(e) => setDoorThreshold(e.target.value as ThresholdType)}
-                  className={fieldSm}
-                >
-                  <option value="aluminum">Alüminyum Alçak Eşik</option>
-                  <option value="frame">4 Taraf PVC Kasa</option>
-                  <option value="none">Eşiksiz</option>
-                </select>
-              </div>
-              <div>
-                <label className="block text-[11px] font-medium text-fg-subtle mb-1">Adet</label>
-                <input
-                  type="number"
-                  min={1}
-                  max={200}
-                  value={doorQty}
-                  onChange={(e) => setDoorQty(Number(e.target.value))}
-                  className={`${fieldSm} tabular-nums`}
-                  title="Adet"
-                />
-              </div>
-            </div>
-
-            <div className="space-y-2.5">
-              <ColorSwatches value={doorColor} onChange={setDoorColor} />
-            </div>
-
-            {/* Door Accessories Selector */}
-            <div className="space-y-2 pt-2 border-t border-line">
-              <div className="text-xs font-semibold text-fg">Kapı Aksesuarları</div>
-              <div className="flex flex-wrap gap-1.5">
-                {accessoryCatalog
-                  .filter((c) => c.recommended_for !== 'window')
-                  .map((c) => {
-                    const active = doorAccessories.some((a) => a.code === c.code);
+                <label className="block text-[11px] font-semibold uppercase tracking-[0.06em] text-fg-subtle mb-2">
+                  Pencere Türü
+                </label>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  {(
+                    [
+                      { id: 'double', label: '2’li Kanat', sub: '140×150 Orta kayıt' },
+                      { id: 'triple', label: '3’lü Salon', sub: '210×150 S+ÇA+S' },
+                      { id: 'french_double', label: 'Fransız', sub: '160×220 Alt sabitli' },
+                      { id: 'empty', label: 'Tek Göz', sub: '100×120 Sabit' },
+                    ] as { id: StarterPresetId; label: string; sub: string }[]
+                  ).map((p) => {
+                    const active = quickWinPreset === p.id;
                     return (
                       <button
-                        key={c.code}
+                        key={p.id}
                         type="button"
-                        onClick={() =>
-                          toggleCatalogItemOnDraft(
-                            c,
-                            doorWidth,
-                            doorHeight,
-                            doorAccessories,
-                            setDoorAccessories
-                          )
-                        }
-                        className={`px-2.5 py-1 rounded-lg text-[11px] font-medium border cursor-pointer transition-all ${
+                        onClick={() => applyWindowPreset(p.id, true)}
+                        className={`relative px-3 py-2.5 rounded-2xl border text-left cursor-pointer transition-all ${
                           active
-                            ? 'bg-accent-soft border-accent text-accent'
-                            : 'bg-inset/50 border-line text-fg-muted hover:text-fg'
+                            ? 'bg-accent-soft/80 border-accent text-fg ring-2 ring-accent/20 shadow-xs'
+                            : 'bg-inset/40 border-line text-fg-muted hover:text-fg hover:bg-hover/70 hover:border-line-strong'
                         }`}
                       >
-                        {active ? '✓ ' : '+ '}
-                        {c.name} ({fmtTL(c.default_price)} ₺)
+                        <div className="flex items-center justify-between gap-1">
+                          <span className="text-xs font-bold leading-tight">{p.label}</span>
+                          {active && <Check className="w-3.5 h-3.5 text-accent shrink-0" />}
+                        </div>
+                        <div className="text-[10px] font-mono text-fg-muted mt-1">{p.sub}</div>
                       </button>
                     );
                   })}
+                </div>
+              </div>
+
+              <div className="p-3.5 rounded-2xl bg-inset/45 border border-line/70 space-y-3.5">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                  <div>
+                    <label className="block text-[11px] font-medium text-fg-muted mb-1">Poz Kodu</label>
+                    <input
+                      type="text"
+                      required
+                      value={winLabel}
+                      onChange={(e) => setWinLabel(e.target.value)}
+                      className={`${fieldSm} h-9 font-mono font-semibold`}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-medium text-fg-muted mb-1">En (mm)</label>
+                    <input
+                      type="number"
+                      min={350}
+                      max={6000}
+                      value={winWidth}
+                      onChange={(e) => setWinWidth(Number(e.target.value))}
+                      className={`${fieldSm} h-9 font-mono tabular-nums`}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-medium text-fg-muted mb-1">Boy (mm)</label>
+                    <input
+                      type="number"
+                      min={350}
+                      max={4000}
+                      value={winHeight}
+                      onChange={(e) => setWinHeight(Number(e.target.value))}
+                      className={`${fieldSm} h-9 font-mono tabular-nums`}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-medium text-fg-muted mb-1">Adet</label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={200}
+                      value={winQty}
+                      onChange={(e) => setWinQty(Number(e.target.value))}
+                      className={`${fieldSm} h-9 font-mono tabular-nums`}
+                      title="Adet"
+                    />
+                  </div>
+                </div>
+
+                <div className="pt-2.5 border-t border-line/60">
+                  <div className="text-[11px] font-medium text-fg-muted mb-2">
+                    Profil Rengi: <span className="font-semibold text-fg">{profileColor(winColor).label}</span>
+                  </div>
+                  <ColorSwatches value={winColor} onChange={setWinColor} size="sm" />
+                </div>
+              </div>
+
+              {/* Window Accessories Selector */}
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-semibold uppercase tracking-[0.06em] text-fg-subtle">
+                    Pencere Aksesuarları
+                  </span>
+                  {winAccessories.length > 0 && (
+                    <span className="px-2 py-0.5 rounded-full bg-accent-soft text-accent text-[10px] font-semibold">
+                      {winAccessories.length} seçili
+                    </span>
+                  )}
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {accessoryCatalog
+                    .filter((c) => c.recommended_for !== 'wc_bath' && c.recommended_for !== 'door')
+                    .map((c) => {
+                      const active = winAccessories.some((a) => a.code === c.code);
+                      return (
+                        <button
+                          key={c.code}
+                          type="button"
+                          onClick={() =>
+                            toggleCatalogItemOnDraft(
+                              c,
+                              winWidth,
+                              winHeight,
+                              winAccessories,
+                              setWinAccessories
+                            )
+                          }
+                          className={`px-2.5 py-1.5 rounded-xl text-[11px] font-medium border cursor-pointer transition-all inline-flex items-center gap-1.5 ${
+                            active
+                              ? 'bg-accent-soft border-accent text-fg shadow-2xs'
+                              : 'bg-surface border-line text-fg-muted hover:text-fg hover:border-line-strong hover:bg-hover/60'
+                          }`}
+                        >
+                          <span className={active ? 'text-accent font-bold' : 'text-fg-subtle'}>
+                            {active ? '✓' : '+'}
+                          </span>
+                          <span>{c.name}</span>
+                          <span className="font-mono text-[10px] text-fg-subtle">
+                            {fmtTL(c.default_price)} ₺
+                          </span>
+                        </button>
+                      );
+                    })}
+                </div>
               </div>
             </div>
 
-            <div className="flex items-center justify-end gap-2 pt-2 border-t border-line">
+            <div className={modal.footer}>
+              <button
+                type="button"
+                onClick={() => {
+                  const draft: WindowStudioDraft = {
+                    label: winLabel.trim() || nextCode(summary.windows, 'P'),
+                    width: winWidth,
+                    height: winHeight,
+                    preset: quickWinPreset,
+                    color: winColor,
+                    quantity: Math.max(1, winQty),
+                    accessories: winAccessories,
+                  };
+                  setQuickWinPreset(null);
+                  onOpenPozStudio(draft);
+                }}
+                className={`${btn.secondary} h-9.5 px-4`}
+              >
+                <PenTool className="w-3.5 h-3.5" /> Tasarım Yap
+              </button>
+              <button type="submit" disabled={winSaving} className={`${btn.primary} h-9.5 px-5`}>
+                <Check className="w-4 h-4" /> Listeye Ekle
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Quick Door Add Modal */}
+      {quickDoorType && (
+        <div
+          className={modal.backdrop}
+          role="dialog"
+          aria-modal="true"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) setQuickDoorType(null);
+          }}
+        >
+          <form
+            onSubmit={handleSaveQuickDoor}
+            className={`${modal.panel} max-w-xl`}
+          >
+            <div className={modal.header}>
+              <div className="flex items-center gap-3 min-w-0">
+                <span className={modal.iconBadge}>
+                  <DoorOpen className="w-4.5 h-4.5" />
+                </span>
+                <div className="min-w-0">
+                  <h3 className="text-[15px] font-bold text-fg leading-tight">PVC Kapı Ekle</h3>
+                  <p className="text-xs text-fg-muted mt-0.5 truncate">
+                    Kapı türünü seçin; standart ölçü ve aksesuarlar otomatik dolar
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setQuickDoorType(null)}
+                aria-label="Kapat"
+                className={modal.closeBtn}
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className={modal.body}>
+              {doorError && (
+                <div className="px-3.5 py-2.5 rounded-xl bg-red-500/10 border border-red-500/30 text-red-700 dark:text-red-300 text-xs">
+                  {doorError}
+                </div>
+              )}
+
+              {/* Door Subtype Picker inside Modal */}
+              <div>
+                <label className="block text-[11px] font-semibold uppercase tracking-[0.06em] text-fg-subtle mb-2">
+                  Kapı Türü
+                </label>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  {(
+                    [
+                      { id: 'wc', label: 'Tuvalet (WC)', sub: '80×205 Lambri' },
+                      { id: 'bathroom', label: 'Banyo', sub: 'Buzlu + Panel' },
+                      { id: 'balcony', label: 'Balkon', sub: '90×215 Camlı' },
+                      { id: 'exterior', label: 'Dış Kapı', sub: '95×215 Barelli' },
+                    ] as { id: DoorSubtype; label: string; sub: string }[]
+                  ).map((d) => {
+                    const active = quickDoorType === d.id;
+                    return (
+                      <button
+                        key={d.id}
+                        type="button"
+                        onClick={() => applyDoorSubtype(d.id, true)}
+                        className={`relative px-3 py-2.5 rounded-2xl border text-left cursor-pointer transition-all ${
+                          active
+                            ? 'bg-accent-soft/80 border-accent text-fg ring-2 ring-accent/20 shadow-xs'
+                            : 'bg-inset/40 border-line text-fg-muted hover:text-fg hover:bg-hover/70 hover:border-line-strong'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-1">
+                          <span className="text-xs font-bold leading-tight">{d.label}</span>
+                          {active && <Check className="w-3.5 h-3.5 text-accent shrink-0" />}
+                        </div>
+                        <div className="text-[10px] font-mono text-fg-muted mt-1">{d.sub}</div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="p-3.5 rounded-2xl bg-inset/45 border border-line/70 space-y-3.5">
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                  <div>
+                    <label className="block text-[11px] font-medium text-fg-muted mb-1">Poz Kodu</label>
+                    <input
+                      type="text"
+                      required
+                      value={doorLabel}
+                      onChange={(e) => setDoorLabel(e.target.value)}
+                      className={`${fieldSm} h-9 font-mono font-semibold`}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-medium text-fg-muted mb-1">En (mm)</label>
+                    <input
+                      type="number"
+                      min={500}
+                      max={2400}
+                      value={doorWidth}
+                      onChange={(e) => setDoorWidth(Number(e.target.value))}
+                      className={`${fieldSm} h-9 font-mono tabular-nums`}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-medium text-fg-muted mb-1">Boy (mm)</label>
+                    <input
+                      type="number"
+                      min={1600}
+                      max={2800}
+                      value={doorHeight}
+                      onChange={(e) => setDoorHeight(Number(e.target.value))}
+                      className={`${fieldSm} h-9 font-mono tabular-nums`}
+                    />
+                  </div>
+                  <div className="col-span-2">
+                    <label className="block text-[11px] font-medium text-fg-muted mb-1">Eşik Tipi</label>
+                    <CustomSelect<ThresholdType>
+                      size="sm"
+                      value={doorThreshold}
+                      onChange={setDoorThreshold}
+                      className="h-9"
+                      options={[
+                        { value: 'aluminum', label: 'Alüminyum Alçak Eşik' },
+                        { value: 'frame', label: '4 Taraf PVC Kasa' },
+                        { value: 'none', label: 'Eşiksiz' },
+                      ]}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-medium text-fg-muted mb-1">Adet</label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={200}
+                      value={doorQty}
+                      onChange={(e) => setDoorQty(Number(e.target.value))}
+                      className={`${fieldSm} h-9 font-mono tabular-nums`}
+                      title="Adet"
+                    />
+                  </div>
+                </div>
+
+                <div className="pt-2.5 border-t border-line/60">
+                  <div className="text-[11px] font-medium text-fg-muted mb-2">
+                    Profil Rengi: <span className="font-semibold text-fg">{profileColor(doorColor).label}</span>
+                  </div>
+                  <ColorSwatches value={doorColor} onChange={setDoorColor} size="sm" />
+                </div>
+              </div>
+
+              {/* Door Accessories Selector */}
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-semibold uppercase tracking-[0.06em] text-fg-subtle">
+                    Kapı Aksesuarları
+                  </span>
+                  {doorAccessories.length > 0 && (
+                    <span className="px-2 py-0.5 rounded-full bg-accent-soft text-accent text-[10px] font-semibold">
+                      {doorAccessories.length} seçili
+                    </span>
+                  )}
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {accessoryCatalog
+                    .filter((c) => c.recommended_for !== 'window')
+                    .map((c) => {
+                      const active = doorAccessories.some((a) => a.code === c.code);
+                      return (
+                        <button
+                          key={c.code}
+                          type="button"
+                          onClick={() =>
+                            toggleCatalogItemOnDraft(
+                              c,
+                              doorWidth,
+                              doorHeight,
+                              doorAccessories,
+                              setDoorAccessories
+                            )
+                          }
+                          className={`px-2.5 py-1.5 rounded-xl text-[11px] font-medium border cursor-pointer transition-all inline-flex items-center gap-1.5 ${
+                            active
+                              ? 'bg-accent-soft border-accent text-fg shadow-2xs'
+                              : 'bg-surface border-line text-fg-muted hover:text-fg hover:border-line-strong hover:bg-hover/60'
+                          }`}
+                        >
+                          <span className={active ? 'text-accent font-bold' : 'text-fg-subtle'}>
+                            {active ? '✓' : '+'}
+                          </span>
+                          <span>{c.name}</span>
+                          <span className="font-mono text-[10px] text-fg-subtle">
+                            {fmtTL(c.default_price)} ₺
+                          </span>
+                        </button>
+                      );
+                    })}
+                </div>
+              </div>
+            </div>
+
+            <div className={modal.footer}>
               <button
                 type="button"
                 onClick={() => {
@@ -970,11 +1289,11 @@ export const ProjectListPanel: React.FC<ProjectListPanelProps> = ({
                   setQuickDoorType(null);
                   onOpenDoorStudio(draft);
                 }}
-                className={btn.secondary}
+                className={`${btn.secondary} h-9.5 px-4`}
               >
                 <PenTool className="w-3.5 h-3.5" /> Tasarım Yap
               </button>
-              <button type="submit" disabled={doorSaving} className={btn.primary}>
+              <button type="submit" disabled={doorSaving} className={`${btn.primary} h-9.5 px-5`}>
                 <Check className="w-4 h-4" /> Listeye Ekle
               </button>
             </div>
@@ -985,114 +1304,134 @@ export const ProjectListPanel: React.FC<ProjectListPanelProps> = ({
       {/* Window / Door Accessory Picker Modal */}
       {accModalWindow && (
         <div
-          className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4"
+          className={modal.backdrop}
           role="dialog"
           aria-modal="true"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) setAccModalWindow(null);
+          }}
         >
-          <div className={`${card} w-full max-w-lg max-h-[85dvh] overflow-y-auto p-5 space-y-4`}>
-            <div className="flex items-center justify-between border-b border-line pb-3">
-              <div>
-                <h3 className="text-sm font-bold text-fg">
-                  {accModalWindow.label} — Bağlı Aksesuarlar
-                </h3>
-                <p className="text-[11px] text-fg-muted">
-                  Seçilen aksesuarlar bu pozun adediyle ({accModalWindow.quantity} adet) otomatik çarpılır.
-                </p>
+          <div className={`${modal.panel} max-w-lg`}>
+            <div className={modal.header}>
+              <div className="flex items-center gap-3 min-w-0">
+                <span className={modal.iconBadge}>
+                  <Wrench className="w-4.5 h-4.5" />
+                </span>
+                <div className="min-w-0">
+                  <h3 className="text-[15px] font-bold text-fg leading-tight truncate">
+                    {accModalWindow.label} — Bağlı Aksesuarlar
+                  </h3>
+                  <p className="text-xs text-fg-muted mt-0.5 truncate">
+                    Seçilenler poz adediyle ({accModalWindow.quantity} adet) otomatik çarpılır
+                  </p>
+                </div>
               </div>
               <button
                 type="button"
                 onClick={() => setAccModalWindow(null)}
-                className={btn.icon}
+                aria-label="Kapat"
+                className={modal.closeBtn}
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="flex flex-wrap gap-1.5">
-              {accessoryCatalog.map((c) => {
-                const active = winAccDraft.some((a) => a.code === c.code);
-                return (
-                  <button
-                    key={c.code}
-                    type="button"
-                    onClick={() =>
-                      toggleCatalogItemOnDraft(
-                        c,
-                        accModalWindow.opening_width_mm,
-                        accModalWindow.opening_height_mm,
-                        winAccDraft,
-                        setWinAccDraft
-                      )
-                    }
-                    className={`px-2.5 py-1 rounded-lg text-[11px] font-medium border cursor-pointer transition-all ${
-                      active
-                        ? 'bg-accent-soft border-accent text-accent'
-                        : 'bg-inset/50 border-line text-fg-muted hover:text-fg'
-                    }`}
-                  >
-                    {active ? '✓ ' : '+ '}
-                    {c.name}
-                  </button>
-                );
-              })}
-            </div>
-
-            {winAccDraft.length > 0 && (
-              <div className="space-y-2 pt-2 border-t border-line">
-                {winAccDraft.map((item, idx) => (
-                  <div
-                    key={`${item.code}-${idx}`}
-                    className="grid grid-cols-12 gap-2 items-center text-xs"
-                  >
-                    <span className="col-span-5 font-medium text-fg truncate">{item.name}</span>
-                    <input
-                      type="number"
-                      min={0.1}
-                      step="0.1"
-                      value={item.quantity}
-                      onChange={(e) =>
-                        setWinAccDraft((prev) =>
-                          prev.map((x, i) =>
-                            i === idx ? { ...x, quantity: Number(e.target.value) || 0 } : x
-                          )
-                        )
-                      }
-                      className={`${fieldSm} col-span-2 tabular-nums`}
-                    />
-                    <span className="col-span-1 text-fg-muted text-[11px]">{item.unit}</span>
-                    <input
-                      type="number"
-                      min={0}
-                      step="10"
-                      value={item.unit_price}
-                      onChange={(e) =>
-                        setWinAccDraft((prev) =>
-                          prev.map((x, i) =>
-                            i === idx ? { ...x, unit_price: Number(e.target.value) || 0 } : x
-                          )
-                        )
-                      }
-                      className={`${fieldSm} col-span-3 tabular-nums`}
-                    />
+            <div className={modal.body}>
+              <div className="flex flex-wrap gap-1.5">
+                {accessoryCatalog.map((c) => {
+                  const active = winAccDraft.some((a) => a.code === c.code);
+                  return (
                     <button
+                      key={c.code}
                       type="button"
                       onClick={() =>
-                        setWinAccDraft((prev) => prev.filter((_, i) => i !== idx))
+                        toggleCatalogItemOnDraft(
+                          c,
+                          accModalWindow.opening_width_mm,
+                          accModalWindow.opening_height_mm,
+                          winAccDraft,
+                          setWinAccDraft
+                        )
                       }
-                      className="col-span-1 text-red-500 hover:text-red-700 cursor-pointer flex justify-center"
+                      className={`px-2.5 py-1.5 rounded-xl text-[11px] font-medium border cursor-pointer transition-all inline-flex items-center gap-1.5 ${
+                        active
+                          ? 'bg-accent-soft border-accent text-fg shadow-2xs'
+                          : 'bg-surface border-line text-fg-muted hover:text-fg hover:border-line-strong hover:bg-hover/60'
+                      }`}
                     >
-                      <X className="w-3.5 h-3.5" />
+                      <span className={active ? 'text-accent font-bold' : 'text-fg-subtle'}>
+                        {active ? '✓' : '+'}
+                      </span>
+                      <span>{c.name}</span>
                     </button>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
-            )}
 
-            <div className="flex items-center justify-end gap-2 pt-2 border-t border-line">
+              {winAccDraft.length > 0 && (
+                <div className="p-3 rounded-2xl bg-inset/45 border border-line/70 space-y-2">
+                  <div className="grid grid-cols-12 gap-2 text-[10px] font-semibold uppercase tracking-[0.06em] text-fg-subtle px-0.5">
+                    <span className="col-span-5">Aksesuar</span>
+                    <span className="col-span-3">Miktar</span>
+                    <span className="col-span-3">Birim Fiyat (₺)</span>
+                    <span className="col-span-1" />
+                  </div>
+                  {winAccDraft.map((item, idx) => (
+                    <div
+                      key={`${item.code}-${idx}`}
+                      className="grid grid-cols-12 gap-2 items-center text-xs"
+                    >
+                      <span className="col-span-5 font-medium text-fg truncate">{item.name}</span>
+                      <input
+                        type="number"
+                        min={0.1}
+                        step="0.1"
+                        value={item.quantity}
+                        onChange={(e) =>
+                          setWinAccDraft((prev) =>
+                            prev.map((x, i) =>
+                              i === idx ? { ...x, quantity: Number(e.target.value) || 0 } : x
+                            )
+                          )
+                        }
+                        className={`${fieldSm} col-span-2 font-mono tabular-nums`}
+                      />
+                      <span className="col-span-1 text-fg-muted text-[11px]">{item.unit}</span>
+                      <input
+                        type="number"
+                        min={0}
+                        step="10"
+                        value={item.unit_price}
+                        onChange={(e) =>
+                          setWinAccDraft((prev) =>
+                            prev.map((x, i) =>
+                              i === idx ? { ...x, unit_price: Number(e.target.value) || 0 } : x
+                            )
+                          )
+                        }
+                        className={`${fieldSm} col-span-3 font-mono tabular-nums`}
+                      />
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setWinAccDraft((prev) => prev.filter((_, i) => i !== idx))
+                        }
+                        aria-label="Kaldır"
+                        className="col-span-1 w-7 h-7 rounded-lg text-fg-subtle hover:text-red-600 hover:bg-red-500/10 cursor-pointer flex items-center justify-center transition-colors"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className={`${modal.footer} justify-end`}>
               <button
                 type="button"
                 onClick={() => setAccModalWindow(null)}
-                className={btn.secondary}
+                className={`${btn.secondary} h-9 px-4`}
               >
                 Vazgeç
               </button>
@@ -1100,7 +1439,7 @@ export const ProjectListPanel: React.FC<ProjectListPanelProps> = ({
                 type="button"
                 disabled={winAccSaving}
                 onClick={() => void handleSaveWindowAcc()}
-                className={btn.primary}
+                className={`${btn.primary} h-9 px-5`}
               >
                 <Check className="w-4 h-4" /> Kaydet
               </button>

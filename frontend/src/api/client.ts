@@ -179,7 +179,12 @@ export const api = {
   ) =>
     request<WindowWithCalc>(`/api/projects/${projectId}/windows`, {
       method: 'POST',
-      body: JSON.stringify(payload),
+      body: JSON.stringify({
+        floor: 0,
+        facade: 'Güney',
+        axis_index: 1,
+        ...payload,
+      }),
     }),
 
   updateWindow: (
@@ -211,7 +216,12 @@ export const api = {
   ) =>
     request<WindowWithCalc>(`/api/projects/${projectId}/windows/${windowId}`, {
       method: 'PUT',
-      body: JSON.stringify(payload),
+      body: JSON.stringify({
+        floor: 0,
+        facade: 'Güney',
+        axis_index: 1,
+        ...payload,
+      }),
     }),
 
   deleteWindow: (projectId: number, windowId: number) =>

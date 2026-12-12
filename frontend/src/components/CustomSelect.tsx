@@ -1,11 +1,12 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Check, ChevronDown } from 'lucide-react';
+import { Check, ChevronDown, Search } from 'lucide-react';
 
 export interface SelectOption<T extends string = string> {
   value: T;
   label: string;
   description?: string;
+  rightLabel?: string;
   group?: string;
   dotClassName?: string;
 }
@@ -17,6 +18,8 @@ interface CustomSelectProps<T extends string = string> {
   placeholder?: string;
   id?: string;
   size?: 'sm' | 'md';
+  searchable?: boolean;
+  searchPlaceholder?: string;
   className?: string;
 }
 
@@ -36,24 +39,40 @@ export function CustomSelect<T extends string = string>({
   placeholder = 'Seçiniz...',
   id,
   size = 'md',
+  searchable = false,
+  searchPlaceholder = 'Ara...',
   className = '',
 }: CustomSelectProps<T>) {
   const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(-1);
   const [pos, setPos] = useState<MenuPos | null>(null);
 
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
 
   const selected = useMemo(
     () => options.find((o) => o.value === value) ?? null,
     [options, value]
   );
 
+  const filteredOptions = useMemo(() => {
+    const q = query.trim().toLocaleLowerCase('tr');
+    if (!searchable || !q) return options;
+    return options.filter(
+      (o) =>
+        o.label.toLocaleLowerCase('tr').includes(q) ||
+        (o.group?.toLocaleLowerCase('tr').includes(q) ?? false) ||
+        (o.description?.toLocaleLowerCase('tr').includes(q) ?? false) ||
+        (o.rightLabel?.toLocaleLowerCase('tr').includes(q) ?? false)
+    );
+  }, [options, query, searchable]);
+
   const grouped = useMemo(() => {
     const groups: { name: string | null; items: { opt: SelectOption<T>; flatIndex: number }[] }[] = [];
     const map = new Map<string | null, { opt: SelectOption<T>; flatIndex: number }[]>();
-    options.forEach((opt, flatIndex) => {
+    filteredOptions.forEach((opt, flatIndex) => {
       const key = opt.group ?? null;
       let bucket = map.get(key);
       if (!bucket) {
@@ -64,7 +83,7 @@ export function CustomSelect<T extends string = string>({
       bucket.push({ opt, flatIndex });
     });
     return groups;
-  }, [options]);
+  }, [filteredOptions]);
 
   const computePos = () => {
     const el = triggerRef.current;
@@ -74,11 +93,12 @@ export function CustomSelect<T extends string = string>({
     const pad = 10;
     const spaceBelow = window.innerHeight - rect.bottom - gap - pad;
     const spaceAbove = rect.top - gap - pad;
-    const desiredMax = 290;
+    const desiredMax = searchable ? 340 : 290;
 
     const openTop = spaceBelow < 180 && spaceAbove > spaceBelow;
-    const maxHeight = Math.max(120, Math.min(desiredMax, openTop ? spaceAbove : spaceBelow));
-    const width = Math.min(Math.max(rect.width, 180), window.innerWidth - pad * 2);
+    const maxHeight = Math.max(140, Math.min(desiredMax, openTop ? spaceAbove : spaceBelow));
+    const minW = searchable ? 320 : 180;
+    const width = Math.min(Math.max(rect.width, minW), window.innerWidth - pad * 2);
     const left = Math.min(Math.max(pad, rect.left), window.innerWidth - width - pad);
 
     if (openTop) {
@@ -101,11 +121,22 @@ export function CustomSelect<T extends string = string>({
   };
 
   useLayoutEffect(() => {
-    if (!open) return;
+    if (!open) {
+      setQuery('');
+      return;
+    }
     computePos();
     const idx = options.findIndex((o) => o.value === value);
     setActiveIndex(idx >= 0 ? idx : 0);
-  }, [open, options, value]);
+    if (searchable) {
+      requestAnimationFrame(() => searchRef.current?.focus());
+    }
+  }, [open, options, value, searchable]);
+
+  useEffect(() => {
+    if (!open) return;
+    setActiveIndex(filteredOptions.length > 0 ? 0 : -1);
+  }, [query, open, filteredOptions.length]);
 
   useEffect(() => {
     if (!open) return;
@@ -129,13 +160,13 @@ export function CustomSelect<T extends string = string>({
         triggerRef.current?.focus();
       } else if (e.key === 'ArrowDown') {
         e.preventDefault();
-        setActiveIndex((prev) => (prev + 1) % Math.max(1, options.length));
+        setActiveIndex((prev) => (prev + 1) % Math.max(1, filteredOptions.length));
       } else if (e.key === 'ArrowUp') {
         e.preventDefault();
-        setActiveIndex((prev) => (prev <= 0 ? options.length - 1 : prev - 1));
-      } else if (e.key === 'Enter' && activeIndex >= 0 && options[activeIndex]) {
+        setActiveIndex((prev) => (prev <= 0 ? filteredOptions.length - 1 : prev - 1));
+      } else if (e.key === 'Enter' && activeIndex >= 0 && filteredOptions[activeIndex]) {
         e.preventDefault();
-        onChange(options[activeIndex].value);
+        onChange(filteredOptions[activeIndex].value);
         setOpen(false);
         triggerRef.current?.focus();
       }
@@ -151,7 +182,7 @@ export function CustomSelect<T extends string = string>({
       window.removeEventListener('scroll', onScroll, true);
       document.removeEventListener('keydown', onKeyDown);
     };
-  }, [open, options, activeIndex, onChange]);
+  }, [open, filteredOptions, activeIndex, onChange]);
 
   const triggerSizing =
     size === 'sm'
@@ -203,65 +234,95 @@ export function CustomSelect<T extends string = string>({
               width: pos.width,
               maxHeight: pos.maxHeight,
             }}
-            className="z-[100] overflow-y-auto rounded-xl bg-surface border border-line-strong/80 shadow-xl shadow-black/15 dark:shadow-black/50 p-1.5 animate-[fs-pop_120ms_ease-out]"
+            className="z-[100] flex flex-col overflow-hidden rounded-xl bg-surface border border-line-strong/80 shadow-xl shadow-black/15 dark:shadow-black/50 animate-[fs-pop_120ms_ease-out]"
           >
-            {grouped.map((group, gi) => (
-              <div key={group.name ?? `g-${gi}`} className={gi > 0 ? 'mt-1.5 pt-1.5 border-t border-line' : ''}>
-                {group.name && (
-                  <div className="px-2.5 pt-1 pb-1 text-[10px] font-bold uppercase tracking-[0.08em] text-fg-subtle select-none">
-                    {group.name}
-                  </div>
-                )}
-                <div className="space-y-0.5">
-                  {group.items.map(({ opt, flatIndex }) => {
-                    const isSelected = opt.value === value;
-                    const isActive = flatIndex === activeIndex;
-                    return (
-                      <button
-                        key={opt.value}
-                        type="button"
-                        role="option"
-                        aria-selected={isSelected}
-                        onMouseEnter={() => setActiveIndex(flatIndex)}
-                        onClick={() => {
-                          onChange(opt.value);
-                          setOpen(false);
-                          triggerRef.current?.focus();
-                        }}
-                        className={`w-full flex items-center justify-between gap-2.5 px-2.5 py-2 rounded-lg text-left transition-colors cursor-pointer ${
-                          isSelected
-                            ? 'bg-accent-soft text-fg'
-                            : isActive
-                              ? 'bg-hover text-fg'
-                              : 'text-fg-muted hover:bg-hover hover:text-fg'
-                        }`}
-                      >
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-2 min-w-0">
-                            {opt.dotClassName && (
-                              <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${opt.dotClassName}`} />
-                            )}
-                            <span
-                              className={`text-xs truncate ${
-                                isSelected ? 'font-semibold text-fg' : 'font-medium text-fg'
-                              }`}
-                            >
-                              {opt.label}
-                            </span>
-                          </div>
-                          {opt.description && (
-                            <div className="text-[11px] text-fg-subtle font-mono truncate mt-0.5 pl-3.5">
-                              {opt.description}
-                            </div>
-                          )}
-                        </div>
-                        {isSelected && <Check className="w-3.5 h-3.5 text-fg shrink-0" />}
-                      </button>
-                    );
-                  })}
+            {searchable && (
+              <div className="p-2 border-b border-line/80 bg-inset/40 shrink-0">
+                <div className="relative">
+                  <Search className="w-3.5 h-3.5 text-fg-subtle absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    ref={searchRef}
+                    type="text"
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    placeholder={searchPlaceholder}
+                    className="w-full h-8 pl-8 pr-2.5 rounded-lg bg-surface border border-line text-xs text-fg placeholder:text-fg-subtle focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/15 transition-all"
+                  />
                 </div>
               </div>
-            ))}
+            )}
+            <div className="overflow-y-auto p-1.5 flex-1">
+              {grouped.length === 0 ? (
+                <div className="px-3 py-5 text-center text-xs text-fg-subtle">
+                  Sonuç bulunamadı
+                </div>
+              ) : (
+                grouped.map((group, gi) => (
+                  <div key={group.name ?? `g-${gi}`} className={gi > 0 ? 'mt-1.5 pt-1.5 border-t border-line' : ''}>
+                    {group.name && (
+                      <div className="px-2.5 pt-1 pb-1 text-[10px] font-bold uppercase tracking-[0.08em] text-fg-subtle select-none">
+                        {group.name}
+                      </div>
+                    )}
+                    <div className="space-y-0.5">
+                      {group.items.map(({ opt, flatIndex }) => {
+                        const isSelected = opt.value === value;
+                        const isActive = flatIndex === activeIndex;
+                        return (
+                          <button
+                            key={opt.value}
+                            type="button"
+                            role="option"
+                            aria-selected={isSelected}
+                            onMouseEnter={() => setActiveIndex(flatIndex)}
+                            onClick={() => {
+                              onChange(opt.value);
+                              setOpen(false);
+                              triggerRef.current?.focus();
+                            }}
+                            className={`w-full flex items-center justify-between gap-2.5 px-2.5 py-2 rounded-lg text-left transition-colors cursor-pointer ${
+                              isSelected
+                                ? 'bg-accent-soft text-fg'
+                                : isActive
+                                  ? 'bg-hover text-fg'
+                                  : 'text-fg-muted hover:bg-hover hover:text-fg'
+                            }`}
+                          >
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center gap-2 min-w-0">
+                                {opt.dotClassName && (
+                                  <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${opt.dotClassName}`} />
+                                )}
+                                <span
+                                  className={`text-xs truncate ${
+                                    isSelected ? 'font-semibold text-fg' : 'font-medium text-fg'
+                                  }`}
+                                >
+                                  {opt.label}
+                                </span>
+                              </div>
+                              {opt.description && (
+                                <div className="text-[11px] text-fg-subtle font-mono truncate mt-0.5 pl-3.5">
+                                  {opt.description}
+                                </div>
+                              )}
+                            </div>
+                            <div className="flex items-center gap-2 shrink-0">
+                              {opt.rightLabel && (
+                                <span className="text-[11px] font-mono tabular-nums text-fg-muted whitespace-nowrap">
+                                  {opt.rightLabel}
+                                </span>
+                              )}
+                              {isSelected && <Check className="w-3.5 h-3.5 text-fg shrink-0" />}
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
           </div>,
           document.body
         )}

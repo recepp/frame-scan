@@ -46,10 +46,21 @@ import {
   type StarterPresetId,
 } from '../utils/layoutEngine';
 import { ColorSwatches } from './ProfileFields';
+import { CustomSelect } from './CustomSelect';
 import { fmtM2 } from '../utils/format';
 import { btn, card, fieldSm } from '../ui';
 
 type ToolMode = 'select' | 'split_v' | 'split_h' | 'split_floating';
+
+export interface WindowStudioDraft {
+  label: string;
+  width: number;
+  height: number;
+  preset: StarterPresetId;
+  color: string;
+  quantity: number;
+  accessories: AccessoryItem[];
+}
 
 export interface DoorStudioDraft {
   label: string;
@@ -73,6 +84,7 @@ interface PozStudioProps {
   /** Optional template ID to open for editing (e.g. clicked from PozPalette). */
   initialEditTemplateId?: number | null;
   initialPreset?: StarterPresetId | null;
+  initialWindowDraft?: WindowStudioDraft | null;
   initialDoorDraft?: DoorStudioDraft | null;
   onClearInitialEdit?: () => void;
   onSaveTemplate: (
@@ -118,6 +130,7 @@ export const PozStudio: React.FC<PozStudioProps> = ({
   nextLabel,
   initialEditTemplateId = null,
   initialPreset = null,
+  initialWindowDraft = null,
   initialDoorDraft = null,
   onClearInitialEdit,
   onSaveTemplate,
@@ -297,9 +310,29 @@ export const PozStudio: React.FC<PozStudioProps> = ({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [handleUndo, handleRedo, selectedId, layout, commitLayout]);
 
-  // If opened with an explicit starter preset or door draft
+  // If opened with an explicit starter preset or window/door draft
   useEffect(() => {
     if (initialEditTemplateId) return;
+    if (!isDoorMode && initialWindowDraft) {
+      const starter = createStarterLayout(initialWindowDraft.preset || 'double');
+      setEditingId(null);
+      setPozLabel(initialWindowDraft.label || nextLabel);
+      setOpeningWidth(initialWindowDraft.width || starter.width);
+      setOpeningHeight(initialWindowDraft.height || starter.height);
+      setProfileId(defaultProfId);
+      setColorCode(initialWindowDraft.color || defaultColor || DEFAULT_COLOR_CODE);
+      setDoorSubtype('');
+      setThresholdType('frame');
+      setDirectQty(Math.max(1, initialWindowDraft.quantity || 1));
+      setAccessories(initialWindowDraft.accessories ?? []);
+      setLayout(starter.layout);
+      setHistory([]);
+      setFuture([]);
+      setSelectedId(null);
+      setTool('select');
+      setError(null);
+      return;
+    }
     if (isDoorMode && initialDoorDraft) {
       const starterId: StarterPresetId =
         initialDoorDraft.doorSubtype === 'wc'
@@ -328,7 +361,7 @@ export const PozStudio: React.FC<PozStudioProps> = ({
     }
     if (!initialPreset) return;
     startNewPoz(initialPreset);
-  }, [initialPreset, initialDoorDraft, initialEditTemplateId, isDoorMode, nextLabel, defaultProfId, defaultColor, startNewPoz]);
+  }, [initialPreset, initialWindowDraft, initialDoorDraft, initialEditTemplateId, isDoorMode, nextLabel, defaultProfId, defaultColor, startNewPoz]);
 
   const computed = useMemo(() => {
     if (!activeProfile) return null;
@@ -695,36 +728,37 @@ export const PozStudio: React.FC<PozStudioProps> = ({
         {/* Door-specific options (only in door studio mode) */}
         {isDoorMode && (
           <div className="mt-3 pt-2.5 border-t border-line/70 flex flex-wrap items-end gap-3 text-xs">
-            <div>
+            <div className="min-w-[180px]">
               <label className="block text-[10px] font-semibold text-fg-subtle mb-1">Kapı Tipi</label>
-              <select
+              <CustomSelect<DoorSubtype>
+                size="sm"
                 value={doorSubtype || 'wc'}
-                onChange={(e) => {
-                  const val = e.target.value as DoorSubtype;
+                onChange={(val) => {
                   setDoorSubtype(val);
                   if (val === 'wc' || val === 'bathroom') {
                     setThresholdType('aluminum');
                   }
                 }}
-                className={`${fieldSm} h-8 text-xs`}
-              >
-                <option value="wc">Tuvalet (WC) Kapısı</option>
-                <option value="bathroom">Banyo Kapısı</option>
-                <option value="balcony">Balkon Kapısı</option>
-                <option value="exterior">PVC Dış Kapı</option>
-              </select>
+                options={[
+                  { value: 'wc', label: 'Tuvalet (WC) Kapısı' },
+                  { value: 'bathroom', label: 'Banyo Kapısı' },
+                  { value: 'balcony', label: 'Balkon Kapısı' },
+                  { value: 'exterior', label: 'PVC Dış Kapı' },
+                ]}
+              />
             </div>
-            <div>
+            <div className="min-w-[190px]">
               <label className="block text-[10px] font-semibold text-fg-subtle mb-1">Eşik Tipi</label>
-              <select
+              <CustomSelect<ThresholdType>
+                size="sm"
                 value={thresholdType}
-                onChange={(e) => setThresholdType(e.target.value as ThresholdType)}
-                className={`${fieldSm} h-8 text-xs`}
-              >
-                <option value="aluminum">Alüminyum Alçak Eşik</option>
-                <option value="frame">4 Taraf PVC Kasa</option>
-                <option value="none">Eşiksiz</option>
-              </select>
+                onChange={setThresholdType}
+                options={[
+                  { value: 'aluminum', label: 'Alüminyum Alçak Eşik' },
+                  { value: 'frame', label: '4 Taraf PVC Kasa' },
+                  { value: 'none', label: 'Eşiksiz' },
+                ]}
+              />
             </div>
           </div>
         )}
@@ -1458,22 +1492,19 @@ export const PozStudio: React.FC<PozStudioProps> = ({
 
               <div>
                 <label className="block text-[11px] font-semibold text-fg-subtle mb-1">Cam / Panel Tipi</label>
-                <select
+                <CustomSelect
+                  size="sm"
                   value={selectedNode.glass_type || ''}
-                  onChange={(e) =>
+                  onChange={(val) =>
                     commitLayout(
-                      updateLeafNode(layout, selectedNode.id, { glass_type: e.target.value })
+                      updateLeafNode(layout, selectedNode.id, { glass_type: val })
                     )
                   }
-                  className={fieldSm}
-                >
-                  <option value="">Seri Varsayılanı ({activeProfile?.glass_thickness})</option>
-                  {GLASS_TYPE_OPTIONS.map((g) => (
-                    <option key={g} value={g}>
-                      {g}
-                    </option>
-                  ))}
-                </select>
+                  options={[
+                    { value: '', label: `Seri Varsayılanı (${activeProfile?.glass_thickness ?? ''})` },
+                    ...GLASS_TYPE_OPTIONS.map((g) => ({ value: g, label: g })),
+                  ]}
+                />
               </div>
 
               <div className="pt-2 border-t border-line/70">

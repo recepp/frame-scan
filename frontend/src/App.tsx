@@ -41,7 +41,7 @@ import { DEFAULT_COLOR_CODE } from './types';
 import { ProjectListPanel } from './components/ProjectListPanel';
 import { WindowDetailPanel } from './components/WindowDetailPanel';
 import { WindowFormModal } from './components/WindowFormModal';
-import { PozStudio, type DoorStudioDraft } from './components/PozStudio';
+import { PozStudio, type DoorStudioDraft, type WindowStudioDraft } from './components/PozStudio';
 import { GlassSummaryTable } from './components/GlassSummaryTable';
 import { PricingSummaryCard } from './components/PricingSummaryCard';
 import { ShareReportView } from './components/ShareReportView';
@@ -127,6 +127,7 @@ const WorkspacePage: React.FC = () => {
   const [showWindowModal, setShowWindowModal] = useState(false);
   const [showPozStudio, setShowPozStudio] = useState(false);
   const [studioMode, setStudioMode] = useState<'window' | 'door'>('window');
+  const [studioWindowDraft, setStudioWindowDraft] = useState<WindowStudioDraft | null>(null);
   const [studioDoorDraft, setStudioDoorDraft] = useState<DoorStudioDraft | null>(null);
   const [editingTemplateId, setEditingTemplateId] = useState<number | null>(null);
   const [studioInitialPreset, setStudioInitialPreset] = useState<StarterPresetId | null>(null);
@@ -661,16 +662,18 @@ const WorkspacePage: React.FC = () => {
                         accessoryCatalog={accessoryCatalog}
                         selectedWindowId={selectedWindow?.id ?? null}
                         onSelectWindow={(w) => setSelectedWindow(w)}
-                        onOpenPozStudio={() => {
+                        onOpenPozStudio={(draft) => {
                           setEditingTemplateId(null);
                           setStudioMode('window');
+                          setStudioWindowDraft(draft ?? null);
                           setStudioDoorDraft(null);
-                          setStudioInitialPreset('double');
+                          setStudioInitialPreset(draft ? null : 'double');
                           setShowPozStudio(true);
                         }}
                         onOpenDoorStudio={(draft) => {
                           setEditingTemplateId(null);
                           setStudioMode('door');
+                          setStudioWindowDraft(null);
                           setStudioDoorDraft(draft);
                           setStudioInitialPreset(null);
                           setShowPozStudio(true);
@@ -947,6 +950,7 @@ const WorkspacePage: React.FC = () => {
                 onClick={() => {
                   setShowPozStudio(false);
                   setEditingTemplateId(null);
+                  setStudioWindowDraft(null);
                   setStudioDoorDraft(null);
                 }}
                 className={`${btn.secondary} h-9 px-3 text-xs shrink-0`}
@@ -968,6 +972,7 @@ const WorkspacePage: React.FC = () => {
               nextLabel={nextWindowLabel}
               initialEditTemplateId={editingTemplateId}
               initialPreset={studioInitialPreset}
+              initialWindowDraft={studioWindowDraft}
               initialDoorDraft={studioDoorDraft}
               onClearInitialEdit={() => setEditingTemplateId(null)}
               onSaveTemplate={handleSavePozTemplate}
@@ -977,6 +982,7 @@ const WorkspacePage: React.FC = () => {
                 setShowPozStudio(false);
                 setEditingTemplateId(null);
                 setStudioInitialPreset(null);
+                setStudioWindowDraft(null);
                 setStudioDoorDraft(null);
                 setProjectTab('design');
               }}

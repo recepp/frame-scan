@@ -189,6 +189,8 @@ export const PozStudio: React.FC<PozStudioProps> = ({
   const [saving, setSaving] = useState(false);
   const [savedToast, setSavedToast] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [mullionDraftMM, setMullionDraftMM] = useState<string>('');
+  const initAppliedRef = useRef<string | null>(null);
   const svgRef = useRef<SVGSVGElement | null>(null);
 
   const activeProfile = useMemo(
@@ -234,7 +236,7 @@ export const PozStudio: React.FC<PozStudioProps> = ({
       setPozLabel(tpl.label);
       setOpeningWidth(tpl.opening_width_mm);
       setOpeningHeight(tpl.opening_height_mm);
-      setProfileId(defaultProfId);
+      setProfileId(tpl.profile_id || defaultProfId);
       setColorCode(tpl.color || DEFAULT_COLOR_CODE);
       setDoorSubtype(isDoorMode ? tpl.door_subtype || 'wc' : '');
       setThresholdType(isDoorMode ? tpl.threshold_type || 'aluminum' : 'frame');
@@ -247,7 +249,7 @@ export const PozStudio: React.FC<PozStudioProps> = ({
       setSyncWindows(true);
       setError(null);
     },
-    [defaultProfId]
+    [defaultProfId, isDoorMode]
   );
 
   const startNewPoz = useCallback(
@@ -269,7 +271,7 @@ export const PozStudio: React.FC<PozStudioProps> = ({
       setTool('select');
       setError(null);
     },
-    [nextLabel, defaultProfId, defaultColor]
+    [nextLabel, defaultProfId, defaultColor, isDoorMode]
   );
 
   // If opened from PozPalette "edit" action
@@ -310,9 +312,23 @@ export const PozStudio: React.FC<PozStudioProps> = ({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [handleUndo, handleRedo, selectedId, layout, commitLayout]);
 
-  // If opened with an explicit starter preset or window/door draft
+  // Apply initial preset or window/door draft once per distinct open (never wipe after saving)
   useEffect(() => {
     if (initialEditTemplateId) return;
+    const initKey = isDoorMode
+      ? initialDoorDraft
+        ? `door:${JSON.stringify(initialDoorDraft)}`
+        : initialPreset
+        ? `door-preset:${initialPreset}`
+        : null
+      : initialWindowDraft
+      ? `win:${JSON.stringify(initialWindowDraft)}`
+      : initialPreset
+      ? `win-preset:${initialPreset}`
+      : null;
+    if (!initKey || initAppliedRef.current === initKey) return;
+    initAppliedRef.current = initKey;
+
     if (!isDoorMode && initialWindowDraft) {
       const starter = createStarterLayout(initialWindowDraft.preset || 'double');
       setEditingId(null);
@@ -359,8 +375,9 @@ export const PozStudio: React.FC<PozStudioProps> = ({
       setError(null);
       return;
     }
-    if (!initialPreset) return;
-    startNewPoz(initialPreset);
+    if (initialPreset) {
+      startNewPoz(initialPreset);
+    }
   }, [initialPreset, initialWindowDraft, initialDoorDraft, initialEditTemplateId, isDoorMode, nextLabel, defaultProfId, defaultColor, startNewPoz]);
 
   const computed = useMemo(() => {
@@ -383,6 +400,12 @@ export const PozStudio: React.FC<PozStudioProps> = ({
         : null,
     [selectedId, computed]
   );
+
+  useEffect(() => {
+    if (selectedMullion) {
+      setMullionDraftMM(String(selectedMullion.firstSizeMM));
+    }
+  }, [selectedMullion?.nodeId, selectedMullion?.firstSizeMM]);
 
   // Dynamic tight SVG viewBox so the window fills mobile and desktop screens without wasted side margins
   const padLeft = 54;
@@ -774,9 +797,9 @@ export const PozStudio: React.FC<PozStudioProps> = ({
                 className="rounded border-line-strong text-blue-600"
               />
               <span>
-                Güncellerken binada yerleştirilmiş{' '}
+                Güncellerken listede yer alan{' '}
                 <b className="text-fg">{editingTemplate.placed_count} adet {editingTemplate.label}</b>{' '}
-                penceresini de otomatik güncelle
+                pozunu da otomatik güncelle
               </span>
             </label>
             <span className="text-[11px] text-fg-subtle">
@@ -866,6 +889,12 @@ export const PozStudio: React.FC<PozStudioProps> = ({
                   type="button"
                   onClick={() => {
                     const st = createStarterLayout(s.id);
+                    setOpeningWidth(st.width);
+                    setOpeningHeight(st.height);
+                    if (isDoorMode) {
+                      if (st.doorSubtype) setDoorSubtype(st.doorSubtype);
+                      if (st.thresholdType) setThresholdType(st.thresholdType);
+                    }
                     commitLayout(st.layout);
                     setSelectedId(null);
                     setTool('select');
@@ -897,7 +926,7 @@ export const PozStudio: React.FC<PozStudioProps> = ({
 
             {filteredPoolTemplates.length === 0 ? (
               <p className="text-xs text-fg-subtle py-3 text-center">
-                Henüz kayıtlı poz yok. Sağdaki tuvalde çizip <b>Pozu Kaydet</b>’e basın.
+                Henüz kayıtlı poz yok. Sağdaki tuvalde çizip <b>Şablon Kaydet</b>’e basın.
               </p>
             ) : (
               <div className="space-y-1.5 max-h-[280px] overflow-y-auto pr-0.5">
@@ -943,7 +972,10 @@ export const PozStudio: React.FC<PozStudioProps> = ({
                         </button>
                         <button
                           type="button"
-                          onClick={() => onDeleteTemplate(tpl.id)}
+                          onClick={async () => {
+                            await onDeleteTemplate(tpl.id);
+                            if (editingId === tpl.id) setEditingId(null);
+                          }}
                           title="Şablonu Sil"
                           className="w-6 h-6 rounded-lg inline-flex items-center justify-center text-fg-subtle hover:text-red-600 hover:bg-red-500/10 cursor-pointer"
                         >
@@ -1069,7 +1101,10 @@ export const PozStudio: React.FC<PozStudioProps> = ({
                 const gy = py + sashPad;
                 const gw = Math.max(4, pw - sashPad * 2);
                 const gh = Math.max(4, ph - sashPad * 2);
-                const isPanel = pane.openingType === 'panel';
+                const isPanel =
+                  pane.openingType === 'panel' ||
+                  pane.glassType.toLowerCase().includes('panel') ||
+                  pane.glassType.toLowerCase().includes('lambri');
 
                 const dimFont = Math.max(8, Math.min(13, gw / 6.8, gh / 3.4));
                 const subFont = Math.max(7, Math.min(9.5, gw / 9.5, gh / 5));
@@ -1415,8 +1450,15 @@ export const PozStudio: React.FC<PozStudioProps> = ({
                   fontSize="11"
                   fontWeight="700"
                 >
-                  Toplam Net Cam: {fmtM2(computed.totalGlassM2, 3)} m² · {computed.panes.length} Göz ·{' '}
-                  {computed.totalProfileMtul.toFixed(2)} mtül
+                  {computed.totalGlassM2 > 0
+                    ? `Net Cam: ${fmtM2(computed.totalGlassM2, 3)} m²`
+                    : ''}
+                  {computed.totalGlassM2 > 0 && computed.totalPanelM2 > 0 ? ' · ' : ''}
+                  {computed.totalPanelM2 > 0
+                    ? `Panel: ${fmtM2(computed.totalPanelM2, 3)} m²`
+                    : ''}
+                  {' · '}
+                  {computed.panes.length} Göz · {computed.totalProfileMtul.toFixed(2)} mtül
                 </text>
               )}
             </svg>
@@ -1565,17 +1607,29 @@ export const PozStudio: React.FC<PozStudioProps> = ({
                     min={120}
                     max={selectedMullion.usableSpanMM - 120}
                     step={10}
-                    value={selectedMullion.firstSizeMM}
-                    onChange={(e) => {
-                      const val = Number(e.target.value);
-                      if (!Number.isFinite(val)) return;
-                      const clamped = Math.max(120, Math.min(selectedMullion.usableSpanMM - 120, val));
-                      commitLayout(
-                        updateSplitNode(layout, selectedNode.id, {
-                          split_mm: clamped,
-                          ratio: clamped / selectedMullion.usableSpanMM,
-                        })
-                      );
+                    value={mullionDraftMM}
+                    onChange={(e) => setMullionDraftMM(e.target.value)}
+                    onBlur={() => {
+                      const val = Number(mullionDraftMM);
+                      if (!Number.isFinite(val) || mullionDraftMM.trim() === '') {
+                        setMullionDraftMM(String(selectedMullion.firstSizeMM));
+                        return;
+                      }
+                      const clamped = Math.max(120, Math.min(selectedMullion.usableSpanMM - 120, Math.round(val)));
+                      setMullionDraftMM(String(clamped));
+                      if (clamped !== selectedMullion.firstSizeMM) {
+                        commitLayout(
+                          updateSplitNode(layout, selectedNode.id, {
+                            split_mm: clamped,
+                            ratio: clamped / selectedMullion.usableSpanMM,
+                          })
+                        );
+                      }
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.currentTarget.blur();
+                      }
                     }}
                     className={`${fieldSm} font-mono tabular-nums`}
                   />

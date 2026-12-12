@@ -686,7 +686,7 @@ func (h *Handler) getSharedReportJSON(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) getSharedReportPDF(w http.ResponseWriter, r *http.Request) {
-	token := chi.URLParam(r, "token")
+	token := strings.TrimSpace(chi.URLParam(r, "token"))
 	summary, err := h.projects.GetProjectSummaryByToken(token)
 	if err != nil {
 		writeErr(w, err)
@@ -694,11 +694,15 @@ func (h *Handler) getSharedReportPDF(w http.ResponseWriter, r *http.Request) {
 	}
 	pdfBytes, err := h.pdf.GenerateProjectPDF(summary)
 	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		writeErr(w, err)
 		return
 	}
+	shortTok := token
+	if len(shortTok) > 8 {
+		shortTok = shortTok[:8]
+	}
 	w.Header().Set("Content-Type", "application/pdf")
-	w.Header().Set("Content-Disposition", fmt.Sprintf(`inline; filename="framescan-rapor-%s.pdf"`, token[:8]))
+	w.Header().Set("Content-Disposition", fmt.Sprintf(`inline; filename="framescan-rapor-%s.pdf"`, shortTok))
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(pdfBytes)
 }
@@ -762,7 +766,7 @@ func writeErr(w http.ResponseWriter, err error) {
 	case errors.Is(err, service.ErrBadRequest):
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 	default:
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "Sunucu hatası oluştu"})
 	}
 }
 

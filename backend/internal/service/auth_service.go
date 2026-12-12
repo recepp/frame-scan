@@ -96,7 +96,11 @@ func (a *AuthService) seedAdmin(prod bool) error {
 		if password != "" && len(password) < 10 {
 			return errors.New("ADMIN_PASSWORD üretimde en az 10 karakter olmalıdır")
 		}
-		if err := a.retireLegacyAdminPassword(password); err != nil {
+		legacyReplacement := ""
+		if email == legacyAdminEmail {
+			legacyReplacement = password
+		}
+		if err := a.retireLegacyAdminPassword(legacyReplacement); err != nil {
 			return err
 		}
 		if password == "" {

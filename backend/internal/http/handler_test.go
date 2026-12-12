@@ -28,6 +28,7 @@ func setupTestRouter(t *testing.T) http.Handler {
 	if err != nil {
 		t.Fatalf("failed to init test store: %v", err)
 	}
+	t.Cleanup(func() { _ = store.Close() })
 
 	// Verify all migrated tables use the fs_ prefix (safe for shared databases)
 	for _, tbl := range []string{"fs_users", "fs_pvc_profiles", "fs_projects", "fs_windows"} {

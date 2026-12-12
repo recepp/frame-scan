@@ -29,6 +29,8 @@ export const ShareReportView: React.FC = () => {
   useEffect(() => {
     if (!token) return;
     setLoading(true);
+    setError(null);
+    setSelectedWindow(null);
     api
       .getSharedReport(token)
       .then((data) => {
@@ -83,8 +85,9 @@ export const ShareReportView: React.FC = () => {
                 </span>
               </div>
               <p className="text-xs text-fg-muted mt-0.5 truncate">
-                {summary.project.customer || 'Müşteri Belirtilmedi'} ·{' '}
-                {summary.project.address || 'Şantiye'}
+                {summary.project.customer && summary.project.customer !== summary.project.name
+                  ? `${summary.project.customer}${summary.project.address ? ` · ${summary.project.address}` : ''}`
+                  : summary.project.address || 'Proje Raporu'}
               </p>
             </div>
           </div>
@@ -108,7 +111,7 @@ export const ShareReportView: React.FC = () => {
       <main className="max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 space-y-5 flex-1">
         {/* KPI Strip */}
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4">
-          <KpiCard icon={LayoutGrid} label="Toplam Pencere" value={`${summary.total_window_units}`} unit="adet" />
+          <KpiCard icon={LayoutGrid} label="Toplam Doğrama" value={`${summary.total_window_units}`} unit="adet" />
           <KpiCard icon={SquareStack} label="Toplam Cam Parça" value={`${summary.total_glass_panes}`} unit="adet" />
           <KpiCard icon={Maximize2} label="Net Cam Alanı" value={fmtM2(summary.total_glass_area_m2)} unit="m²" highlight />
           <KpiCard icon={Ruler} label="Kaba Boşluk Alanı" value={fmtM2(summary.total_opening_area_m2)} unit="m²" />

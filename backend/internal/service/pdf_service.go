@@ -46,6 +46,8 @@ func asciiSafe(s string) string {
 		"ü", "u", "Ü", "U",
 		"ç", "c", "Ç", "C",
 		"²", "2", "×", "x",
+		"₺", "TL", "–", "-", "—", "-", "→", "->",
+		"“", "\"", "”", "\"", "‘", "'", "’", "'",
 	)
 	return replacer.Replace(s)
 }
@@ -685,8 +687,15 @@ func renderCADPositionsRowPNG(groups []pozGroup) ([]byte, error) {
 		strokeRect(img, swX, height-35, swX+10, height-25, ink)
 		drawTextLeft(img, swX+16, height-26, colorTxt, ink)
 
-		// Bottom caption: Net Glass & Profile mtul
-		drawTextCentered(img, cx, height-12, fmt.Sprintf("Toplam profil: %s mtul | Cam: %s m2", formatTR(g.ProfileMtul), formatTR(g.GlassM2)), dimInk)
+		// Bottom caption: Net Glass / Panel & Profile mtul
+		capParts := []string{fmt.Sprintf("Profil: %s mtul", formatTR(g.ProfileMtul))}
+		if g.GlassM2 > 0 {
+			capParts = append(capParts, fmt.Sprintf("Cam: %s m2", formatTR(g.GlassM2)))
+		}
+		if g.PanelM2 > 0 {
+			capParts = append(capParts, fmt.Sprintf("Panel: %s m2", formatTR(g.PanelM2)))
+		}
+		drawTextCentered(img, cx, height-12, strings.Join(capParts, " | "), dimInk)
 	}
 
 	var buf bytes.Buffer
@@ -723,7 +732,18 @@ func drawCADPane(
 		}
 	}
 
-	fillRect(img, gx0+1, gy0+1, gx1-1, gy1-1, glassTint)
+	isPanel := domain.IsPanelPane(pane)
+	paneFill := glassTint
+	if isPanel {
+		paneFill = color.RGBA{234, 236, 240, 255}
+	}
+	fillRect(img, gx0+1, gy0+1, gx1-1, gy1-1, paneFill)
+	if isPanel {
+		panelLine := color.RGBA{203, 213, 225, 255}
+		for ly := gy0 + 10; ly < gy1-6; ly += 10 {
+			drawLine(img, gx0+2, ly, gx1-2, ly, panelLine)
+		}
+	}
 
 	// CAD Opening Triangles
 	if pane.Operable {

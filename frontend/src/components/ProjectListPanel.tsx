@@ -920,7 +920,7 @@ export const ProjectListPanel: React.FC<ProjectListPanelProps> = ({
                       { id: 'double', label: '2’li Kanat', sub: '140×150 Orta kayıt' },
                       { id: 'triple', label: '3’lü Salon', sub: '210×150 S+ÇA+S' },
                       { id: 'french_double', label: 'Fransız', sub: '160×220 Alt sabitli' },
-                      { id: 'empty', label: 'Tek Göz', sub: '100×120 Sabit' },
+                      { id: 'empty', label: 'Tek Göz', sub: '120×140 Sabit' },
                     ] as { id: StarterPresetId; label: string; sub: string }[]
                   ).map((p) => {
                     const active = quickWinPreset === p.id;
@@ -1199,7 +1199,26 @@ export const ProjectListPanel: React.FC<ProjectListPanelProps> = ({
                     <CustomSelect<ThresholdType>
                       size="sm"
                       value={doorThreshold}
-                      onChange={setDoorThreshold}
+                      onChange={(nextTh) => {
+                        setDoorThreshold(nextTh);
+                        setDoorAccessories((prev) => {
+                          const withoutEsik = prev.filter((a) => a.code !== 'aluminyum_esik');
+                          if (nextTh !== 'aluminum') return withoutEsik;
+                          const esik = accessoryCatalog.find((c) => c.code === 'aluminyum_esik');
+                          if (!esik) return withoutEsik;
+                          return [
+                            ...withoutEsik,
+                            {
+                              code: esik.code,
+                              name: esik.name,
+                              category: esik.category,
+                              unit: esik.unit,
+                              quantity: Math.round((doorWidth / 1000) * 100) / 100,
+                              unit_price: esik.default_price,
+                            },
+                          ];
+                        });
+                      }}
                       className="h-9"
                       options={[
                         { value: 'aluminum', label: 'Alüminyum Alçak Eşik' },

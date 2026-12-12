@@ -49,6 +49,10 @@ func NewStore() (*Store, error) {
 		return nil, fmt.Errorf("failed to connect to %s: %w", engine, err)
 	}
 
+	if !strings.HasPrefix(dbURL, "postgres://") && !strings.HasPrefix(dbURL, "postgresql://") {
+		_ = db.Exec("PRAGMA foreign_keys = ON").Error
+	}
+
 	log.Printf("[db] connected using %s", engine)
 
 	if err := db.AutoMigrate(&domain.User{}, &domain.PVCProfile{}, &domain.Project{}, &domain.PozTemplate{}, &domain.Window{}, &domain.ProjectAccessory{}); err != nil {
@@ -60,6 +64,18 @@ func NewStore() (*Store, error) {
 		return nil, err
 	}
 	return store, nil
+}
+
+// Close closes the underlying SQL connection pool.
+func (s *Store) Close() error {
+	if s == nil || s.DB == nil {
+		return nil
+	}
+	sqlDB, err := s.DB.DB()
+	if err != nil {
+		return err
+	}
+	return sqlDB.Close()
 }
 
 // SeedProfiles idempotently ensures default PVC profiles exist.

@@ -208,7 +208,10 @@ export const WindowDetailPanel: React.FC<WindowDetailPanelProps> = ({
                       const ph = Math.max(4, (pane.rect_h ?? 1) * ih);
                       const pDimFont = Math.max(6, Math.min(10, pw / 7, ph / 3.5));
                       const pRoleFont = Math.max(5.5, Math.min(7.5, pw / 10, ph / 5));
-                      const isPanel = pane.bay_type === 'panel';
+                      const isPanel =
+                        pane.bay_type === 'panel' ||
+                        (pane.glass_type ?? '').toLowerCase().includes('panel') ||
+                        (pane.glass_type ?? '').toLowerCase().includes('lambri');
                       return (
                         <g key={pane.index}>
                           <rect
@@ -386,7 +389,10 @@ export const WindowDetailPanel: React.FC<WindowDetailPanelProps> = ({
 
                 {/* Bottom Dimension */}
                 <text x={svgW / 2} y={svgH - 8} textAnchor="middle" fill="var(--draw-dim)" fontSize="9.5" fontWeight="600">
-                  Toplam Net Cam: {fmtM2(calc.total_glass_m2, 3)} m² ({calc.total_pane_count} parça)
+                  {calc.total_glass_m2 > 0 ? `Net Cam: ${fmtM2(calc.total_glass_m2, 3)} m²` : ''}
+                  {calc.total_glass_m2 > 0 && (calc.total_panel_m2 ?? 0) > 0 ? ' · ' : ''}
+                  {(calc.total_panel_m2 ?? 0) > 0 ? `Panel: ${fmtM2(calc.total_panel_m2 ?? 0, 3)} m²` : ''}
+                  {' '}({calc.total_pane_count} parça)
                 </text>
               </svg>
             );

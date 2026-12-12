@@ -137,6 +137,9 @@ func CalculateWindowGlassWithConfig(win Window, profile PVCProfile) (Calculation
 		}
 		return calculateFromLayoutTree(root, frameOuterW, frameOuterH, frameInnerW, frameInnerH, profile, quantity, threeSidedFrame, thresholdMtulSingle, steps)
 	}
+	if openingType == OpeningCustomLayout {
+		return CalculationResult{}, ErrInvalidLayout
+	}
 
 	// Parametric multi-bay / custom French balcony path (1..6 columns + optional custom lower transom mm + per-bay types)
 	useParametric := openingType == OpeningCustomGrid || win.ColumnCount > 0 || win.LowerTransomMM > 0 || strings.TrimSpace(win.BayConfig) != ""
@@ -617,6 +620,8 @@ func CalculateWindowGlassWithConfig(win Window, profile PVCProfile) (Calculation
 				{Index: 4, Role: "Alt Sabit (Fransız)", WidthMM: botGW, HeightMM: botGH, AreaM2: areaM2(botGW, botGH), Operable: false},
 			}
 		}
+	default:
+		return CalculationResult{}, ErrInvalidOpening
 	}
 
 	applySashTypes(res.Panes, openingType, win.SashTypes)

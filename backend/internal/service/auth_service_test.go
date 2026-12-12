@@ -19,6 +19,7 @@ func newTestStore(t *testing.T, dbPath string) *repository.Store {
 	if err != nil {
 		t.Fatalf("store: %v", err)
 	}
+	t.Cleanup(func() { _ = store.Close() })
 	return store
 }
 

@@ -26,6 +26,7 @@ func main() {
 	if err != nil {
 		log.Fatalf("[fatal] database initialization failed: %v", err)
 	}
+	defer func() { _ = store.Close() }()
 
 	authSvc, err := service.NewAuthService(store)
 	if err != nil {
@@ -44,6 +45,9 @@ func main() {
 		Addr:              ":" + port,
 		Handler:           handler.Router(),
 		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       30 * time.Second,
+		WriteTimeout:      60 * time.Second,
+		IdleTimeout:       120 * time.Second,
 	}
 
 	log.Printf("[http] FrameScan server listening on http://localhost:%s", port)

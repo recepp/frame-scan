@@ -131,7 +131,9 @@ export function CustomSelect<T extends string = string>({
     if (searchable) {
       requestAnimationFrame(() => searchRef.current?.focus());
     }
-  }, [open, options, value, searchable]);
+    // Only re-initialize when open state toggles, not when parent re-renders inline options array
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;

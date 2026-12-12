@@ -18,6 +18,7 @@ type pozGroup struct {
 	Units       int                     // sum of quantities
 	ProfileMtul float64
 	GlassM2     float64
+	PanelM2     float64
 }
 
 // pozKey keeps windows that share a label but differ in build apart, so a
@@ -45,11 +46,13 @@ func groupPozes(windows []domain.WindowWithCalc) []pozGroup {
 		g.Units += w.Quantity
 		g.ProfileMtul += w.Calculation.TotalProfileMtul
 		g.GlassM2 += w.Calculation.TotalGlassM2
+		g.PanelM2 += w.Calculation.TotalPanelM2
 	}
 	for i := range groups {
 		g := &groups[i]
 		g.ProfileMtul = math.Round(g.ProfileMtul*100) / 100
 		g.GlassM2 = math.Round(g.GlassM2*1000) / 1000
+		g.PanelM2 = math.Round(g.PanelM2*1000) / 1000
 		sort.SliceStable(g.Windows, func(a, b int) bool {
 			return g.Windows[a].ID < g.Windows[b].ID
 		})

@@ -23,6 +23,8 @@ function formatPaneSummary(panes: GlassPane[]): string[] {
 
 export const GlassSummaryTable: React.FC<GlassSummaryTableProps> = ({
   summary,
+  selectedWindowId = null,
+  onSelectWindow,
 }) => {
   const [activeList, setActiveList] = useState<'cutting' | 'poz'>('cutting');
   const [pozFilter, setPozFilter] = useState('');
@@ -36,6 +38,9 @@ export const GlassSummaryTable: React.FC<GlassSummaryTableProps> = ({
         w.opening_width_mm,
         w.opening_height_mm,
         w.profile_id,
+        w.unit_type ?? '',
+        w.door_subtype ?? '',
+        w.threshold_type ?? '',
         w.opening_type,
         w.hinge_side,
         w.color ?? '',
@@ -43,6 +48,7 @@ export const GlassSummaryTable: React.FC<GlassSummaryTableProps> = ({
         w.column_count ?? 0,
         w.lower_transom_mm ?? 0,
         w.bay_config ?? '',
+        w.layout_json ?? '',
       ].join('|');
       const g = groups.get(key) ?? { key, windows: [], units: 0, area: 0 };
       g.windows.push(w);
@@ -56,12 +62,12 @@ export const GlassSummaryTable: React.FC<GlassSummaryTableProps> = ({
   }, [summary.windows]);
 
   const visiblePozGroups = useMemo(() => {
-    const q = pozFilter.trim().toLowerCase();
+    const q = pozFilter.trim().toLocaleLowerCase('tr');
     if (!q) return pozGroups;
     return pozGroups.filter((g) => {
       const w = g.windows[0];
       return (
-        w.label.toLowerCase().includes(q) ||
+        w.label.toLocaleLowerCase('tr').includes(q) ||
         `${w.opening_width_mm}x${w.opening_height_mm}`.includes(q) ||
         `${w.opening_width_mm}×${w.opening_height_mm}`.includes(q)
       );
@@ -190,11 +196,15 @@ export const GlassSummaryTable: React.FC<GlassSummaryTableProps> = ({
                 visiblePozGroups.map((g) => {
                   const w = g.windows[0];
                   const paneLines = formatPaneSummary(w.calculation.panes);
+                  const isSelected = g.windows.some((x) => x.id === selectedWindowId);
 
                   return (
                     <tr
                       key={g.key}
-                      className="hover:bg-hover/35 transition-colors"
+                      onClick={() => onSelectWindow?.(w)}
+                      className={`transition-colors ${
+                        onSelectWindow ? 'cursor-pointer' : ''
+                      } ${isSelected ? 'bg-accent-soft/70' : 'hover:bg-hover/35'}`}
                     >
                       <td className="py-3 pl-5 pr-3 whitespace-nowrap">
                         <span className="inline-block px-2 py-0.5 rounded-md font-bold text-[11px] bg-inset border border-line text-fg">

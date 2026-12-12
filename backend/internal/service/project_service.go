@@ -272,7 +272,18 @@ func (s *ProjectService) DeleteProject(id, userID uint, isAdmin bool) error {
 	if err := s.checkAccess(project, userID, isAdmin); err != nil {
 		return err
 	}
-	return s.store.DB.Delete(&domain.Project{}, id).Error
+	return s.store.DB.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Where("project_id = ?", id).Delete(&domain.Window{}).Error; err != nil {
+			return err
+		}
+		if err := tx.Where("project_id = ?", id).Delete(&domain.ProjectAccessory{}).Error; err != nil {
+			return err
+		}
+		if err := tx.Where("project_id = ?", id).Delete(&domain.PozTemplate{}).Error; err != nil {
+			return err
+		}
+		return tx.Delete(&domain.Project{}, id).Error
+	})
 }
 
 type UpsertWindowInput struct {
@@ -763,8 +774,9 @@ func (s *ProjectService) UpdatePozTemplate(projectID, templateID, userID uint, i
 
 	var placed int64
 	s.store.DB.Model(&domain.Window{}).
-		Where("project_id = ? AND (poz_template_id = ? OR label = ?)", projectID, tpl.ID, tpl.Label).
-		Count(&placed)
+		Select("COALESCE(SUM(quantity), 0)").
+		Where("project_id = ? AND (poz_template_id = ? OR (poz_template_id IS NULL AND label = ?))", projectID, tpl.ID, tpl.Label).
+		Scan(&placed)
 
 	tpl.Profile = &profile
 	return domain.PozTemplateWithCalc{PozTemplate: tpl, Calculation: calc, PlacedCount: int(placed)}, nil
@@ -781,14 +793,21 @@ func (s *ProjectService) DeletePozTemplate(projectID, templateID, userID uint, i
 	if err := s.checkAccess(project, userID, isAdmin); err != nil {
 		return err
 	}
-	res := s.store.DB.Where("id = ? AND project_id = ?", templateID, projectID).Delete(&domain.PozTemplate{})
-	if res.Error != nil {
-		return res.Error
-	}
-	if res.RowsAffected == 0 {
-		return ErrNotFound
-	}
-	return nil
+	return s.store.DB.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Model(&domain.Window{}).
+			Where("project_id = ? AND poz_template_id = ?", projectID, templateID).
+			Update("poz_template_id", nil).Error; err != nil {
+			return err
+		}
+		res := tx.Where("id = ? AND project_id = ?", templateID, projectID).Delete(&domain.PozTemplate{})
+		if res.Error != nil {
+			return res.Error
+		}
+		if res.RowsAffected == 0 {
+			return ErrNotFound
+		}
+		return nil
+	})
 }
 
 func windowFromPozTemplate(t domain.PozTemplate) domain.Window {
@@ -1291,7 +1310,10 @@ func (s *ProjectService) buildSummary(project domain.Project) (domain.ProjectSum
 			if list[i].WidthMM != list[j].WidthMM {
 				return list[i].WidthMM > list[j].WidthMM
 			}
-			return list[i].HeightMM > list[j].HeightMM
+			if list[i].HeightMM != list[j].HeightMM {
+				return list[i].HeightMM > list[j].HeightMM
+			}
+			return list[i].ProfileName < list[j].ProfileName
 		})
 		return list
 	}
@@ -1323,55 +1345,69 @@ func (s *ProjectService) buildSummary(project domain.Project) (domain.ProjectSum
 	pPrice := project.ProfilePricePerMtul
 	gPrice := project.GlassPricePerM2
 	panelPrice := project.PanelPricePerM2
-	if panelPrice <= 0 {
-		panelPrice = 650
+	if panelPrice < 0 {
+		panelPrice = 0
 	}
 	vatRate := project.VATRate
 
 	items := make([]domain.PricingLineItem, 0, 6)
+	profileTotal := 0.0
 	if fMtul > 0 {
+		ft := r2(fMtul * pPrice)
+		profileTotal += ft
 		items = append(items, domain.PricingLineItem{
 			Description: "PVC Kasa Profili",
 			Quantity:    fMtul,
 			Unit:        "mtül",
 			UnitPrice:   pPrice,
-			TotalPrice:  r2(fMtul * pPrice),
+			TotalPrice:  ft,
 		})
 	}
 	if mMtul > 0 {
+		mt := r2(mMtul * pPrice)
+		profileTotal += mt
 		items = append(items, domain.PricingLineItem{
 			Description: "PVC Orta Kayıt Profili",
 			Quantity:    mMtul,
 			Unit:        "mtül",
 			UnitPrice:   pPrice,
-			TotalPrice:  r2(mMtul * pPrice),
+			TotalPrice:  mt,
 		})
 	}
 	if sMtul > 0 {
+		st := r2(sMtul * pPrice)
+		profileTotal += st
 		items = append(items, domain.PricingLineItem{
 			Description: "PVC Kanat Profili",
 			Quantity:    sMtul,
 			Unit:        "mtül",
 			UnitPrice:   pPrice,
-			TotalPrice:  r2(sMtul * pPrice),
+			TotalPrice:  st,
 		})
 	}
+	profileTotal = r2(profileTotal)
+
+	glassQty := r2(summary.TotalGlassAreaM2)
+	glassTotal := r2(glassQty * gPrice)
 	if summary.TotalGlassAreaM2 > 0 {
 		items = append(items, domain.PricingLineItem{
 			Description: "Net Isıcam / Cam",
-			Quantity:    r2(summary.TotalGlassAreaM2),
+			Quantity:    glassQty,
 			Unit:        "m²",
 			UnitPrice:   gPrice,
-			TotalPrice:  r2(summary.TotalGlassAreaM2 * gPrice),
+			TotalPrice:  glassTotal,
 		})
 	}
+
+	panelQty := r2(summary.TotalPanelAreaM2)
+	panelTotal := r2(panelQty * panelPrice)
 	if summary.TotalPanelAreaM2 > 0 {
 		items = append(items, domain.PricingLineItem{
 			Description: "Sandviç Panel / Lambri",
-			Quantity:    r2(summary.TotalPanelAreaM2),
+			Quantity:    panelQty,
 			Unit:        "m²",
 			UnitPrice:   panelPrice,
-			TotalPrice:  r2(summary.TotalPanelAreaM2 * panelPrice),
+			TotalPrice:  panelTotal,
 		})
 	}
 
@@ -1384,9 +1420,6 @@ func (s *ProjectService) buildSummary(project domain.Project) (domain.ProjectSum
 	}
 	accessoryTotal = r2(accessoryTotal)
 
-	profileTotal := r2(totMtul * pPrice)
-	glassTotal := r2(summary.TotalGlassAreaM2 * gPrice)
-	panelTotal := r2(summary.TotalPanelAreaM2 * panelPrice)
 	subtotal := r2(profileTotal + glassTotal + panelTotal + accessoryTotal)
 	vatAmt := r2(subtotal * vatRate / 100.0)
 	grandTotal := r2(subtotal + vatAmt)

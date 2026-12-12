@@ -412,7 +412,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     <td className="px-4 py-2.5">
                       <div className="font-semibold text-fg">{p.name}</div>
                       <div className="text-[10px] text-fg-muted">
-                        {p.customer || 'Genel'} · {p.created_at}
+                        {p.customer && p.customer !== p.name ? `${p.customer} · ` : ''}{p.created_at}
                       </div>
                     </td>
                     <td className="px-4 py-2.5">

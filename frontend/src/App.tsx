@@ -444,6 +444,14 @@ const WorkspacePage: React.FC = () => {
     return `P-${String(maxNo + 1).padStart(2, '0')}`;
   })();
 
+  const nextDoorLabel = (() => {
+    const maxNo = [...(summary?.windows ?? []), ...(summary?.poz_templates ?? [])].reduce((max, w) => {
+      const m = /^K-(\d+)$/i.exec(w.label.trim());
+      return m ? Math.max(max, Number(m[1])) : max;
+    }, 0);
+    return `K-${String(maxNo + 1).padStart(2, '0')}`;
+  })();
+
   const projectCompleted = summary?.project.status === 'completed';
 
   return (
@@ -497,7 +505,13 @@ const WorkspacePage: React.FC = () => {
             {user.role === 'admin' && (
               <button
                 type="button"
-                onClick={() => setView((v) => (v === 'admin' ? 'home' : 'admin'))}
+                onClick={() => {
+                  if (view === 'admin') {
+                    goHome();
+                  } else {
+                    setView('admin');
+                  }
+                }}
                 className={view === 'admin' ? btn.accent : btn.ghost}
               >
                 <Shield className="w-3.5 h-3.5" />
@@ -597,10 +611,12 @@ const WorkspacePage: React.FC = () => {
                     </div>
 
                     <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-fg-muted mt-1.5">
-                      <span className="inline-flex items-center gap-1.5">
-                        <UserIcon className="w-3.5 h-3.5 text-fg-subtle" />
-                        {summary.project.customer || 'Genel Müşteri'}
-                      </span>
+                      {summary.project.customer && summary.project.customer !== summary.project.name && (
+                        <span className="inline-flex items-center gap-1.5">
+                          <UserIcon className="w-3.5 h-3.5 text-fg-subtle" />
+                          {summary.project.customer}
+                        </span>
+                      )}
                       {summary.project.address && (
                         <span className="inline-flex items-center gap-1.5">
                           <MapPin className="w-3.5 h-3.5 text-fg-subtle" />
@@ -680,9 +696,38 @@ const WorkspacePage: React.FC = () => {
                         }}
                         onQuickAddWindowOrDoor={handleQuickAddWindowOrDoor}
                         onUpdateWindow={handleUpdateWindow}
-                        onDeleteWindow={handleDeleteWindow}
+                        onDeleteWindow={async (id) => {
+                          const w = summary.windows.find((x) => x.id === id);
+                          const unitWord = w?.unit_type === 'door' ? 'kapı' : 'pencere';
+                          const dim = w ? `${w.opening_width_mm}×${w.opening_height_mm} mm` : '';
+                          const ok = await confirm({
+                            title: `${w?.label ?? 'Kayıt'} silinsin mi?`,
+                            message: dim ? `${dim} ölçüsündeki ${unitWord} listeden silinecek.` : undefined,
+                            confirmText: 'Sil',
+                            danger: true,
+                          });
+                          if (!ok) return;
+                          try {
+                            await handleDeleteWindow(id);
+                          } catch (err) {
+                            setError(err instanceof Error ? err.message : 'Silme işlemi başarısız');
+                          }
+                        }}
                         onAddProjectAccessory={handleAddProjectAccessory}
-                        onDeleteProjectAccessory={handleDeleteProjectAccessory}
+                        onDeleteProjectAccessory={async (accId) => {
+                          const acc = (summary.project_accessories ?? []).find((a) => a.id === accId);
+                          const ok = await confirm({
+                            title: `${acc?.name ?? 'Aksesuar'} silinsin mi?`,
+                            confirmText: 'Sil',
+                            danger: true,
+                          });
+                          if (!ok) return;
+                          try {
+                            await handleDeleteProjectAccessory(accId);
+                          } catch (err) {
+                            setError(err instanceof Error ? err.message : 'Aksesuar silinemedi');
+                          }
+                        }}
                       />
                     </div>
 
@@ -808,7 +853,11 @@ const WorkspacePage: React.FC = () => {
                           <>
                             <button
                               type="button"
-                              onClick={handleShare}
+                              onClick={() => {
+                                navigator.clipboard?.writeText(shareUrl).catch(() => {});
+                                setCopied(true);
+                                setTimeout(() => setCopied(false), 2000);
+                              }}
                               title={copied ? 'Kopyalandı' : 'Linki Kopyala'}
                               aria-label="Linki Kopyala"
                               className={`${btn.secondary} w-full sm:w-8.5 sm:px-0 sm:shadow-none sm:bg-surface/60 sm:text-fg-muted`}
@@ -950,6 +999,7 @@ const WorkspacePage: React.FC = () => {
                 onClick={() => {
                   setShowPozStudio(false);
                   setEditingTemplateId(null);
+                  setStudioInitialPreset(null);
                   setStudioWindowDraft(null);
                   setStudioDoorDraft(null);
                 }}
@@ -969,7 +1019,7 @@ const WorkspacePage: React.FC = () => {
               accessoryCatalog={accessoryCatalog}
               defaultProfileId={summary.project.default_profile_id}
               defaultColor={summary.project.default_color}
-              nextLabel={nextWindowLabel}
+              nextLabel={studioMode === 'door' ? nextDoorLabel : nextWindowLabel}
               initialEditTemplateId={editingTemplateId}
               initialPreset={studioInitialPreset}
               initialWindowDraft={studioWindowDraft}

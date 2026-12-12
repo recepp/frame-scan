@@ -393,7 +393,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               <tr>
                 <th className="px-4 py-2.5 font-medium">Şantiye / Proje</th>
                 <th className="px-4 py-2.5 font-medium">Sahibi (Kullanıcı)</th>
-                <th className="px-3 py-2.5 font-medium text-center">Kat / Adet</th>
+                <th className="px-3 py-2.5 font-medium text-center">Adet</th>
                 <th className="px-3 py-2.5 font-medium text-right">Profil / Cam</th>
                 <th className="px-4 py-2.5 font-medium text-right">Genel Toplam</th>
                 <th className="px-4 py-2.5 font-medium text-right">Yönet</th>
@@ -420,7 +420,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       <div className="text-[10px] text-fg-muted font-mono">{p.owner_email}</div>
                     </td>
                     <td className="px-3 py-2.5 text-center text-fg-muted">
-                      {p.floor_count} Kat · {p.total_window_units} ad
+                      {p.total_window_units} ad
                     </td>
                     <td className="px-3 py-2.5 text-right font-mono text-fg-muted">
                       <div>{fmtTL(p.total_profile_mtul)} mtül</div>

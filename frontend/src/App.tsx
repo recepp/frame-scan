@@ -41,7 +41,7 @@ import { DEFAULT_COLOR_CODE } from './types';
 import { ProjectListPanel } from './components/ProjectListPanel';
 import { WindowDetailPanel } from './components/WindowDetailPanel';
 import { WindowFormModal } from './components/WindowFormModal';
-import { PozStudio } from './components/PozStudio';
+import { PozStudio, type DoorStudioDraft } from './components/PozStudio';
 import { GlassSummaryTable } from './components/GlassSummaryTable';
 import { PricingSummaryCard } from './components/PricingSummaryCard';
 import { ShareReportView } from './components/ShareReportView';
@@ -126,6 +126,8 @@ const WorkspacePage: React.FC = () => {
   const [showNewProjectModal, setShowNewProjectModal] = useState(false);
   const [showWindowModal, setShowWindowModal] = useState(false);
   const [showPozStudio, setShowPozStudio] = useState(false);
+  const [studioMode, setStudioMode] = useState<'window' | 'door'>('window');
+  const [studioDoorDraft, setStudioDoorDraft] = useState<DoorStudioDraft | null>(null);
   const [editingTemplateId, setEditingTemplateId] = useState<number | null>(null);
   const [studioInitialPreset, setStudioInitialPreset] = useState<StarterPresetId | null>(null);
   const [shareUrl, setShareUrl] = useState<string | null>(null);
@@ -250,7 +252,6 @@ const WorkspacePage: React.FC = () => {
     name: string;
     customer: string;
     address: string;
-    floor_count: number;
     profile_price_per_mtul: number;
     glass_price_per_m2: number;
     vat_rate: number;
@@ -308,9 +309,6 @@ const WorkspacePage: React.FC = () => {
 
   const handleAddWindow = async (payload: {
     label: string;
-    floor: number;
-    facade: Facade;
-    axis_index: number;
     opening_width_mm: number;
     opening_height_mm: number;
     profile_id: number;
@@ -378,7 +376,7 @@ const WorkspacePage: React.FC = () => {
     const tpl = (summary?.poz_templates ?? []).find((t) => t.id === templateId);
     const ok = await confirm({
       title: `${tpl?.label ?? 'Poz'} şablonu silinsin mi?`,
-      message: 'Şablon proje poz havuzundan kaldırılacak (cephedeki mevcut pencereler korunur).',
+      message: 'Şablon proje poz havuzundan kaldırılacak (listeye eklenmiş mevcut pencereler korunur).',
       confirmText: 'Sil',
       danger: true,
     });
@@ -608,9 +606,6 @@ const WorkspacePage: React.FC = () => {
                           {summary.project.address}
                         </span>
                       )}
-                      <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-inset border border-line text-[11px] font-mono text-fg-muted">
-                        {summary.project.floor_count} Kat
-                      </span>
                       {(() => {
                         const projProf =
                           profiles.find((p) => p.id === summary.project.default_profile_id) ??
@@ -666,13 +661,18 @@ const WorkspacePage: React.FC = () => {
                         accessoryCatalog={accessoryCatalog}
                         selectedWindowId={selectedWindow?.id ?? null}
                         onSelectWindow={(w) => setSelectedWindow(w)}
-                        onOpenPozStudio={(preset) => {
+                        onOpenPozStudio={() => {
                           setEditingTemplateId(null);
-                          setStudioInitialPreset(
-                            preset === 'wc_door' || preset === 'bathroom_door' || preset === 'balcony_door'
-                              ? preset
-                              : 'double'
-                          );
+                          setStudioMode('window');
+                          setStudioDoorDraft(null);
+                          setStudioInitialPreset('double');
+                          setShowPozStudio(true);
+                        }}
+                        onOpenDoorStudio={(draft) => {
+                          setEditingTemplateId(null);
+                          setStudioMode('door');
+                          setStudioDoorDraft(draft);
+                          setStudioInitialPreset(null);
                           setShowPozStudio(true);
                         }}
                         onQuickAddWindowOrDoor={handleQuickAddWindowOrDoor}
@@ -689,12 +689,10 @@ const WorkspacePage: React.FC = () => {
                         windowItem={selectedWindow}
                         onDelete={async (id) => {
                           const w = summary.windows.find((x) => x.id === id);
-                          const where = w
-                            ? `${w.facade} · ${w.floor === 0 ? 'Zemin' : `${w.floor}. Kat`} · A${w.axis_index}`
-                            : '';
+                          const dim = w ? `${w.opening_width_mm}×${w.opening_height_mm} mm` : '';
                           const ok = await confirm({
                             title: `${w?.label ?? 'Pencere'} silinsin mi?`,
-                            message: where ? `${where} konumundaki pencere silinecek.` : undefined,
+                            message: dim ? `${dim} ölçüsündeki pencere listeden silinecek.` : undefined,
                             confirmText: 'Sil',
                             danger: true,
                           });
@@ -913,7 +911,6 @@ const WorkspacePage: React.FC = () => {
       {showWindowModal && summary && (
         <WindowFormModal
           profiles={profiles}
-          defaultFacade="Güney"
           nextLabel={nextWindowLabel}
           defaultProfileId={summary.project.default_profile_id ?? null}
           defaultColor={summary.project.default_color || DEFAULT_COLOR_CODE}
@@ -927,7 +924,7 @@ const WorkspacePage: React.FC = () => {
           className="fixed inset-0 z-50 bg-canvas overflow-y-auto flex flex-col"
           role="dialog"
           aria-modal="true"
-          aria-label="Poz Stüdyosu"
+          aria-label={studioMode === 'door' ? 'Kapı Stüdyosu' : 'Poz Stüdyosu'}
         >
           <header className="sticky top-0 z-20 border-b border-line bg-surface/90 backdrop-blur-md">
             <div className="max-w-[1600px] mx-auto px-3 sm:px-6 h-14 flex items-center justify-between gap-3">
@@ -937,10 +934,11 @@ const WorkspacePage: React.FC = () => {
                 </span>
                 <div className="min-w-0">
                   <h2 className="text-sm font-bold text-fg leading-tight truncate">
-                    Poz Stüdyosu
+                    {studioMode === 'door' ? 'Kapı Stüdyosu' : 'Poz Stüdyosu'}
                   </h2>
                   <p className="text-[11px] text-fg-muted truncate">
-                    {summary.project.name} · Manuel Pencere Çizim Editörü
+                    {summary.project.name} ·{' '}
+                    {studioMode === 'door' ? 'Manuel PVC Kapı Tasarım Editörü' : 'Manuel Pencere Çizim Editörü'}
                   </p>
                 </div>
               </div>
@@ -949,6 +947,7 @@ const WorkspacePage: React.FC = () => {
                 onClick={() => {
                   setShowPozStudio(false);
                   setEditingTemplateId(null);
+                  setStudioDoorDraft(null);
                 }}
                 className={`${btn.secondary} h-9 px-3 text-xs shrink-0`}
               >
@@ -960,15 +959,16 @@ const WorkspacePage: React.FC = () => {
 
           <div className="max-w-[1600px] w-full mx-auto px-3 sm:px-6 py-4 flex-1">
             <PozStudio
+              mode={studioMode}
               profiles={profiles}
               pozTemplates={summary.poz_templates ?? []}
               accessoryCatalog={accessoryCatalog}
-              floorCount={summary.project.floor_count}
               defaultProfileId={summary.project.default_profile_id}
               defaultColor={summary.project.default_color}
               nextLabel={nextWindowLabel}
               initialEditTemplateId={editingTemplateId}
               initialPreset={studioInitialPreset}
+              initialDoorDraft={studioDoorDraft}
               onClearInitialEdit={() => setEditingTemplateId(null)}
               onSaveTemplate={handleSavePozTemplate}
               onAddDirectToList={handleQuickAddWindowOrDoor}
@@ -977,6 +977,7 @@ const WorkspacePage: React.FC = () => {
                 setShowPozStudio(false);
                 setEditingTemplateId(null);
                 setStudioInitialPreset(null);
+                setStudioDoorDraft(null);
                 setProjectTab('design');
               }}
             />

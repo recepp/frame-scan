@@ -89,7 +89,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
               Hoş geldiniz, {user.name.split(' ')[0]}
             </h1>
             <p className="text-sm text-fg-muted mt-1 max-w-xl">
-              Projelerinizi takip edin; cephe, cam listesi ve teklif akışı için bir proje seçin.
+              Projelerinizi takip edin; doğrama, cam listesi ve teklif akışı için bir proje seçin.
             </p>
           </div>
           <button
@@ -97,7 +97,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
             onClick={onNewProject}
             className={`${btn.accent} h-10.5 px-5 text-sm font-semibold shrink-0`}
           >
-            <Plus className="w-4 h-4" /> Yeni Şantiye
+            <Plus className="w-4 h-4" /> Yeni Proje
           </button>
         </div>
       </section>
@@ -175,7 +175,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
             </p>
             {projects.length === 0 && (
               <button type="button" onClick={onNewProject} className={`${btn.accent} mt-5 h-9.5 px-4`}>
-                <Plus className="w-4 h-4" /> Yeni Şantiye Oluştur
+                <Plus className="w-4 h-4" /> Yeni Proje Oluştur
               </button>
             )}
           </div>
@@ -209,8 +209,9 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
                           </h3>
                         </div>
                         <p className="text-[11px] sm:text-xs text-fg-muted mt-0.5 sm:mt-1 truncate pl-4">
-                          {p.customer || 'Genel Müşteri'}
-                          {p.address ? ` · ${p.address}` : ''}
+                          {p.customer && p.customer !== p.name
+                            ? `${p.customer}${p.address ? ` · ${p.address}` : ''}`
+                            : p.address || 'Adres belirtilmedi'}
                         </p>
                       </div>
 
@@ -240,12 +241,6 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
 
                     {/* Borderless Editorial Metrics */}
                     <div className="flex items-center gap-4 sm:gap-7 pl-4">
-                      <div className="flex items-baseline gap-1 sm:block">
-                        <div className="text-xs sm:text-lg font-semibold font-mono tabular-nums text-fg leading-none">
-                          {p.floor_count}
-                        </div>
-                        <div className="text-[11px] text-fg-subtle sm:mt-1">Kat</div>
-                      </div>
                       <div className="flex items-baseline gap-1 sm:block">
                         <div className="text-xs sm:text-lg font-semibold font-mono tabular-nums text-fg leading-none">
                           {winCount}

@@ -100,7 +100,7 @@ func (s *ProjectService) CreateProject(ownerID uint, in CreateProjectInput) (dom
 	}
 	floors := in.FloorCount
 	if floors <= 0 {
-		floors = 3
+		floors = 1
 	}
 	if floors > 50 {
 		floors = 50
@@ -383,16 +383,16 @@ func (s *ProjectService) AddWindow(projectID, userID uint, isAdmin bool, in Upse
 		return domain.WindowWithCalc{}, err
 	}
 
-	if !domain.ValidFacade(in.Facade) {
-		return domain.WindowWithCalc{}, fmt.Errorf("%w: geçersiz cephe (%s)", ErrBadRequest, in.Facade)
-	}
 	if in.Quantity <= 0 {
 		in.Quantity = 1
+	}
+	if in.Floor < 0 {
+		in.Floor = 0
 	}
 	if in.AxisIndex <= 0 {
 		in.AxisIndex = 1
 	}
-	if err := validateWindowBounds(in, project.FloorCount); err != nil {
+	if err := validateWindowBounds(in); err != nil {
 		return domain.WindowWithCalc{}, err
 	}
 	if in.HingeSide == "" {
@@ -500,16 +500,16 @@ func (s *ProjectService) UpdateWindow(projectID, windowID, userID uint, isAdmin 
 		}
 		return domain.WindowWithCalc{}, err
 	}
-	if !domain.ValidFacade(in.Facade) {
-		return domain.WindowWithCalc{}, fmt.Errorf("%w: geçersiz cephe (%s)", ErrBadRequest, in.Facade)
-	}
 	if in.Quantity <= 0 {
 		in.Quantity = 1
+	}
+	if in.Floor < 0 {
+		in.Floor = 0
 	}
 	if in.AxisIndex <= 0 {
 		in.AxisIndex = 1
 	}
-	if err := validateWindowBounds(in, project.FloorCount); err != nil {
+	if err := validateWindowBounds(in); err != nil {
 		return domain.WindowWithCalc{}, err
 	}
 	if in.HingeSide == "" {
@@ -941,15 +941,11 @@ const (
 	maxOpeningWidthMM  = 6000
 	maxOpeningHeightMM = 4000
 	maxWindowQuantity  = 500
-	maxAxisIndex       = 12
 	maxLowerTransomMM  = 1500
 	maxLabelLen        = 64
 )
 
-func validateWindowBounds(in UpsertWindowInput, floorCount int) error {
-	if in.Floor < 0 || in.Floor >= floorCount {
-		return fmt.Errorf("%w: kat 0 ile %d arasında olmalıdır", ErrBadRequest, floorCount-1)
-	}
+func validateWindowBounds(in UpsertWindowInput) error {
 	if in.OpeningWidthMM < minOpeningMM || in.OpeningWidthMM > maxOpeningWidthMM {
 		return fmt.Errorf("%w: boşluk eni %d ile %d mm arasında olmalıdır", ErrBadRequest, minOpeningMM, maxOpeningWidthMM)
 	}
@@ -961,9 +957,6 @@ func validateWindowBounds(in UpsertWindowInput, floorCount int) error {
 	}
 	if in.Quantity > maxWindowQuantity {
 		return fmt.Errorf("%w: adet en fazla %d olabilir", ErrBadRequest, maxWindowQuantity)
-	}
-	if in.AxisIndex > maxAxisIndex {
-		return fmt.Errorf("%w: aks numarası en fazla %d olabilir", ErrBadRequest, maxAxisIndex)
 	}
 	if len([]rune(strings.TrimSpace(in.Label))) > maxLabelLen {
 		return fmt.Errorf("%w: etiket en fazla %d karakter olabilir", ErrBadRequest, maxLabelLen)
@@ -1017,7 +1010,7 @@ func (s *ProjectService) GetProjectSummary(projectID, userID uint, isAdmin bool)
 	var project domain.Project
 	if err := s.store.DB.
 		Preload("Windows", func(db *gorm.DB) *gorm.DB {
-			return db.Order("facade asc, floor asc, axis_index asc, id asc")
+			return db.Order("id asc")
 		}).
 		Preload("Windows.Profile").
 		First(&project, projectID).Error; err != nil {
@@ -1040,7 +1033,7 @@ func (s *ProjectService) GetProjectSummaryByToken(token string) (domain.ProjectS
 	var project domain.Project
 	if err := s.store.DB.
 		Preload("Windows", func(db *gorm.DB) *gorm.DB {
-			return db.Order("facade asc, floor asc, axis_index asc, id asc")
+			return db.Order("id asc")
 		}).
 		Preload("Windows.Profile").
 		Where("share_token = ?", token).

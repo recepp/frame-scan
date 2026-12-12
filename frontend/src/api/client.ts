@@ -104,7 +104,7 @@ export const api = {
     name: string;
     customer: string;
     address: string;
-    floor_count: number;
+    floor_count?: number;
     glass_price_per_m2?: number;
     profile_price_per_mtul?: number;
     vat_rate?: number;
@@ -155,9 +155,9 @@ export const api = {
     projectId: number,
     payload: {
       label: string;
-      floor: number;
-      facade: Facade;
-      axis_index: number;
+      floor?: number;
+      facade?: Facade;
+      axis_index?: number;
       opening_width_mm: number;
       opening_height_mm: number;
       profile_id: number;
@@ -187,9 +187,9 @@ export const api = {
     windowId: number,
     payload: {
       label: string;
-      floor: number;
-      facade: Facade;
-      axis_index: number;
+      floor?: number;
+      facade?: Facade;
+      axis_index?: number;
       opening_width_mm: number;
       opening_height_mm: number;
       profile_id: number;

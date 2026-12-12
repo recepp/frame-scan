@@ -156,8 +156,8 @@ func (p *PDFService) GenerateProjectPDF(summary domain.ProjectSummary) ([]byte, 
 		row.New(5.2).Add(
 			col.New(2).Add(text.New("Musteri / Firma", props.Text{Size: 8, Style: fontstyle.Bold, Color: muted})),
 			col.New(4).Add(text.New(asciiSafe(": "+fallback(summary.Project.Customer, "-")), props.Text{Size: 8, Color: black})),
-			col.New(2).Add(text.New("Kat / Poz / Adet", props.Text{Size: 8, Style: fontstyle.Bold, Color: muted})),
-			col.New(4).Add(text.New(fmt.Sprintf(": %d Kat  |  %d Poz  |  %d Adet", summary.Project.FloorCount, len(pozes), summary.TotalWindowUnits), props.Text{Size: 8, Color: black})),
+			col.New(2).Add(text.New("Poz / Adet", props.Text{Size: 8, Style: fontstyle.Bold, Color: muted})),
+			col.New(4).Add(text.New(fmt.Sprintf(": %d Poz  |  %d Adet", len(pozes), summary.TotalWindowUnits), props.Text{Size: 8, Color: black})),
 		),
 		row.New(5.2).Add(
 			col.New(2).Add(text.New("Adres", props.Text{Size: 8, Style: fontstyle.Bold, Color: muted})),
@@ -285,14 +285,14 @@ func (p *PDFService) GenerateProjectPDF(summary domain.ProjectSummary) ([]byte, 
 		hdr := props.Text{Top: 1, Size: 8, Style: fontstyle.Bold, Color: black}
 		m.AddRows(
 			row.New(7).Add(
-				col.New(12).Add(text.New("POZ LISTESI VE LOKASYONLAR", props.Text{Top: 1, Size: 9, Style: fontstyle.Bold, Color: black})),
+				col.New(12).Add(text.New("POZ LISTESI", props.Text{Top: 1, Size: 9, Style: fontstyle.Bold, Color: black})),
 			),
 			row.New(6).WithStyle(&props.Cell{BackgroundColor: rowAlt}).Add(
 				col.New(1).Add(text.New("Poz", props.Text{Top: 1, Left: 1, Size: 8, Style: fontstyle.Bold, Color: black})),
 				col.New(2).Add(text.New("Olcu (mm)", hdr)),
-				col.New(3).Add(text.New("Tip", hdr)),
+				col.New(4).Add(text.New("Tip", hdr)),
 				col.New(1).Add(text.New("Adet", props.Text{Top: 1, Size: 8, Style: fontstyle.Bold, Align: align.Center, Color: black})),
-				col.New(5).Add(text.New("Lokasyon (Cephe: Kat Aks)", hdr)),
+				col.New(4).Add(text.New("Aksesuar / Detay", hdr)),
 			),
 		)
 		for i, g := range pozes {
@@ -300,7 +300,6 @@ func (p *PDFService) GenerateProjectPDF(summary domain.ProjectSummary) ([]byte, 
 			if i%2 == 1 {
 				bg = rowAlt
 			}
-			loc := g.locationText()
 			typ := asciiSafe(g.Rep.Calculation.OpeningTypeLabel)
 			if g.Rep.UnitType == domain.UnitTypeDoor {
 				doorLbl := asciiSafe(domain.UnitTypeLabelTR(g.Rep.UnitType, g.Rep.DoorSubtype))
@@ -309,22 +308,23 @@ func (p *PDFService) GenerateProjectPDF(summary domain.ProjectSummary) ([]byte, 
 				}
 				typ = doorLbl + " - " + typ
 			}
+			details := "-"
 			if accs, err := domain.ParseAccessoriesJSON(g.Rep.AccessoriesJSON); err == nil && len(accs) > 0 {
 				accNames := make([]string, 0, len(accs))
 				for _, a := range accs {
 					accNames = append(accNames, asciiSafe(a.Name))
 				}
-				loc = loc + " | Aks: " + strings.Join(accNames, ", ")
+				details = strings.Join(accNames, ", ")
 			}
-			lines := maxInt(1, maxInt(wrapLines(loc, 72), wrapLines(typ, 40)))
+			lines := maxInt(1, maxInt(wrapLines(details, 56), wrapLines(typ, 48)))
 			cell := props.Text{Top: 1, Size: 7.5, Color: black}
 			m.AddRows(
 				row.New(2.4+3.6*float64(lines)).WithStyle(&props.Cell{BackgroundColor: bg}).Add(
 					col.New(1).Add(text.New(asciiSafe(g.Rep.Label), props.Text{Top: 1, Left: 1, Size: 8, Style: fontstyle.Bold, Color: black})),
 					col.New(2).Add(text.New(fmt.Sprintf("%d x %d", g.Rep.OpeningWidthMM, g.Rep.OpeningHeightMM), cell)),
-					col.New(3).Add(text.New(typ, cell)),
+					col.New(4).Add(text.New(typ, cell)),
 					col.New(1).Add(text.New(fmt.Sprintf("%d", g.Units), props.Text{Top: 1, Size: 8, Style: fontstyle.Bold, Align: align.Center, Color: black})),
-					col.New(5).Add(text.New(loc, cell)),
+					col.New(4).Add(text.New(details, cell)),
 				),
 			)
 		}
@@ -512,7 +512,7 @@ func renderCADPositionsRowPNG(groups []pozGroup) ([]byte, error) {
 		}
 		drawTextCentered(img, cx, 22, title, ink)
 
-		subTitle := asciiSafe(fmt.Sprintf("%s  |  %s", g.shortLocation(), w.Calculation.OpeningTypeLabel))
+		subTitle := asciiSafe(w.Calculation.OpeningTypeLabel)
 		if len(subTitle) > 46 {
 			subTitle = subTitle[:45] + "."
 		}

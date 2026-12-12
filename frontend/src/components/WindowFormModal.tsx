@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { X, Plus, Grid } from 'lucide-react';
-import type { Facade, OpeningType, PVCProfile } from '../types';
+import type { OpeningType, PVCProfile } from '../types';
 import type { SashType } from '../types';
 import {
   DEFAULT_COLOR_CODE,
@@ -34,7 +34,6 @@ function defaultBaysForCols(cols: number): BayType[] {
 
 interface WindowFormModalProps {
   profiles: PVCProfile[];
-  defaultFacade: Facade;
   nextLabel: string;
   /** Project-wide profile series new windows start with (null: first profile in the catalogue). */
   defaultProfileId?: number | null;
@@ -43,9 +42,6 @@ interface WindowFormModalProps {
   onClose: () => void;
   onSubmit: (payload: {
     label: string;
-    floor: number;
-    facade: Facade;
-    axis_index: number;
     opening_width_mm: number;
     opening_height_mm: number;
     profile_id: number;
@@ -65,7 +61,6 @@ const WINDOW_LIMITS = {
   minOpeningMM: 350,
   maxOpeningWidthMM: 6000,
   maxOpeningHeightMM: 4000,
-  maxAxisIndex: 12,
   maxLowerTransomMM: 1500,
 } as const;
 
@@ -75,7 +70,6 @@ const fmtInt = (v: number) => v.toLocaleString('tr-TR');
 function validateWindowInput(v: {
   openingWidth: number;
   openingHeight: number;
-  axisIndex: number;
   lowerTransomMM: number;
 }): string | null {
   const L = WINDOW_LIMITS;
@@ -86,9 +80,6 @@ function validateWindowInput(v: {
   if (!inRange(v.openingHeight, L.minOpeningMM, L.maxOpeningHeightMM)) {
     return `Boşluk boyu ${fmtInt(L.minOpeningMM)} ile ${fmtInt(L.maxOpeningHeightMM)} mm arasında olmalıdır.`;
   }
-  if (!Number.isInteger(v.axisIndex) || !inRange(v.axisIndex, 1, L.maxAxisIndex)) {
-    return `Aks sırası 1 ile ${L.maxAxisIndex} arasında bir tam sayı olmalıdır.`;
-  }
   if (!inRange(v.lowerTransomMM, 0, L.maxLowerTransomMM)) {
     return `Alt sabit parapet 0 ile ${fmtInt(L.maxLowerTransomMM)} mm arasında olmalıdır.`;
   }
@@ -97,7 +88,6 @@ function validateWindowInput(v: {
 
 export const WindowFormModal: React.FC<WindowFormModalProps> = ({
   profiles,
-  defaultFacade,
   nextLabel,
   defaultProfileId = null,
   defaultColor = DEFAULT_COLOR_CODE,
@@ -159,7 +149,6 @@ export const WindowFormModal: React.FC<WindowFormModalProps> = ({
     const validationError = validateWindowInput({
       openingWidth,
       openingHeight,
-      axisIndex: 1,
       lowerTransomMM: showParametricBuilder ? lowerTransomMM : 0,
     });
     if (validationError) {
@@ -171,9 +160,6 @@ export const WindowFormModal: React.FC<WindowFormModalProps> = ({
     try {
       await onSubmit({
         label: nextLabel,
-        floor: 0,
-        facade: defaultFacade,
-        axis_index: 1,
         opening_width_mm: openingWidth,
         opening_height_mm: openingHeight,
         profile_id: profileId,

@@ -26,7 +26,6 @@ export const GlassSummaryTable: React.FC<GlassSummaryTableProps> = ({
 }) => {
   const [activeList, setActiveList] = useState<'cutting' | 'poz'>('cutting');
   const [pozFilter, setPozFilter] = useState('');
-  const [expandedPoz, setExpandedPoz] = useState<Record<string, boolean>>({});
 
   // Windows with the same poz code and the same make-up are one poz; list them once with their count.
   const pozGroups = useMemo(() => {
@@ -64,8 +63,7 @@ export const GlassSummaryTable: React.FC<GlassSummaryTableProps> = ({
       return (
         w.label.toLowerCase().includes(q) ||
         `${w.opening_width_mm}x${w.opening_height_mm}`.includes(q) ||
-        `${w.opening_width_mm}×${w.opening_height_mm}`.includes(q) ||
-        g.windows.some((x) => x.facade.toLowerCase().includes(q))
+        `${w.opening_width_mm}×${w.opening_height_mm}`.includes(q)
       );
     });
   }, [pozGroups, pozFilter]);
@@ -109,7 +107,7 @@ export const GlassSummaryTable: React.FC<GlassSummaryTableProps> = ({
                 type="text"
                 value={pozFilter}
                 onChange={(e) => setPozFilter(e.target.value)}
-                placeholder="Poz veya cephe ara..."
+                placeholder="Poz veya ölçü ara..."
                 className={`${fieldSm} pl-8 h-8`}
               />
             </div>
@@ -176,14 +174,13 @@ export const GlassSummaryTable: React.FC<GlassSummaryTableProps> = ({
                 <th className="py-3 px-3 font-medium">Boşluk</th>
                 <th className="py-3 px-3 font-medium">Renk</th>
                 <th className="py-3 px-3 font-medium">Net Cam (mm)</th>
-                <th className="py-3 px-3 font-medium">Konumlar</th>
                 <th className="py-3 pl-3 pr-5 font-medium text-right">Toplam m²</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-line/60">
               {visiblePozGroups.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="px-5 py-12 text-center text-fg-subtle">
+                  <td colSpan={6} className="px-5 py-12 text-center text-fg-subtle">
                     {summary.windows.length === 0
                       ? 'Projeye henüz pencere eklenmedi.'
                       : 'Aramayla eşleşen poz bulunamadı.'}
@@ -193,9 +190,6 @@ export const GlassSummaryTable: React.FC<GlassSummaryTableProps> = ({
                 visiblePozGroups.map((g) => {
                   const w = g.windows[0];
                   const paneLines = formatPaneSummary(w.calculation.panes);
-                  const isExpanded = !!expandedPoz[g.key];
-                  const visibleLocations = isExpanded ? g.windows : g.windows.slice(0, 3);
-                  const hiddenCount = g.windows.length - visibleLocations.length;
 
                   return (
                     <tr
@@ -224,42 +218,6 @@ export const GlassSummaryTable: React.FC<GlassSummaryTableProps> = ({
                       </td>
                       <td className="py-3 px-3 font-mono text-fg tabular-nums whitespace-nowrap">
                         {paneLines.join(' · ')}
-                      </td>
-                      <td className="py-3 px-3">
-                        <div className="flex flex-wrap items-center gap-1">
-                          {visibleLocations.map((x) => (
-                            <span
-                              key={x.id}
-                              title={`${x.floor === 0 ? 'Zemin Kat' : `${x.floor}. Kat`} · ${x.facade} · Aks A${x.axis_index}`}
-                              className="px-1.5 py-0.5 rounded-md border text-[10px] font-medium whitespace-nowrap bg-surface border-line text-fg-muted"
-                            >
-                              {x.facade} {x.floor === 0 ? 'Z' : `${x.floor}.K`} A{x.axis_index}
-                              {x.quantity > 1 ? ` ×${x.quantity}` : ''}
-                            </span>
-                          ))}
-                          {hiddenCount > 0 && (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setExpandedPoz((prev) => ({ ...prev, [g.key]: true }))
-                              }
-                              className="px-1.5 py-0.5 rounded-md text-[10px] font-semibold text-accent hover:bg-accent-soft cursor-pointer transition-colors whitespace-nowrap"
-                            >
-                              +{hiddenCount} daha
-                            </button>
-                          )}
-                          {isExpanded && g.windows.length > 3 && (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setExpandedPoz((prev) => ({ ...prev, [g.key]: false }))
-                              }
-                              className="px-1.5 py-0.5 rounded-md text-[10px] font-medium text-fg-subtle hover:text-fg cursor-pointer transition-colors whitespace-nowrap"
-                            >
-                              Gizle
-                            </button>
-                          )}
-                        </div>
                       </td>
                       <td className="py-3 pl-3 pr-5 text-right font-mono font-semibold text-fg tabular-nums whitespace-nowrap">
                         {fmtM2(g.area)} m²

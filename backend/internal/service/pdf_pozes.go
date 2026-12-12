@@ -51,84 +51,13 @@ func groupPozes(windows []domain.WindowWithCalc) []pozGroup {
 		g.ProfileMtul = math.Round(g.ProfileMtul*100) / 100
 		g.GlassM2 = math.Round(g.GlassM2*1000) / 1000
 		sort.SliceStable(g.Windows, func(a, b int) bool {
-			wa, wb := g.Windows[a], g.Windows[b]
-			if fa, fb := facadeOrder(wa.Facade), facadeOrder(wb.Facade); fa != fb {
-				return fa < fb
-			}
-			if wa.Floor != wb.Floor {
-				return wa.Floor < wb.Floor
-			}
-			return wa.AxisIndex < wb.AxisIndex
+			return g.Windows[a].ID < g.Windows[b].ID
 		})
 	}
 	sort.SliceStable(groups, func(a, b int) bool {
 		return naturalLess(groups[a].Rep.Label, groups[b].Rep.Label)
 	})
 	return groups
-}
-
-func facadeOrder(f domain.Facade) int {
-	switch f {
-	case domain.FacadeSouth:
-		return 0
-	case domain.FacadeNorth:
-		return 1
-	case domain.FacadeEast:
-		return 2
-	case domain.FacadeWest:
-		return 3
-	}
-	return 4
-}
-
-func floorShort(floor int) string {
-	if floor == 0 {
-		return "Zemin"
-	}
-	return fmt.Sprintf("%d.Kat", floor)
-}
-
-// locationText lists placements per facade, e.g.
-// "Guney: Zemin A1, 1.Kat A1 (2 ad.)  /  Kuzey: 2.Kat A3".
-func (g pozGroup) locationText() string {
-	var parts []string
-	var cur domain.Facade
-	var items []string
-	flush := func() {
-		if len(items) > 0 {
-			parts = append(parts, fmt.Sprintf("%s: %s", cur, strings.Join(items, ", ")))
-		}
-		items = nil
-	}
-	for i, w := range g.Windows {
-		if i == 0 || w.Facade != cur {
-			flush()
-			cur = w.Facade
-		}
-		item := fmt.Sprintf("%s A%d", floorShort(w.Floor), w.AxisIndex)
-		if w.Quantity > 1 {
-			item += fmt.Sprintf(" (%d ad.)", w.Quantity)
-		}
-		items = append(items, item)
-	}
-	flush()
-	return asciiSafe(strings.Join(parts, "  /  "))
-}
-
-// shortLocation is a one-line location for the drawing card.
-func (g pozGroup) shortLocation() string {
-	if len(g.Windows) == 1 {
-		w := g.Windows[0]
-		return asciiSafe(fmt.Sprintf("%s / %s A%d", floorShort(w.Floor), w.Facade, w.AxisIndex))
-	}
-	facades := map[domain.Facade]bool{}
-	for _, w := range g.Windows {
-		facades[w.Facade] = true
-	}
-	if len(facades) == 1 {
-		return asciiSafe(fmt.Sprintf("%d konum / %s", len(g.Windows), g.Windows[0].Facade))
-	}
-	return fmt.Sprintf("%d konum / %d cephe", len(g.Windows), len(facades))
 }
 
 // naturalLess orders "P-2" before "P-10".

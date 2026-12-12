@@ -32,14 +32,13 @@ export const WindowDetailPanel: React.FC<WindowDetailPanelProps> = ({
           Pencere Seçilmedi
         </h3>
         <p className="text-xs text-fg-muted mt-1.5 max-w-[280px] leading-relaxed">
-          Kesit detayını, PVC profil düşüm parametrelerini ve net cam formülünü görmek için cephe modelinden bir pencereye tıklayın.
+          Kesit detayını, PVC profil düşüm parametrelerini ve net cam formülünü görmek için listeden bir pencereye tıklayın.
         </p>
       </div>
     );
   }
 
   const { calculation: calc, profile } = windowItem;
-  const floorLabel = windowItem.floor === 0 ? 'Zemin Kat' : `${windowItem.floor}. Kat`;
 
   return (
     <div
@@ -86,7 +85,7 @@ export const WindowDetailPanel: React.FC<WindowDetailPanelProps> = ({
         <div className="px-4 sm:px-5 py-3 border-b border-line bg-inset/50 text-xs space-y-1.5">
           <div className="flex flex-wrap items-center gap-2">
             <span className="font-semibold text-fg">
-              {floorLabel} · {windowItem.facade} Cephesi · Aks A{windowItem.axis_index}
+              {windowItem.label}
             </span>
             <span className="text-[11px] font-mono px-2 py-0.5 rounded-md bg-surface border border-line text-fg-muted">
               {windowItem.opening_width_mm}×{windowItem.opening_height_mm} mm

@@ -12,7 +12,6 @@ interface NewProjectModalProps {
     name: string;
     customer: string;
     address: string;
-    floor_count: number;
     profile_price_per_mtul: number;
     glass_price_per_m2: number;
     vat_rate: number;
@@ -26,10 +25,8 @@ export const NewProjectModal: React.FC<NewProjectModalProps> = ({
   onClose,
   onCreate,
 }) => {
-  const [name, setName] = useState('');
   const [customer, setCustomer] = useState('');
   const [address, setAddress] = useState('');
-  const [floorCount, setFloorCount] = useState(3);
   const [profilePrice, setProfilePrice] = useState(550);
   const [glassPrice, setGlassPrice] = useState(1200);
   const [selectedProfileId, setSelectedProfileId] = useState<number>(profiles[0]?.id ?? 1);
@@ -45,15 +42,15 @@ export const NewProjectModal: React.FC<NewProjectModalProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name.trim()) return;
+    const customerName = customer.trim();
+    if (!customerName) return;
     setSubmitting(true);
     setError(null);
     try {
       await onCreate({
-        name: name.trim(),
-        customer: customer.trim(),
+        name: customerName,
+        customer: customerName,
         address: address.trim(),
-        floor_count: Math.max(1, Math.min(50, Number(floorCount) || 3)),
         profile_price_per_mtul: Math.max(0, Number(profilePrice) || 0),
         glass_price_per_m2: Math.max(0, Number(glassPrice) || 0),
         vat_rate: 20,
@@ -62,7 +59,7 @@ export const NewProjectModal: React.FC<NewProjectModalProps> = ({
       });
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Şantiye oluşturulamadı');
+      setError(err instanceof Error ? err.message : 'Proje oluşturulamadı');
     } finally {
       setSubmitting(false);
     }
@@ -82,8 +79,8 @@ export const NewProjectModal: React.FC<NewProjectModalProps> = ({
               <FolderPlus className="w-4 h-4" />
             </span>
             <div>
-              <h3 className="text-sm font-bold text-fg">Yeni Şantiye Oluştur</h3>
-              <p className="text-[11px] text-fg-muted">Yeni şantiye ve proje bilgilerini girin</p>
+              <h3 className="text-sm font-bold text-fg">Yeni Proje Oluştur</h3>
+              <p className="text-[11px] text-fg-muted">Müşteri ve proje bilgilerini girin</p>
             </div>
           </div>
           <button
@@ -102,26 +99,15 @@ export const NewProjectModal: React.FC<NewProjectModalProps> = ({
             </div>
           )}
 
-          <div>
-            <label className={label}>Şantiye / Proje Adı *</label>
-            <input
-              type="text"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              required
-              autoFocus
-              placeholder="Örn: Kartal Rezidans B Blok"
-              className={field}
-            />
-          </div>
-
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className={label}>Müşteri / Firma</label>
+              <label className={label}>Müşteri / Firma *</label>
               <input
                 type="text"
                 value={customer}
                 onChange={(e) => setCustomer(e.target.value)}
+                required
+                autoFocus
                 placeholder="Örn: Yenikule İnşaat"
                 className={field}
               />
@@ -159,18 +145,7 @@ export const NewProjectModal: React.FC<NewProjectModalProps> = ({
             <ColorSwatches value={selectedColor} onChange={setSelectedColor} size="sm" />
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div>
-              <label className={label}>Kat Sayısı</label>
-              <input
-                type="number"
-                min={1}
-                max={50}
-                value={floorCount}
-                onChange={(e) => setFloorCount(Number(e.target.value))}
-                className={`${field} text-center tabular-nums`}
-              />
-            </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className={label}>Profil (₺/mtül)</label>
               <input
@@ -198,7 +173,7 @@ export const NewProjectModal: React.FC<NewProjectModalProps> = ({
           <div className="flex items-center justify-end pt-2 border-t border-line">
             <button type="submit" disabled={submitting} className={btn.accent}>
               <FolderPlus className="w-3.5 h-3.5" />
-              {submitting ? 'Oluşturuluyor...' : 'Şantiyeyi Oluştur'}
+              {submitting ? 'Oluşturuluyor...' : 'Projeyi Oluştur'}
             </button>
           </div>
         </form>

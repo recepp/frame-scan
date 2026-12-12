@@ -16,7 +16,6 @@ import type {
   AccessoryItem,
   AccessoryUnit,
   DoorSubtype,
-  Facade,
   NewWindowPayload,
   PVCProfile,
   ProjectAccessory,
@@ -27,13 +26,13 @@ import type {
 } from '../types';
 import {
   DEFAULT_COLOR_CODE,
-  FACADES,
   parseAccessories,
   profileColor,
   thresholdTypeLabel,
   unitTypeLabel,
 } from '../types';
 import { createStarterLayout } from '../utils/layoutEngine';
+import type { DoorStudioDraft } from './PozStudio';
 import { ColorSwatches } from './ProfileFields';
 import { fmtM2 } from '../utils/format';
 import { btn, card, fieldSm } from '../ui';
@@ -47,6 +46,7 @@ interface ProjectListPanelProps {
   selectedWindowId: number | null;
   onSelectWindow: (w: WindowWithCalc) => void;
   onOpenPozStudio: (preset?: 'window' | 'wc_door' | 'bathroom_door' | 'balcony_door') => void;
+  onOpenDoorStudio: (draft: DoorStudioDraft) => void;
   onQuickAddWindowOrDoor: (payload: NewWindowPayload) => Promise<void>;
   onUpdateWindow: (windowId: number, payload: NewWindowPayload) => Promise<void>;
   onDeleteWindow: (windowId: number) => Promise<void>;
@@ -136,6 +136,7 @@ export const ProjectListPanel: React.FC<ProjectListPanelProps> = ({
   selectedWindowId,
   onSelectWindow,
   onOpenPozStudio,
+  onOpenDoorStudio,
   onQuickAddWindowOrDoor,
   onUpdateWindow,
   onDeleteWindow,
@@ -150,12 +151,9 @@ export const ProjectListPanel: React.FC<ProjectListPanelProps> = ({
   const [doorLabel, setDoorLabel] = useState('');
   const [doorWidth, setDoorWidth] = useState(800);
   const [doorHeight, setDoorHeight] = useState(2050);
-  const [doorFloor, setDoorFloor] = useState(0);
-  const [doorFacade, setDoorFacade] = useState<Facade>('İç Mekan');
   const [doorQty, setDoorQty] = useState(1);
   const [doorThreshold, setDoorThreshold] = useState<ThresholdType>('aluminum');
   const projectProfileId = summary.project.default_profile_id ?? profiles[0]?.id ?? 1;
-  const projectProfile = profiles.find((p) => p.id === projectProfileId) ?? profiles[0];
   const [doorColor, setDoorColor] = useState<string>(
     summary.project.default_color || DEFAULT_COLOR_CODE
   );
@@ -215,8 +213,6 @@ export const ProjectListPanel: React.FC<ProjectListPanelProps> = ({
     }
     setDoorWidth(width);
     setDoorHeight(height);
-    setDoorFloor(0);
-    setDoorFacade(subtype === 'wc' || subtype === 'bathroom' ? 'İç Mekan' : 'Güney');
     setDoorQty(1);
     setDoorThreshold(th);
     setDoorColor(summary.project.default_color || DEFAULT_COLOR_CODE);
@@ -243,9 +239,6 @@ export const ProjectListPanel: React.FC<ProjectListPanelProps> = ({
       const starter = createStarterLayout(starterId);
       await onQuickAddWindowOrDoor({
         label: doorLabel.trim() || nextCode(summary.windows, 'K'),
-        floor: doorFloor,
-        facade: doorFacade,
-        axis_index: 1,
         opening_width_mm: doorWidth,
         opening_height_mm: doorHeight,
         profile_id: projectProfileId,
@@ -658,9 +651,6 @@ export const ProjectListPanel: React.FC<ProjectListPanelProps> = ({
                           />
                           {w.profile ? `${w.profile.brand} ${w.profile.model}` : ''} ({col.label})
                         </span>
-                        <span>
-                          {w.facade} · {w.floor === 0 ? 'Zemin' : `${w.floor}. Kat`}
-                        </span>
                         <span className="font-mono">
                           {w.calculation.total_profile_mtul.toFixed(2)} mtül
                           {w.calculation.total_glass_m2 > 0 && ` · ${fmtM2(w.calculation.total_glass_m2)} m² cam`}
@@ -911,55 +901,20 @@ export const ProjectListPanel: React.FC<ProjectListPanelProps> = ({
                 </select>
               </div>
               <div>
-                <label className="block text-[11px] font-medium text-fg-subtle mb-1">Konum / Cephe</label>
-                <select
-                  value={doorFacade}
-                  onChange={(e) => setDoorFacade(e.target.value as Facade)}
-                  className={fieldSm}
-                >
-                  {FACADES.map((f) => (
-                    <option key={f} value={f}>
-                      {f}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="block text-[11px] font-medium text-fg-subtle mb-1">Kat &amp; Adet</label>
-                <div className="grid grid-cols-2 gap-1.5">
-                  <select
-                    value={doorFloor}
-                    onChange={(e) => setDoorFloor(Number(e.target.value))}
-                    className={fieldSm}
-                  >
-                    {Array.from({ length: Math.max(1, summary.project.floor_count) }, (_, i) => (
-                      <option key={i} value={i}>
-                        {i === 0 ? 'Zemin' : `${i}. Kat`}
-                      </option>
-                    ))}
-                  </select>
-                  <input
-                    type="number"
-                    min={1}
-                    max={200}
-                    value={doorQty}
-                    onChange={(e) => setDoorQty(Number(e.target.value))}
-                    className={`${fieldSm} tabular-nums`}
-                    title="Adet"
-                  />
-                </div>
+                <label className="block text-[11px] font-medium text-fg-subtle mb-1">Adet</label>
+                <input
+                  type="number"
+                  min={1}
+                  max={200}
+                  value={doorQty}
+                  onChange={(e) => setDoorQty(Number(e.target.value))}
+                  className={`${fieldSm} tabular-nums`}
+                  title="Adet"
+                />
               </div>
             </div>
 
             <div className="space-y-2.5">
-              {projectProfile && (
-                <div className="text-xs text-fg-muted">
-                  Profil Serisi:{' '}
-                  <span className="font-semibold text-fg">
-                    {projectProfile.brand} {projectProfile.model}
-                  </span>
-                </div>
-              )}
               <ColorSwatches value={doorColor} onChange={setDoorColor} />
             </div>
 
@@ -1001,10 +956,23 @@ export const ProjectListPanel: React.FC<ProjectListPanelProps> = ({
             <div className="flex items-center justify-end gap-2 pt-2 border-t border-line">
               <button
                 type="button"
-                onClick={() => setQuickDoorType(null)}
+                onClick={() => {
+                  const draft: DoorStudioDraft = {
+                    label: doorLabel.trim() || nextCode(summary.windows, 'K'),
+                    width: doorWidth,
+                    height: doorHeight,
+                    doorSubtype: quickDoorType,
+                    thresholdType: doorThreshold,
+                    color: doorColor,
+                    quantity: Math.max(1, doorQty),
+                    accessories: doorAccessories,
+                  };
+                  setQuickDoorType(null);
+                  onOpenDoorStudio(draft);
+                }}
                 className={btn.secondary}
               >
-                Vazgeç
+                <PenTool className="w-3.5 h-3.5" /> Tasarım Yap
               </button>
               <button type="submit" disabled={doorSaving} className={btn.primary}>
                 <Check className="w-4 h-4" /> Listeye Ekle

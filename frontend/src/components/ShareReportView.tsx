@@ -83,7 +83,7 @@ export const ShareReportView: React.FC = () => {
                 </span>
               </div>
               <p className="text-xs text-fg-muted mt-0.5 truncate">
-                {summary.project.customer || 'Müşteri Belirtilmedi'} · {summary.project.floor_count} Kat ·{' '}
+                {summary.project.customer || 'Müşteri Belirtilmedi'} ·{' '}
                 {summary.project.address || 'Şantiye'}
               </p>
             </div>

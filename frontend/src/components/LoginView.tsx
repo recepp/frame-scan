@@ -23,8 +23,8 @@ interface LoginViewProps {
 const FEATURES = [
   {
     icon: Layers,
-    title: '2D Cephe & 3D Bina Modeli',
-    desc: 'Kat ve akslara sürükle-bırak ile poz yerleştirin, cepheyi anında 3D inceleyin.',
+    title: 'İnteraktif Poz Stüdyosu',
+    desc: 'Pencere ve PVC kapı pozlarını kayıt, kanat ve aksesuarlarıyla hızlıca tasarlayın.',
   },
   {
     icon: Scissors,
@@ -102,7 +102,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onAuthenticated }) => {
           <div className="relative z-10 max-w-xl my-auto py-10">
             <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-accent-soft border border-accent/20 text-accent text-xs font-medium mb-6">
               <Sparkles className="w-3.5 h-3.5" />
-              Şantiye cephesinden net cam kesim listesine
+              Doğrama ölçülerinden net cam kesim listesine
             </div>
             <h1 className="text-3xl xl:text-4xl font-bold tracking-tight text-fg leading-[1.15]">
               Pencere boşluklarını girin,{' '}
@@ -110,7 +110,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onAuthenticated }) => {
             </h1>
             <p className="text-sm xl:text-[15px] text-fg-muted mt-4 leading-relaxed max-w-lg">
               PVC ve alüminyum profil serilerine özel düşüm parametreleriyle hatasız üretim listeleri,
-              2D/3D cephe modelleri ve paylaşılabilir müşteri raporları oluşturun.
+              teknik çizimler ve paylaşılabilir müşteri raporları oluşturun.
             </p>
 
             <div className="mt-9 grid gap-3.5">

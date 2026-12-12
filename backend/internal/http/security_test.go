@@ -97,24 +97,22 @@ func TestAddWindowRejectsOutOfRangeInput(t *testing.T) {
 	_ = json.Unmarshal(rec.Body.Bytes(), &proj)
 	path := fmt.Sprintf("/api/projects/%d/windows", proj.ID)
 
-	win := func(floor, w, h, qty int) string {
-		return fmt.Sprintf(`{"floor":%d,"facade":"Güney","opening_width_mm":%d,"opening_height_mm":%d,"profile_id":1,"opening_type":"fixed","quantity":%d}`, floor, w, h, qty)
+	win := func(w, h, qty int) string {
+		return fmt.Sprintf(`{"opening_width_mm":%d,"opening_height_mm":%d,"profile_id":1,"opening_type":"fixed","quantity":%d}`, w, h, qty)
 	}
 	cases := map[string]string{
-		"floor above building": win(3, 1200, 1400, 1),
-		"negative floor":       win(-1, 1200, 1400, 1),
-		"width too large":      win(0, 50000, 1400, 1),
-		"height too large":     win(0, 1200, 50000, 1),
-		"quantity too large":   win(0, 1200, 1400, 100000),
-		"width too small":      win(0, 100, 1400, 1),
-		"width above form max": win(0, 6001, 1400, 1),
+		"width too large":      win(50000, 1400, 1),
+		"height too large":     win(1200, 50000, 1),
+		"quantity too large":   win(1200, 1400, 100000),
+		"width too small":      win(100, 1400, 1),
+		"width above form max": win(6001, 1400, 1),
 	}
 	for name, body := range cases {
 		if rec := doReq(router, http.MethodPost, path, strings.NewReader(body), tok); rec.Code != http.StatusBadRequest {
 			t.Errorf("%s: expected 400, got %d (%s)", name, rec.Code, rec.Body.String())
 		}
 	}
-	if rec := doReq(router, http.MethodPost, path, strings.NewReader(win(2, 1200, 1400, 2)), tok); rec.Code != http.StatusCreated {
-		t.Fatalf("top floor window should be accepted, got %d (%s)", rec.Code, rec.Body.String())
+	if rec := doReq(router, http.MethodPost, path, strings.NewReader(win(1200, 1400, 2)), tok); rec.Code != http.StatusCreated {
+		t.Fatalf("valid window without floor/facade should be accepted, got %d (%s)", rec.Code, rec.Body.String())
 	}
 }

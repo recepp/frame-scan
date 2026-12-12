@@ -34,13 +34,6 @@ func TestGroupPozes_OnePerPozWithLocations(t *testing.T) {
 	if g[0].Units != 4 || g[0].ProfileMtul != 40 || g[0].GlassM2 != 6 {
 		t.Fatalf("P-2 totals wrong: units %d, mtul %v, m2 %v", g[0].Units, g[0].ProfileMtul, g[0].GlassM2)
 	}
-	want := "Guney: Zemin A1 (2 ad.), 2.Kat A1  /  Kuzey: 1.Kat A3"
-	if got := g[0].locationText(); got != want {
-		t.Fatalf("location:\n got %q\nwant %q", got, want)
-	}
-	if got := g[1].shortLocation(); got != "Zemin / Guney A4" {
-		t.Fatalf("short location: %q", got)
-	}
 }
 
 func TestGroupPozes_SameLabelDifferentSizeStaysApart(t *testing.T) {

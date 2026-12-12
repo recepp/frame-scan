@@ -490,9 +490,9 @@ export const PRESET_SASHES: Partial<Record<OpeningType, { names: string[]; defau
 /** Body of POST /api/projects/{id}/windows. */
 export interface NewWindowPayload {
   label: string;
-  floor: number;
-  facade: Facade;
-  axis_index: number;
+  floor?: number;
+  facade?: Facade;
+  axis_index?: number;
   opening_width_mm: number;
   opening_height_mm: number;
   profile_id: number;
@@ -627,9 +627,9 @@ export function createDraftPozTemplate(
     id: 0,
     project_id: projectId,
     label: payload.label,
-    floor: payload.floor,
-    facade: payload.facade,
-    axis_index: payload.axis_index,
+    floor: payload.floor ?? 0,
+    facade: payload.facade ?? 'Güney',
+    axis_index: payload.axis_index ?? 1,
     opening_width_mm: payload.opening_width_mm,
     opening_height_mm: payload.opening_height_mm,
     profile_id: payload.profile_id,

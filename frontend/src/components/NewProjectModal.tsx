@@ -1,9 +1,12 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { X, FolderPlus } from 'lucide-react';
-import { DEFAULT_COLOR_CODE } from '../types';
+import type { PVCProfile } from '../types';
+import { DEFAULT_COLOR_CODE, profileColor } from '../types';
+import { ColorSwatches, ProfileSelect } from './ProfileFields';
 import { btn, field, label } from '../ui';
 
 interface NewProjectModalProps {
+  profiles: PVCProfile[];
   onClose: () => void;
   onCreate: (payload: {
     name: string;
@@ -19,6 +22,7 @@ interface NewProjectModalProps {
 }
 
 export const NewProjectModal: React.FC<NewProjectModalProps> = ({
+  profiles,
   onClose,
   onCreate,
 }) => {
@@ -28,8 +32,16 @@ export const NewProjectModal: React.FC<NewProjectModalProps> = ({
   const [floorCount, setFloorCount] = useState(3);
   const [profilePrice, setProfilePrice] = useState(550);
   const [glassPrice, setGlassPrice] = useState(1200);
+  const [selectedProfileId, setSelectedProfileId] = useState<number>(profiles[0]?.id ?? 1);
+  const [selectedColor, setSelectedColor] = useState<string>(DEFAULT_COLOR_CODE);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (profiles.length > 0 && !profiles.some((p) => p.id === selectedProfileId)) {
+      setSelectedProfileId(profiles[0].id);
+    }
+  }, [profiles, selectedProfileId]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -45,8 +57,8 @@ export const NewProjectModal: React.FC<NewProjectModalProps> = ({
         profile_price_per_mtul: Math.max(0, Number(profilePrice) || 0),
         glass_price_per_m2: Math.max(0, Number(glassPrice) || 0),
         vat_rate: 20,
-        default_profile_id: null,
-        default_color: DEFAULT_COLOR_CODE,
+        default_profile_id: selectedProfileId || profiles[0]?.id || null,
+        default_color: selectedColor,
       });
       onClose();
     } catch (err) {
@@ -124,6 +136,27 @@ export const NewProjectModal: React.FC<NewProjectModalProps> = ({
                 className={field}
               />
             </div>
+          </div>
+
+          <div>
+            <label className={label}>Marka &amp; Profil Serisi *</label>
+            <ProfileSelect
+              profiles={profiles}
+              value={selectedProfileId}
+              onChange={(id) => {
+                if (id) setSelectedProfileId(id);
+              }}
+            />
+            <p className="text-[11px] text-fg-subtle mt-1">
+              Bu belge içindeki tüm pencere ve kapılarda bu marka/seri geçerli olur.
+            </p>
+          </div>
+
+          <div>
+            <label className={label}>
+              Varsayılan Profil Rengi: <span className="text-fg">{profileColor(selectedColor).label}</span>
+            </label>
+            <ColorSwatches value={selectedColor} onChange={setSelectedColor} size="sm" />
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">

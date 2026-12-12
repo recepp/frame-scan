@@ -18,13 +18,20 @@ import {
   Sparkles,
 } from 'lucide-react';
 import type {
+  AccessoryCatalogItem,
+  AccessoryItem,
+  DoorSubtype,
+  Facade,
   LayoutNode,
   LeafOpeningType,
+  NewWindowPayload,
   PozTemplateWithCalc,
   PVCProfile,
+  ThresholdType,
+  UnitType,
   UpsertPozTemplatePayload,
 } from '../types';
-import { DEFAULT_COLOR_CODE, profileColor } from '../types';
+import { DEFAULT_COLOR_CODE, FACADES, parseAccessories, profileColor } from '../types';
 import {
   computeLayout,
   createStarterLayout,
@@ -40,7 +47,7 @@ import {
   type ComputedPane,
   type StarterPresetId,
 } from '../utils/layoutEngine';
-import { ColorSwatches, ProfileSelect } from './ProfileFields';
+import { ColorSwatches } from './ProfileFields';
 import { fmtM2 } from '../utils/format';
 import { btn, card, fieldSm } from '../ui';
 
@@ -49,16 +56,20 @@ type ToolMode = 'select' | 'split_v' | 'split_h' | 'split_floating';
 interface PozStudioProps {
   profiles: PVCProfile[];
   pozTemplates: PozTemplateWithCalc[];
+  accessoryCatalog?: AccessoryCatalogItem[];
+  floorCount?: number;
   defaultProfileId?: number | null;
   defaultColor?: string;
   nextLabel: string;
   /** Optional template ID to open for editing (e.g. clicked from PozPalette). */
   initialEditTemplateId?: number | null;
+  initialPreset?: StarterPresetId | null;
   onClearInitialEdit?: () => void;
   onSaveTemplate: (
     payload: UpsertPozTemplatePayload,
     editingTemplateId: number | null
   ) => Promise<PozTemplateWithCalc>;
+  onAddDirectToList?: (payload: NewWindowPayload) => Promise<void>;
   onDeleteTemplate: (templateId: number) => Promise<void>;
   onGoToFacade: (pozLabel?: string) => void;
 }
@@ -70,6 +81,9 @@ const STARTERS: { id: StarterPresetId; label: string; desc: string }[] = [
   { id: 'french_double', label: 'Fransız', desc: 'Alt sabitli' },
   { id: 'door_window', label: 'Kapı + Pencere', desc: 'Asimetrik' },
   { id: 'top_vasistas', label: 'Üst Vasistas', desc: 'Yatay bölmeli' },
+  { id: 'wc_door', label: 'WC Kapısı', desc: '80×205 Lambri' },
+  { id: 'bathroom_door', label: 'Banyo Kapısı', desc: 'Buzlu + Panel' },
+  { id: 'balcony_door', label: 'Balkon Kapısı', desc: '90×215 Eşikli' },
 ];
 
 const OPENING_BUTTONS: { id: LeafOpeningType; label: string; short: string }[] = [
@@ -84,12 +98,16 @@ const OPENING_BUTTONS: { id: LeafOpeningType; label: string; short: string }[] =
 export const PozStudio: React.FC<PozStudioProps> = ({
   profiles,
   pozTemplates,
+  accessoryCatalog = [],
+  floorCount = 3,
   defaultProfileId = null,
   defaultColor = DEFAULT_COLOR_CODE,
   nextLabel,
   initialEditTemplateId = null,
+  initialPreset = null,
   onClearInitialEdit,
   onSaveTemplate,
+  onAddDirectToList,
   onDeleteTemplate,
   onGoToFacade,
 }) => {
@@ -106,6 +124,13 @@ export const PozStudio: React.FC<PozStudioProps> = ({
   const [openingHeight, setOpeningHeight] = useState<number>(1500);
   const [profileId, setProfileId] = useState<number>(defaultProfId);
   const [colorCode, setColorCode] = useState<string>(defaultColor || DEFAULT_COLOR_CODE);
+  const [unitType, setUnitType] = useState<UnitType>('window');
+  const [doorSubtype, setDoorSubtype] = useState<DoorSubtype>('');
+  const [thresholdType, setThresholdType] = useState<ThresholdType>('frame');
+  const [accessories, setAccessories] = useState<AccessoryItem[]>([]);
+  const [directQty, setDirectQty] = useState<number>(1);
+  const [directFloor, setDirectFloor] = useState<number>(0);
+  const [directFacade, setDirectFacade] = useState<Facade>('Güney');
   const [syncWindows, setSyncWindows] = useState<boolean>(true);
 
   const [layout, setLayout] = useState<LayoutNode>(() => createStarterLayout('double').layout);
@@ -173,21 +198,28 @@ export const PozStudio: React.FC<PozStudioProps> = ({
     setLayout(next);
   }, [future, layout]);
 
-  const loadTemplateForEdit = useCallback((tpl: PozTemplateWithCalc) => {
-    setEditingId(tpl.id);
-    setPozLabel(tpl.label);
-    setOpeningWidth(tpl.opening_width_mm);
-    setOpeningHeight(tpl.opening_height_mm);
-    setProfileId(tpl.profile_id);
-    setColorCode(tpl.color || DEFAULT_COLOR_CODE);
-    setLayout(layoutFromWindow(tpl));
-    setHistory([]);
-    setFuture([]);
-    setSelectedId(null);
-    setTool('select');
-    setSyncWindows(true);
-    setError(null);
-  }, []);
+  const loadTemplateForEdit = useCallback(
+    (tpl: PozTemplateWithCalc) => {
+      setEditingId(tpl.id);
+      setPozLabel(tpl.label);
+      setOpeningWidth(tpl.opening_width_mm);
+      setOpeningHeight(tpl.opening_height_mm);
+      setProfileId(defaultProfId);
+      setColorCode(tpl.color || DEFAULT_COLOR_CODE);
+      setUnitType(tpl.unit_type || 'window');
+      setDoorSubtype(tpl.door_subtype || '');
+      setThresholdType(tpl.threshold_type || 'frame');
+      setAccessories(parseAccessories(tpl.accessories_json));
+      setLayout(layoutFromWindow(tpl));
+      setHistory([]);
+      setFuture([]);
+      setSelectedId(null);
+      setTool('select');
+      setSyncWindows(true);
+      setError(null);
+    },
+    [defaultProfId]
+  );
 
   const startNewPoz = useCallback(
     (preset: StarterPresetId = 'empty') => {
@@ -198,6 +230,18 @@ export const PozStudio: React.FC<PozStudioProps> = ({
       setOpeningHeight(starter.height);
       setProfileId(defaultProfId);
       setColorCode(defaultColor || DEFAULT_COLOR_CODE);
+      const nextUnitType: UnitType = starter.unitType ?? 'window';
+      const nextDoorSub: DoorSubtype = starter.doorSubtype ?? '';
+      const nextThresh: ThresholdType = starter.thresholdType ?? 'frame';
+      setUnitType(nextUnitType);
+      setDoorSubtype(nextDoorSub);
+      setThresholdType(nextThresh);
+      setDirectFacade(
+        nextUnitType === 'door' && (nextDoorSub === 'wc' || nextDoorSub === 'bathroom')
+          ? 'İç Mekan'
+          : 'Güney'
+      );
+      setAccessories([]);
       setLayout(starter.layout);
       setHistory([]);
       setFuture([]);
@@ -246,10 +290,16 @@ export const PozStudio: React.FC<PozStudioProps> = ({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [handleUndo, handleRedo, selectedId, layout, commitLayout]);
 
+  // If opened with an explicit starter preset
+  useEffect(() => {
+    if (!initialPreset || initialEditTemplateId) return;
+    startNewPoz(initialPreset);
+  }, [initialPreset, initialEditTemplateId, startNewPoz]);
+
   const computed = useMemo(() => {
     if (!activeProfile) return null;
-    return computeLayout(layout, openingWidth, openingHeight, activeProfile);
-  }, [layout, openingWidth, openingHeight, activeProfile]);
+    return computeLayout(layout, openingWidth, openingHeight, activeProfile, thresholdType);
+  }, [layout, openingWidth, openingHeight, activeProfile, thresholdType]);
 
   const selectedNode = useMemo(
     () => (selectedId ? findNode(layout, selectedId) : null),
@@ -404,7 +454,11 @@ export const PozStudio: React.FC<PozStudioProps> = ({
         opening_type: 'custom_layout',
         hinge_side: 'left',
         color: colorCode,
+        unit_type: unitType,
+        door_subtype: unitType === 'door' ? doorSubtype : '',
+        threshold_type: thresholdType,
         layout_json: JSON.stringify(layout),
+        accessories_json: accessories.length > 0 ? JSON.stringify(accessories) : '',
         sync_windows: editingId !== null ? syncWindows : false,
       };
       const saved = await onSaveTemplate(payload, editingId);
@@ -432,6 +486,10 @@ export const PozStudio: React.FC<PozStudioProps> = ({
     setOpeningHeight(tpl.opening_height_mm);
     setProfileId(tpl.profile_id);
     setColorCode(tpl.color || DEFAULT_COLOR_CODE);
+    setUnitType(tpl.unit_type || 'window');
+    setDoorSubtype(tpl.door_subtype || '');
+    setThresholdType(tpl.threshold_type || 'frame');
+    setAccessories(parseAccessories(tpl.accessories_json));
     setLayout(layoutFromWindow(tpl));
     setHistory([]);
     setFuture([]);
@@ -495,16 +553,14 @@ export const PozStudio: React.FC<PozStudioProps> = ({
             </div>
           </div>
 
-          <div className="min-w-[210px] flex-1 max-w-xs">
-            <label className="block text-[11px] font-semibold text-fg-subtle mb-1">Marka &amp; Profil Serisi</label>
-            <ProfileSelect
-              profiles={profiles}
-              value={profileId}
-              onChange={(id) => {
-                if (id) setProfileId(id);
-              }}
-            />
-          </div>
+          {activeProfile && (
+            <div className="min-w-[160px]">
+              <label className="block text-[11px] font-semibold text-fg-subtle mb-1">Proje Markası</label>
+              <div className="h-9 px-3 rounded-xl bg-inset border border-line inline-flex items-center text-xs font-semibold text-fg whitespace-nowrap">
+                {activeProfile.brand} {activeProfile.model}
+              </div>
+            </div>
+          )}
 
           <div className="min-w-[180px]">
             <label className="block text-[11px] font-semibold text-fg-subtle mb-1">
@@ -536,21 +592,191 @@ export const PozStudio: React.FC<PozStudioProps> = ({
               type="button"
               onClick={handleSave}
               disabled={saving || !!computed?.error}
-              className="h-9 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 shadow-xs cursor-pointer disabled:opacity-50 transition-all"
+              className={`${btn.secondary} h-9 px-3 text-xs`}
             >
               <Save className="w-3.5 h-3.5" />
-              {saving ? 'Kaydediliyor...' : editingId ? 'Pozu Güncelle' : 'Pozu Kaydet'}
+              {saving ? 'Kaydediliyor...' : editingId ? 'Şablonu Güncelle' : 'Şablon Kaydet'}
             </button>
-            <button
-              type="button"
-              onClick={() => onGoToFacade(pozLabel.trim() || undefined)}
-              className={`${btn.secondary} h-9 px-3 text-xs`}
-              title="Cephe modeline geç ve bu pozu binaya yerleştir"
-            >
-              <Layers className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Cepheye Yerleştir</span>
-            </button>
+            {onAddDirectToList && (
+              <button
+                type="button"
+                disabled={saving || !!computed?.error || !activeProfile}
+                onClick={async () => {
+                  if (!activeProfile || computed?.error) return;
+                  setError(null);
+                  setSaving(true);
+                  try {
+                    const tplPayload: UpsertPozTemplatePayload = {
+                      label: pozLabel.trim() || nextLabel,
+                      opening_width_mm: openingWidth,
+                      opening_height_mm: openingHeight,
+                      profile_id: activeProfile.id,
+                      opening_type: 'custom_layout',
+                      hinge_side: 'left',
+                      color: colorCode,
+                      unit_type: unitType,
+                      door_subtype: unitType === 'door' ? doorSubtype : '',
+                      threshold_type: thresholdType,
+                      layout_json: JSON.stringify(layout),
+                      accessories_json: accessories.length > 0 ? JSON.stringify(accessories) : '',
+                      sync_windows: false,
+                    };
+                    const savedTpl = await onSaveTemplate(tplPayload, editingId);
+                    await onAddDirectToList({
+                      label: savedTpl.label,
+                      floor: directFloor,
+                      facade: directFacade,
+                      axis_index: 1,
+                      opening_width_mm: openingWidth,
+                      opening_height_mm: openingHeight,
+                      profile_id: activeProfile.id,
+                      opening_type: 'custom_layout',
+                      hinge_side: 'left',
+                      color: colorCode,
+                      unit_type: unitType,
+                      door_subtype: unitType === 'door' ? doorSubtype : '',
+                      threshold_type: thresholdType,
+                      layout_json: JSON.stringify(layout),
+                      accessories_json: accessories.length > 0 ? JSON.stringify(accessories) : '',
+                      poz_template_id: savedTpl.id,
+                      quantity: Math.max(1, directQty),
+                    });
+                    onGoToFacade(savedTpl.label);
+                  } catch (err) {
+                    setError(err instanceof Error ? err.message : 'Listeye eklenemedi');
+                  } finally {
+                    setSaving(false);
+                  }
+                }}
+                className="h-9 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 shadow-xs cursor-pointer disabled:opacity-50 transition-all"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                Listeye Ekle ({directQty} ad.)
+              </button>
+            )}
           </div>
+        </div>
+
+        {/* Unit Type, Door Subtype, Threshold & Direct List Placement Bar */}
+        <div className="mt-3 pt-2.5 border-t border-line/70 flex flex-wrap items-end gap-3 text-xs">
+          <div>
+            <label className="block text-[10px] font-semibold text-fg-subtle mb-1">Ürün Türü</label>
+            <div className="inline-flex rounded-lg border border-line bg-inset/50 p-0.5">
+              {(
+                [
+                  { id: 'window', label: 'Pencere' },
+                  { id: 'door', label: 'PVC Kapı' },
+                ] as const
+              ).map((u) => (
+                <button
+                  key={u.id}
+                  type="button"
+                  onClick={() => {
+                    setUnitType(u.id);
+                    if (u.id === 'door' && !doorSubtype) {
+                      setDoorSubtype('wc');
+                      setThresholdType('aluminum');
+                      setDirectFacade('İç Mekan');
+                    } else if (u.id === 'window') {
+                      setDoorSubtype('');
+                      setThresholdType('frame');
+                      if (directFacade === 'İç Mekan') setDirectFacade('Güney');
+                    }
+                  }}
+                  className={`px-2.5 h-7 rounded-md text-[11px] font-semibold cursor-pointer transition-all ${
+                    unitType === u.id
+                      ? 'bg-primary text-primary-fg shadow-2xs'
+                      : 'text-fg-muted hover:text-fg'
+                  }`}
+                >
+                  {u.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {unitType === 'door' && (
+            <>
+              <div>
+                <label className="block text-[10px] font-semibold text-fg-subtle mb-1">Kapı Tipi</label>
+                <select
+                  value={doorSubtype}
+                  onChange={(e) => {
+                    const val = e.target.value as DoorSubtype;
+                    setDoorSubtype(val);
+                    if (val === 'wc' || val === 'bathroom') {
+                      setDirectFacade('İç Mekan');
+                      setThresholdType('aluminum');
+                    } else if (val === 'balcony') {
+                      setDirectFacade('Güney');
+                    }
+                  }}
+                  className={`${fieldSm} h-8 text-xs`}
+                >
+                  <option value="wc">Tuvalet (WC) Kapısı</option>
+                  <option value="bathroom">Banyo Kapısı</option>
+                  <option value="balcony">Balkon Kapısı</option>
+                  <option value="exterior">PVC Dış Kapı</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-[10px] font-semibold text-fg-subtle mb-1">Eşik Tipi</label>
+                <select
+                  value={thresholdType}
+                  onChange={(e) => setThresholdType(e.target.value as ThresholdType)}
+                  className={`${fieldSm} h-8 text-xs`}
+                >
+                  <option value="aluminum">Alüminyum Alçak Eşik</option>
+                  <option value="frame">4 Taraf PVC Kasa</option>
+                  <option value="none">Eşiksiz</option>
+                </select>
+              </div>
+            </>
+          )}
+
+          {onAddDirectToList && (
+            <div className="flex flex-wrap items-end gap-2 ml-auto">
+              <div>
+                <label className="block text-[10px] font-semibold text-fg-subtle mb-1">Konum</label>
+                <select
+                  value={directFacade}
+                  onChange={(e) => setDirectFacade(e.target.value as Facade)}
+                  className={`${fieldSm} h-8 text-xs`}
+                >
+                  {FACADES.map((f) => (
+                    <option key={f} value={f}>
+                      {f}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-[10px] font-semibold text-fg-subtle mb-1">Kat</label>
+                <select
+                  value={directFloor}
+                  onChange={(e) => setDirectFloor(Number(e.target.value))}
+                  className={`${fieldSm} h-8 text-xs`}
+                >
+                  {Array.from({ length: Math.max(1, floorCount) }, (_, i) => (
+                    <option key={i} value={i}>
+                      {i === 0 ? 'Zemin' : `${i}. Kat`}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="w-20">
+                <label className="block text-[10px] font-semibold text-fg-subtle mb-1">Adet</label>
+                <input
+                  type="number"
+                  min={1}
+                  max={200}
+                  value={directQty}
+                  onChange={(e) => setDirectQty(Math.max(1, Number(e.target.value) || 1))}
+                  className={`${fieldSm} h-8 text-xs tabular-nums`}
+                />
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Sync toggle when editing an already-placed template */}
@@ -1485,6 +1711,17 @@ export const PozStudio: React.FC<PozStudioProps> = ({
                 </div>
               </div>
 
+              {computed.totalPanelM2 > 0 && (
+                <div className="p-2 rounded-xl bg-amber-500/10 border border-amber-500/25 flex items-center justify-between text-xs">
+                  <span className="text-[11px] font-medium text-amber-800 dark:text-amber-300">
+                    Sandviç Panel / Lambri
+                  </span>
+                  <span className="font-mono font-bold text-amber-800 dark:text-amber-200">
+                    {fmtM2(computed.totalPanelM2, 3)} m²
+                  </span>
+                </div>
+              )}
+
               {computed.warnings.length > 0 && (
                 <div className="p-2.5 rounded-xl bg-amber-500/12 border border-amber-500/30 text-amber-800 dark:text-amber-300 text-[11px] space-y-1">
                   <div className="font-semibold flex items-center gap-1">
@@ -1496,6 +1733,64 @@ export const PozStudio: React.FC<PozStudioProps> = ({
                   ))}
                 </div>
               )}
+            </div>
+          )}
+
+          {/* Poz Accessories Quick Picker */}
+          {accessoryCatalog.length > 0 && (
+            <div className={`${card} p-3.5 space-y-2`}>
+              <div className="text-[11px] font-semibold uppercase tracking-[0.07em] text-fg-subtle">
+                Bağlı Aksesuarlar ({accessories.length})
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {accessoryCatalog
+                  .filter((c) =>
+                    unitType === 'door'
+                      ? c.recommended_for !== 'window'
+                      : c.recommended_for !== 'wc_bath'
+                  )
+                  .slice(0, 10)
+                  .map((c) => {
+                    const active = accessories.some((a) => a.code === c.code);
+                    return (
+                      <button
+                        key={c.code}
+                        type="button"
+                        onClick={() => {
+                          if (active) {
+                            setAccessories((prev) => prev.filter((a) => a.code !== c.code));
+                          } else {
+                            let qty = 1;
+                            if (c.auto_measure === 'width_mtul') {
+                              qty = Math.round((openingWidth / 1000) * 100) / 100;
+                            } else if (c.auto_measure === 'area_m2') {
+                              qty = Math.round(((openingWidth * openingHeight) / 1_000_000) * 100) / 100;
+                            }
+                            setAccessories((prev) => [
+                              ...prev,
+                              {
+                                code: c.code,
+                                name: c.name,
+                                category: c.category,
+                                unit: c.unit,
+                                quantity: Math.max(0.1, qty),
+                                unit_price: c.default_price,
+                              },
+                            ]);
+                          }
+                        }}
+                        className={`px-2 py-1 rounded-lg text-[10px] font-semibold border cursor-pointer transition-all ${
+                          active
+                            ? 'bg-accent-soft border-accent text-accent'
+                            : 'bg-inset/50 border-line text-fg-muted hover:text-fg'
+                        }`}
+                      >
+                        {active ? '✓ ' : '+ '}
+                        {c.name}
+                      </button>
+                    );
+                  })}
+              </div>
             </div>
           )}
         </div>

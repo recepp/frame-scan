@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"frame-scan/backend/internal/domain"
 	"frame-scan/backend/internal/service"
 
 	"github.com/go-chi/chi/v5"
@@ -76,8 +77,9 @@ func (h *Handler) Router() http.Handler {
 	r.Group(func(r chi.Router) {
 		r.Use(h.requireAuth)
 
-		// PVC Profile catalog
+		// PVC Profile & Accessory catalogs
 		r.Get("/api/profiles", h.listProfiles)
+		r.Get("/api/accessories/catalog", h.listAccessoryCatalog)
 
 		// Projects & Windows
 		r.Route("/api/projects", func(r chi.Router) {
@@ -96,6 +98,9 @@ func (h *Handler) Router() http.Handler {
 				r.Post("/poz-templates", h.createPozTemplate)
 				r.Put("/poz-templates/{templateId}", h.updatePozTemplate)
 				r.Delete("/poz-templates/{templateId}", h.deletePozTemplate)
+				r.Post("/accessories", h.addProjectAccessory)
+				r.Put("/accessories/{accId}", h.updateProjectAccessory)
+				r.Delete("/accessories/{accId}", h.deleteProjectAccessory)
 				r.Get("/pdf", h.getProjectPDF)
 				r.Post("/share", h.shareProject)
 			})
@@ -581,6 +586,74 @@ func (h *Handler) getProjectPDF(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Disposition", fmt.Sprintf(`inline; filename="framescan-proje-%d.pdf"`, id))
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(pdfBytes)
+}
+
+func (h *Handler) listAccessoryCatalog(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, domain.DefaultAccessoryCatalog())
+}
+
+func (h *Handler) addProjectAccessory(w http.ResponseWriter, r *http.Request) {
+	claims, _ := h.callerClaims(r)
+	projectID, err := parseUintParam(r, "id")
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "geçersiz proje ID"})
+		return
+	}
+	var in service.UpsertProjectAccessoryInput
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "geçersiz JSON verisi"})
+		return
+	}
+	acc, err := h.projects.AddProjectAccessory(projectID, claims.UserID, claims.Role == "admin", in)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, acc)
+}
+
+func (h *Handler) updateProjectAccessory(w http.ResponseWriter, r *http.Request) {
+	claims, _ := h.callerClaims(r)
+	projectID, err := parseUintParam(r, "id")
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "geçersiz proje ID"})
+		return
+	}
+	accID, err := parseUintParam(r, "accId")
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "geçersiz aksesuar ID"})
+		return
+	}
+	var in service.UpsertProjectAccessoryInput
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "geçersiz JSON verisi"})
+		return
+	}
+	acc, err := h.projects.UpdateProjectAccessory(projectID, accID, claims.UserID, claims.Role == "admin", in)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, acc)
+}
+
+func (h *Handler) deleteProjectAccessory(w http.ResponseWriter, r *http.Request) {
+	claims, _ := h.callerClaims(r)
+	projectID, err := parseUintParam(r, "id")
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "geçersiz proje ID"})
+		return
+	}
+	accID, err := parseUintParam(r, "accId")
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "geçersiz aksesuar ID"})
+		return
+	}
+	if err := h.projects.DeleteProjectAccessory(projectID, accID, claims.UserID, claims.Role == "admin"); err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"status": "deleted"})
 }
 
 func (h *Handler) shareProject(w http.ResponseWriter, r *http.Request) {

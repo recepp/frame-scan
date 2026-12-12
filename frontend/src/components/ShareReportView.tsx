@@ -4,8 +4,6 @@ import {
   FileDown,
   ArrowLeft,
   ShieldCheck,
-  Box,
-  Layers,
   LayoutGrid,
   SquareStack,
   Maximize2,
@@ -14,9 +12,7 @@ import {
 import { LogoMark, ThemeToggle } from './Brand';
 import { btn, card } from '../ui';
 import { api } from '../api/client';
-import type { Facade, ProjectSummary, WindowWithCalc } from '../types';
-import { FacadeVisualizer } from './FacadeVisualizer';
-import { Building3DViewer } from './Building3DViewer';
+import type { ProjectSummary, WindowWithCalc } from '../types';
 import { WindowDetailPanel } from './WindowDetailPanel';
 import { GlassSummaryTable } from './GlassSummaryTable';
 import { PricingSummaryCard } from './PricingSummaryCard';
@@ -28,8 +24,6 @@ export const ShareReportView: React.FC = () => {
   const [summary, setSummary] = useState<ProjectSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [activeFacade, setActiveFacade] = useState<Facade>('Güney');
-  const [viewMode, setViewMode] = useState<'3d' | '2d'>('3d');
   const [selectedWindow, setSelectedWindow] = useState<WindowWithCalc | null>(null);
 
   useEffect(() => {
@@ -40,7 +34,6 @@ export const ShareReportView: React.FC = () => {
       .then((data) => {
         setSummary(data);
         if (data.windows.length > 0) {
-          setActiveFacade(data.windows[0].facade);
           setSelectedWindow(data.windows[0]);
         }
       })
@@ -121,64 +114,15 @@ export const ShareReportView: React.FC = () => {
           <KpiCard icon={Ruler} label="Kaba Boşluk Alanı" value={fmtM2(summary.total_opening_area_m2)} unit="m²" />
         </div>
 
-        {/* Full-width Visualizer + Detail Panel Below */}
-        <div className="space-y-4">
-          <div className="space-y-3">
-            <div className="inline-flex items-center gap-1 bg-surface border border-line p-1 rounded-xl shadow-2xs">
-              <button
-                type="button"
-                onClick={() => setViewMode('3d')}
-                className={`px-3.5 h-8 rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-all ${
-                  viewMode === '3d' ? 'bg-primary text-primary-fg shadow-xs' : 'text-fg-muted hover:text-fg hover:bg-hover'
-                }`}
-              >
-                <Box className="w-3.5 h-3.5" /> 3D Bina Önizleme
-              </button>
-              <button
-                type="button"
-                onClick={() => setViewMode('2d')}
-                className={`px-3.5 h-8 rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-all ${
-                  viewMode === '2d' ? 'bg-primary text-primary-fg shadow-xs' : 'text-fg-muted hover:text-fg hover:bg-hover'
-                }`}
-              >
-                <Layers className="w-3.5 h-3.5" /> 2D Teknik Cephe
-              </button>
-            </div>
-            {viewMode === '3d' ? (
-              <Building3DViewer
-                floorCount={summary.project.floor_count}
-                windows={summary.windows}
-                selectedWindowId={selectedWindow?.id ?? null}
-                onSelectWindow={(w) => {
-                  setActiveFacade(w.facade);
-                  setSelectedWindow(w);
-                }}
-              />
-            ) : (
-              <FacadeVisualizer
-                floorCount={summary.project.floor_count}
-                windows={summary.windows}
-                activeFacade={activeFacade}
-                onFacadeChange={setActiveFacade}
-                selectedWindowId={selectedWindow?.id ?? null}
-                onSelectWindow={(w) => setSelectedWindow(w)}
-              />
-            )}
-          </div>
-
-          <WindowDetailPanel windowItem={selectedWindow} readOnly />
-        </div>
-
         <PricingSummaryCard summary={summary} readOnly />
 
         <GlassSummaryTable
           summary={summary}
           selectedWindowId={selectedWindow?.id ?? null}
-          onSelectWindow={(w) => {
-            setActiveFacade(w.facade);
-            setSelectedWindow(w);
-          }}
+          onSelectWindow={(w) => setSelectedWindow(w)}
         />
+
+        {selectedWindow && <WindowDetailPanel windowItem={selectedWindow} readOnly />}
       </main>
 
       <Footer />

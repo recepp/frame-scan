@@ -1,4 +1,53 @@
-export type Facade = 'Kuzey' | 'Güney' | 'Doğu' | 'Batı';
+export type Facade = 'Kuzey' | 'Güney' | 'Doğu' | 'Batı' | 'İç Mekan';
+
+export type UnitType = 'window' | 'door';
+export type DoorSubtype = '' | 'wc' | 'bathroom' | 'balcony' | 'exterior';
+export type ThresholdType = 'frame' | 'aluminum' | 'none';
+export type AccessoryUnit = 'adet' | 'mtul' | 'm2';
+
+export interface AccessoryItem {
+  code: string;
+  name: string;
+  category: string;
+  unit: AccessoryUnit;
+  quantity: number;
+  unit_price: number;
+}
+
+export interface AccessoryCatalogItem {
+  code: string;
+  name: string;
+  category: string;
+  category_label: string;
+  unit: AccessoryUnit;
+  default_price: number;
+  auto_measure: 'unit' | 'width_mtul' | 'area_m2';
+  recommended_for: 'all' | 'window' | 'door' | 'wc_bath';
+}
+
+export interface ProjectAccessory {
+  id: number;
+  project_id: number;
+  code: string;
+  name: string;
+  category: string;
+  unit: AccessoryUnit;
+  quantity: number;
+  unit_price: number;
+  notes?: string;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface UpsertProjectAccessoryPayload {
+  code?: string;
+  name: string;
+  category?: string;
+  unit: AccessoryUnit;
+  quantity: number;
+  unit_price: number;
+  notes?: string;
+}
 
 export interface User {
   id: number;
@@ -90,6 +139,7 @@ export interface Project {
   address: string;
   floor_count: number;
   glass_price_per_m2: number;
+  panel_price_per_m2?: number;
   profile_price_per_mtul: number;
   vat_rate: number;
   notes: string;
@@ -148,12 +198,15 @@ export interface CalculationResult {
   frame_mtul: number;
   mullion_mtul: number;
   sash_mtul: number;
+  threshold_mtul?: number;
   total_profile_mtul: number;
   panes: GlassPane[];
   mullions?: MullionBar[];
   has_custom_layout?: boolean;
   single_window_m2: number;
   total_glass_m2: number;
+  single_panel_m2?: number;
+  total_panel_m2?: number;
   total_pane_count: number;
   formula_steps: FormulaStep[];
   opening_type_label: string;
@@ -169,12 +222,16 @@ export interface PricingLineItem {
 
 export interface PricingSummary {
   items: PricingLineItem[];
+  accessory_items?: PricingLineItem[];
   total_frame_mtul: number;
   total_mullion_mtul: number;
   total_sash_mtul: number;
   total_profile_mtul: number;
+  total_panel_area_m2?: number;
   profile_total_tl: number;
   glass_total_tl: number;
+  panel_total_tl?: number;
+  accessory_total_tl?: number;
   subtotal_tl: number;
   vat_rate: number;
   vat_amount_tl: number;
@@ -200,10 +257,15 @@ export interface WindowItem {
   hinge_side: string;
   /** Profile colour code, see PROFILE_COLORS. */
   color?: string;
+  unit_type?: UnitType;
+  door_subtype?: DoorSubtype;
+  threshold_type?: ThresholdType;
   /** CSV opening per operable sash of a preset, e.g. "single_casement,tilt_turn". */
   sash_types?: string;
   /** Custom Draw.io-style recursive layout tree JSON. */
   layout_json?: string;
+  /** Attached accessories JSON array (AccessoryItem[]). */
+  accessories_json?: string;
   /** Linked project poz template ID, if placed from the project poz pool. */
   poz_template_id?: number;
   quantity: number;
@@ -223,8 +285,12 @@ export interface PozTemplate {
   bay_config?: string;
   hinge_side: string;
   color?: string;
+  unit_type?: UnitType;
+  door_subtype?: DoorSubtype;
+  threshold_type?: ThresholdType;
   sash_types?: string;
   layout_json?: string;
+  accessories_json?: string;
 }
 
 export interface PozTemplateWithCalc extends PozTemplate {
@@ -243,8 +309,12 @@ export interface UpsertPozTemplatePayload {
   bay_config?: string;
   hinge_side: string;
   color: string;
+  unit_type?: UnitType;
+  door_subtype?: DoorSubtype;
+  threshold_type?: ThresholdType;
   sash_types?: string;
   layout_json?: string;
+  accessories_json?: string;
   sync_windows?: boolean;
 }
 
@@ -265,11 +335,15 @@ export interface ProjectSummary {
   project: Project;
   windows: WindowWithCalc[];
   poz_templates?: PozTemplateWithCalc[];
+  project_accessories?: ProjectAccessory[];
   cutting_list: GlassCuttingGroup[];
+  panel_cutting_list?: GlassCuttingGroup[];
   pricing: PricingSummary;
   total_window_units: number;
+  total_door_units?: number;
   total_glass_panes: number;
   total_glass_area_m2: number;
+  total_panel_area_m2?: number;
   total_opening_area_m2: number;
 }
 
@@ -310,7 +384,44 @@ export interface AdminOverview {
   projects: AdminProjectRow[];
 }
 
-export const FACADES: Facade[] = ['Güney', 'Kuzey', 'Doğu', 'Batı'];
+export const FACADES: Facade[] = ['Güney', 'Kuzey', 'Doğu', 'Batı', 'İç Mekan'];
+
+export function unitTypeLabel(unitType?: UnitType | string, doorSubtype?: DoorSubtype | string): string {
+  if (unitType !== 'door') return 'Pencere';
+  switch (doorSubtype) {
+    case 'wc':
+      return 'Tuvalet (WC) Kapısı';
+    case 'bathroom':
+      return 'Banyo Kapısı';
+    case 'balcony':
+      return 'Balkon Kapısı';
+    case 'exterior':
+      return 'PVC Dış Kapı';
+    default:
+      return 'PVC Kapı';
+  }
+}
+
+export function thresholdTypeLabel(t?: ThresholdType | string): string {
+  switch (t) {
+    case 'aluminum':
+      return 'Alüminyum Eşik';
+    case 'none':
+      return 'Eşiksiz';
+    default:
+      return '4 Taraf PVC Kasa';
+  }
+}
+
+export function parseAccessories(raw?: string | null): AccessoryItem[] {
+  if (!raw || !raw.trim()) return [];
+  try {
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
 
 export const OPENING_OPTIONS: { value: OpeningType; label: string }[] = [
   { value: 'fixed', label: 'Sabit Pencere' },
@@ -391,8 +502,12 @@ export interface NewWindowPayload {
   bay_config?: string;
   hinge_side: string;
   color: string;
+  unit_type?: UnitType;
+  door_subtype?: DoorSubtype;
+  threshold_type?: ThresholdType;
   sash_types?: string;
   layout_json?: string;
+  accessories_json?: string;
   poz_template_id?: number;
   quantity: number;
 }
@@ -423,8 +538,12 @@ export function payloadFromTemplate(tpl: WindowItem, cell: FacadeCell): NewWindo
     bay_config: tpl.bay_config,
     hinge_side: tpl.hinge_side,
     color: tpl.color || DEFAULT_COLOR_CODE,
+    unit_type: tpl.unit_type || 'window',
+    door_subtype: tpl.door_subtype || '',
+    threshold_type: tpl.threshold_type || 'frame',
     sash_types: tpl.sash_types,
     layout_json: tpl.layout_json,
+    accessories_json: tpl.accessories_json,
     poz_template_id: tpl.poz_template_id,
     quantity: 1,
   };
@@ -437,7 +556,7 @@ export function windowLikeFromPozTemplate(tpl: PozTemplateWithCalc): WindowWithC
     project_id: tpl.project_id,
     label: tpl.label,
     floor: 0,
-    facade: 'Güney',
+    facade: tpl.unit_type === 'door' && (tpl.door_subtype === 'wc' || tpl.door_subtype === 'bathroom') ? 'İç Mekan' : 'Güney',
     axis_index: 1,
     opening_width_mm: tpl.opening_width_mm,
     opening_height_mm: tpl.opening_height_mm,
@@ -449,8 +568,12 @@ export function windowLikeFromPozTemplate(tpl: PozTemplateWithCalc): WindowWithC
     bay_config: tpl.bay_config,
     hinge_side: tpl.hinge_side,
     color: tpl.color || DEFAULT_COLOR_CODE,
+    unit_type: tpl.unit_type || 'window',
+    door_subtype: tpl.door_subtype || '',
+    threshold_type: tpl.threshold_type || 'frame',
     sash_types: tpl.sash_types,
     layout_json: tpl.layout_json,
+    accessories_json: tpl.accessories_json,
     poz_template_id: tpl.id,
     quantity: 1,
     calculation: tpl.calculation,

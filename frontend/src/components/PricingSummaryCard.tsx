@@ -8,6 +8,7 @@ interface PricingSummaryCardProps {
   readOnly?: boolean;
   onUpdatePricing?: (payload: {
     glass_price_per_m2: number;
+    panel_price_per_m2?: number;
     profile_price_per_mtul: number;
     vat_rate: number;
   }) => Promise<void>;
@@ -26,6 +27,7 @@ export const PricingSummaryCard: React.FC<PricingSummaryCardProps> = ({
 }) => {
   const [profilePrice, setProfilePrice] = useState(summary.project.profile_price_per_mtul);
   const [glassPrice, setGlassPrice] = useState(summary.project.glass_price_per_m2);
+  const [panelPrice, setPanelPrice] = useState(summary.project.panel_price_per_m2 ?? 650);
   const [vatRate, setVatRate] = useState(summary.project.vat_rate);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -33,11 +35,13 @@ export const PricingSummaryCard: React.FC<PricingSummaryCardProps> = ({
   useEffect(() => {
     setProfilePrice(summary.project.profile_price_per_mtul);
     setGlassPrice(summary.project.glass_price_per_m2);
+    setPanelPrice(summary.project.panel_price_per_m2 ?? 650);
     setVatRate(summary.project.vat_rate);
   }, [
     summary.project.id,
     summary.project.profile_price_per_mtul,
     summary.project.glass_price_per_m2,
+    summary.project.panel_price_per_m2,
     summary.project.vat_rate,
   ]);
 
@@ -49,6 +53,7 @@ export const PricingSummaryCard: React.FC<PricingSummaryCardProps> = ({
       await onUpdatePricing({
         profile_price_per_mtul: Number(profilePrice) || 0,
         glass_price_per_m2: Number(glassPrice) || 0,
+        panel_price_per_m2: Number(panelPrice) || 0,
         vat_rate: Number(vatRate) || 0,
       });
       setSaved(true);
@@ -110,6 +115,19 @@ export const PricingSummaryCard: React.FC<PricingSummaryCardProps> = ({
                 className={`${fieldSm} sm:w-28 tabular-nums`}
               />
             </div>
+            <div className="sm:flex-initial">
+              <label className="block text-[11px] font-medium text-fg-subtle mb-1">
+                Panel (₺/m²)
+              </label>
+              <input
+                type="number"
+                min={0}
+                step="10"
+                value={panelPrice}
+                onChange={(e) => setPanelPrice(Number(e.target.value))}
+                className={`${fieldSm} sm:w-24 tabular-nums`}
+              />
+            </div>
             <div className="sm:w-20">
               <label className="block text-[11px] font-medium text-fg-subtle mb-1">
                 KDV (%)
@@ -145,24 +163,39 @@ export const PricingSummaryCard: React.FC<PricingSummaryCardProps> = ({
 
       {/* Pricing Line Items — compact list on phones so the total stays visible */}
       <ul className="sm:hidden divide-y divide-line/70 text-xs">
-        {pricing.items.length === 0 ? (
+        {pricing.items.length === 0 && (pricing.accessory_items?.length ?? 0) === 0 ? (
           <li className="px-4 py-8 text-center text-fg-subtle">
-            Maliyet hesabı için projeye pencere ekleyin.
+            Maliyet hesabı için projeye pencere, kapı veya aksesuar ekleyin.
           </li>
         ) : (
-          pricing.items.map((item, idx) => (
-            <li key={idx} className="px-4 py-3 flex items-start justify-between gap-3">
-              <div className="min-w-0">
-                <div className="text-fg font-semibold">{item.description}</div>
-                <div className="mt-0.5 font-mono text-[11px] text-fg-muted">
-                  {fmtTL(item.quantity)} {item.unit} × {fmtTL(item.unit_price)} TL
+          <>
+            {pricing.items.map((item, idx) => (
+              <li key={`m-i-${idx}`} className="px-4 py-3 flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="text-fg font-semibold">{item.description}</div>
+                  <div className="mt-0.5 font-mono text-[11px] text-fg-muted">
+                    {fmtTL(item.quantity)} {item.unit} × {fmtTL(item.unit_price)} TL
+                  </div>
                 </div>
-              </div>
-              <div className="shrink-0 text-right font-mono font-semibold text-fg">
-                {fmtTL(item.total_price)} TL
-              </div>
-            </li>
-          ))
+                <div className="shrink-0 text-right font-mono font-semibold text-fg">
+                  {fmtTL(item.total_price)} TL
+                </div>
+              </li>
+            ))}
+            {(pricing.accessory_items ?? []).map((item, idx) => (
+              <li key={`m-a-${idx}`} className="px-4 py-3 flex items-start justify-between gap-3 bg-inset/25">
+                <div className="min-w-0">
+                  <div className="text-fg font-semibold">{item.description}</div>
+                  <div className="mt-0.5 font-mono text-[11px] text-fg-muted">
+                    Aksesuar · {fmtTL(item.quantity)} {item.unit} × {fmtTL(item.unit_price)} TL
+                  </div>
+                </div>
+                <div className="shrink-0 text-right font-mono font-semibold text-fg">
+                  {fmtTL(item.total_price)} TL
+                </div>
+              </li>
+            ))}
+          </>
         )}
       </ul>
 
@@ -179,39 +212,72 @@ export const PricingSummaryCard: React.FC<PricingSummaryCardProps> = ({
             </tr>
           </thead>
           <tbody className="divide-y divide-line/70">
-            {pricing.items.length === 0 ? (
+            {pricing.items.length === 0 && (pricing.accessory_items?.length ?? 0) === 0 ? (
               <tr>
                 <td colSpan={5} className="px-5 py-8 text-center text-fg-subtle">
-                  Maliyet hesabı için projeye pencere ekleyin.
+                  Maliyet hesabı için projeye pencere, kapı veya aksesuar ekleyin.
                 </td>
               </tr>
             ) : (
-              pricing.items.map((item, idx) => (
-                <tr key={idx} className="hover:bg-hover/40 transition-colors">
-                  <td className="px-5 py-3 text-fg font-medium">
-                    {item.description}
-                  </td>
-                  <td className="px-4 py-3 text-right font-mono text-fg tabular-nums">
-                    {fmtTL(item.quantity)}
-                  </td>
-                  <td className="px-3 py-3 text-center text-fg-muted">
-                    {item.unit}
-                  </td>
-                  <td className="px-4 py-3 text-right font-mono text-fg-muted tabular-nums">
-                    {fmtTL(item.unit_price)} TL
-                  </td>
-                  <td className="px-5 py-3 text-right font-mono font-semibold text-fg tabular-nums">
-                    {fmtTL(item.total_price)} TL
-                  </td>
-                </tr>
-              ))
+              <>
+                {pricing.items.map((item, idx) => (
+                  <tr key={`i-${idx}`} className="hover:bg-hover/40 transition-colors">
+                    <td className="px-5 py-3 text-fg font-medium">
+                      {item.description}
+                    </td>
+                    <td className="px-4 py-3 text-right font-mono text-fg tabular-nums">
+                      {fmtTL(item.quantity)}
+                    </td>
+                    <td className="px-3 py-3 text-center text-fg-muted">
+                      {item.unit}
+                    </td>
+                    <td className="px-4 py-3 text-right font-mono text-fg-muted tabular-nums">
+                      {fmtTL(item.unit_price)} TL
+                    </td>
+                    <td className="px-5 py-3 text-right font-mono font-semibold text-fg tabular-nums">
+                      {fmtTL(item.total_price)} TL
+                    </td>
+                  </tr>
+                ))}
+                {(pricing.accessory_items?.length ?? 0) > 0 && (
+                  <>
+                    <tr className="bg-inset/50">
+                      <td
+                        colSpan={5}
+                        className="px-5 py-2 text-[10px] font-bold uppercase tracking-[0.06em] text-fg-subtle"
+                      >
+                        Aksesuar &amp; Ek Kalemler
+                      </td>
+                    </tr>
+                    {(pricing.accessory_items ?? []).map((item, idx) => (
+                      <tr key={`a-${idx}`} className="hover:bg-hover/40 transition-colors">
+                        <td className="px-5 py-2.5 text-fg font-medium">
+                          {item.description}
+                        </td>
+                        <td className="px-4 py-2.5 text-right font-mono text-fg tabular-nums">
+                          {fmtTL(item.quantity)}
+                        </td>
+                        <td className="px-3 py-2.5 text-center text-fg-muted">
+                          {item.unit}
+                        </td>
+                        <td className="px-4 py-2.5 text-right font-mono text-fg-muted tabular-nums">
+                          {fmtTL(item.unit_price)} TL
+                        </td>
+                        <td className="px-5 py-2.5 text-right font-mono font-semibold text-fg tabular-nums">
+                          {fmtTL(item.total_price)} TL
+                        </td>
+                      </tr>
+                    ))}
+                  </>
+                )}
+              </>
             )}
           </tbody>
         </table>
       </div>
 
       {/* Totals Strip */}
-      {pricing.items.length > 0 && (
+      {(pricing.items.length > 0 || (pricing.accessory_items?.length ?? 0) > 0) && (
         <>
           {/* Mobile: clean invoice-style breakdown */}
           <div className="sm:hidden px-4 py-3.5 bg-inset/60 border-t border-line space-y-2.5 text-xs">

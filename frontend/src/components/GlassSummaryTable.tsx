@@ -272,6 +272,51 @@ export const GlassSummaryTable: React.FC<GlassSummaryTableProps> = ({
           </table>
         </div>
       )}
+
+      {(summary.panel_cutting_list?.length ?? 0) > 0 && (
+        <div className="border-t border-line">
+          <div className="px-5 py-3 bg-inset/50 flex items-center justify-between">
+            <h4 className="text-xs font-bold uppercase tracking-[0.05em] text-fg-muted">
+              Sandviç Panel / Lambri Kesim Listesi
+            </h4>
+            <span className="text-xs font-mono font-semibold text-fg">
+              Toplam: {fmtM2(summary.total_panel_area_m2 ?? 0)} m²
+            </span>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-xs text-left">
+              <thead className="bg-inset/30 text-fg-subtle border-y border-line uppercase text-[10px]">
+                <tr>
+                  <th className="py-2.5 pl-5 pr-3">Profil Serisi</th>
+                  <th className="py-2.5 px-3">Net Panel Ölçüsü (mm)</th>
+                  <th className="py-2.5 px-3 text-right">Adet</th>
+                  <th className="py-2.5 px-3 text-right">Birim m²</th>
+                  <th className="py-2.5 pl-3 pr-5 text-right">Toplam m²</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-line/60">
+                {(summary.panel_cutting_list ?? []).map((p, idx) => (
+                  <tr key={idx} className="hover:bg-hover/35">
+                    <td className="py-2.5 pl-5 pr-3 text-fg">{p.profile_name}</td>
+                    <td className="py-2.5 px-3 font-mono font-semibold text-amber-700 dark:text-amber-300">
+                      {p.width_mm} × {p.height_mm} mm
+                    </td>
+                    <td className="py-2.5 px-3 text-right font-mono font-semibold text-fg">
+                      {p.count}
+                    </td>
+                    <td className="py-2.5 px-3 text-right font-mono text-fg-muted">
+                      {fmtM2(p.unit_area_m2)}
+                    </td>
+                    <td className="py-2.5 pl-3 pr-5 text-right font-mono font-semibold text-fg">
+                      {fmtM2(p.total_area_m2)} m²
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

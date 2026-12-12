@@ -1,15 +1,21 @@
 import type {
+  AccessoryCatalogItem,
   AdminOverview,
   AuthResponse,
+  DoorSubtype,
   Facade,
   OpeningType,
   PozTemplateWithCalc,
   Project,
+  ProjectAccessory,
   ProjectStatus,
   ProjectSummary,
   PVCProfile,
   ShareResponse,
+  ThresholdType,
+  UnitType,
   UpsertPozTemplatePayload,
+  UpsertProjectAccessoryPayload,
   User,
   WindowWithCalc,
 } from '../types';
@@ -90,6 +96,7 @@ export const api = {
 
   // Catalog & Projects
   listProfiles: () => request<PVCProfile[]>('/api/profiles'),
+  listAccessoryCatalog: () => request<AccessoryCatalogItem[]>('/api/accessories/catalog'),
 
   listProjects: () => request<Project[]>('/api/projects'),
 
@@ -114,6 +121,7 @@ export const api = {
     projectId: number,
     payload: {
       glass_price_per_m2: number;
+      panel_price_per_m2?: number;
       profile_price_per_mtul: number;
       vat_rate: number;
     }
@@ -159,8 +167,12 @@ export const api = {
       bay_config?: string;
       hinge_side?: string;
       color?: string;
+      unit_type?: UnitType;
+      door_subtype?: DoorSubtype;
+      threshold_type?: ThresholdType;
       sash_types?: string;
       layout_json?: string;
+      accessories_json?: string;
       poz_template_id?: number;
       quantity: number;
     }
@@ -187,8 +199,12 @@ export const api = {
       bay_config?: string;
       hinge_side?: string;
       color?: string;
+      unit_type?: UnitType;
+      door_subtype?: DoorSubtype;
+      threshold_type?: ThresholdType;
       sash_types?: string;
       layout_json?: string;
+      accessories_json?: string;
       poz_template_id?: number;
       quantity: number;
     }
@@ -223,6 +239,23 @@ export const api = {
 
   deletePozTemplate: (projectId: number, templateId: number) =>
     request<void>(`/api/projects/${projectId}/poz-templates/${templateId}`, {
+      method: 'DELETE',
+    }),
+
+  addProjectAccessory: (projectId: number, payload: UpsertProjectAccessoryPayload) =>
+    request<ProjectAccessory>(`/api/projects/${projectId}/accessories`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  updateProjectAccessory: (projectId: number, accId: number, payload: UpsertProjectAccessoryPayload) =>
+    request<ProjectAccessory>(`/api/projects/${projectId}/accessories/${accId}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
+
+  deleteProjectAccessory: (projectId: number, accId: number) =>
+    request<void>(`/api/projects/${projectId}/accessories/${accId}`, {
       method: 'DELETE',
     }),
 

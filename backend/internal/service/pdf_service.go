@@ -216,6 +216,30 @@ func (p *PDFService) GenerateProjectPDF(summary domain.ProjectSummary) ([]byte, 
 		)
 	}
 
+	// Accessory Line Items (if any)
+	if len(summary.Pricing.AccessoryItems) > 0 {
+		m.AddRows(
+			row.New(5.5).WithStyle(&props.Cell{BackgroundColor: rowAlt}).Add(
+				col.New(12).Add(text.New("AKSESUAR & EK KALEMLER", props.Text{Top: 1, Left: 1, Size: 7.5, Style: fontstyle.Bold, Color: muted})),
+			),
+		)
+		for i, item := range summary.Pricing.AccessoryItems {
+			bg := white
+			if i%2 == 1 {
+				bg = rowAlt
+			}
+			m.AddRows(
+				row.New(5.8).WithStyle(&props.Cell{BackgroundColor: bg}).Add(
+					col.New(5).Add(text.New(asciiSafe(item.Description), props.Text{Top: 1, Size: 8.2, Color: black})),
+					col.New(2).Add(text.New(formatTR(item.Quantity), props.Text{Top: 1, Size: 8.2, Align: align.Right, Color: black})),
+					col.New(1).Add(text.New(asciiSafe(item.Unit), props.Text{Top: 1, Size: 8.2, Align: align.Center, Color: muted})),
+					col.New(2).Add(text.New(fmt.Sprintf("x  %s TL", formatTR(item.UnitPrice)), props.Text{Top: 1, Size: 8.2, Align: align.Right, Color: black})),
+					col.New(2).Add(text.New(fmt.Sprintf("=  %s TL", formatTR(item.TotalPrice)), props.Text{Top: 1, Size: 8.2, Style: fontstyle.Bold, Align: align.Right, Color: black})),
+				),
+			)
+		}
+	}
+
 	m.AddRows(
 		line.NewRow(0.8),
 		row.New(2),
@@ -278,6 +302,20 @@ func (p *PDFService) GenerateProjectPDF(summary domain.ProjectSummary) ([]byte, 
 			}
 			loc := g.locationText()
 			typ := asciiSafe(g.Rep.Calculation.OpeningTypeLabel)
+			if g.Rep.UnitType == domain.UnitTypeDoor {
+				doorLbl := asciiSafe(domain.UnitTypeLabelTR(g.Rep.UnitType, g.Rep.DoorSubtype))
+				if g.Rep.ThresholdType != "" && g.Rep.ThresholdType != domain.ThresholdFrame {
+					doorLbl += " (" + asciiSafe(domain.ThresholdTypeLabelTR(g.Rep.ThresholdType)) + ")"
+				}
+				typ = doorLbl + " - " + typ
+			}
+			if accs, err := domain.ParseAccessoriesJSON(g.Rep.AccessoriesJSON); err == nil && len(accs) > 0 {
+				accNames := make([]string, 0, len(accs))
+				for _, a := range accs {
+					accNames = append(accNames, asciiSafe(a.Name))
+				}
+				loc = loc + " | Aks: " + strings.Join(accNames, ", ")
+			}
 			lines := maxInt(1, maxInt(wrapLines(loc, 72), wrapLines(typ, 40)))
 			cell := props.Text{Top: 1, Size: 7.5, Color: black}
 			m.AddRows(
@@ -352,6 +390,47 @@ func (p *PDFService) GenerateProjectPDF(summary domain.ProjectSummary) ([]byte, 
 				row.New(5.8).WithStyle(&props.Cell{BackgroundColor: bg}).Add(
 					col.New(4).Add(text.New(asciiSafe(c.ProfileName), props.Text{Top: 0.8, Left: 1, Size: 8, Color: black})),
 					col.New(3).Add(text.New(fmt.Sprintf("%d x %d mm", c.WidthMM, c.HeightMM), props.Text{Top: 0.8, Size: 8, Style: fontstyle.Bold, Color: blue})),
+					col.New(1).Add(text.New(fmt.Sprintf("%d", c.Count), props.Text{Top: 0.8, Size: 8, Style: fontstyle.Bold, Align: align.Center, Color: black})),
+					col.New(2).Add(text.New(formatTR(c.UnitAreaM2), props.Text{Top: 0.8, Size: 8, Align: align.Right, Color: black})),
+					col.New(2).Add(text.New(formatTR(c.TotalAreaM2), props.Text{Top: 0.8, Right: 1, Size: 8, Style: fontstyle.Bold, Align: align.Right, Color: black})),
+				),
+			)
+		}
+	}
+
+	// 8b. Sandwich Panel / Lambri Cutting List (if any PVC doors or panel bays exist)
+	if len(summary.PanelCuttingList) > 0 {
+		m.AddRows(
+			row.New(4),
+			line.NewRow(0.8),
+			row.New(7).Add(
+				col.New(12).Add(
+					text.New("SANDVIC PANEL / LAMBRI KESIM LISTESI (NET EN x BOY x ADET)", props.Text{
+						Top:   1,
+						Size:  9,
+						Style: fontstyle.Bold,
+						Color: black,
+					}),
+				),
+			),
+			row.New(6).WithStyle(&props.Cell{BackgroundColor: rowAlt}).Add(
+				col.New(4).Add(text.New("Profil Serisi", props.Text{Top: 1, Left: 1, Size: 8, Style: fontstyle.Bold, Color: black})),
+				col.New(3).Add(text.New("Net Panel Olcusu (mm)", props.Text{Top: 1, Size: 8, Style: fontstyle.Bold, Color: black})),
+				col.New(1).Add(text.New("Adet", props.Text{Top: 1, Size: 8, Style: fontstyle.Bold, Align: align.Center, Color: black})),
+				col.New(2).Add(text.New("Birim m2", props.Text{Top: 1, Size: 8, Style: fontstyle.Bold, Align: align.Right, Color: black})),
+				col.New(2).Add(text.New("Toplam m2", props.Text{Top: 1, Right: 1, Size: 8, Style: fontstyle.Bold, Align: align.Right, Color: black})),
+			),
+		)
+
+		for i, c := range summary.PanelCuttingList {
+			bg := white
+			if i%2 == 1 {
+				bg = rowAlt
+			}
+			m.AddRows(
+				row.New(5.8).WithStyle(&props.Cell{BackgroundColor: bg}).Add(
+					col.New(4).Add(text.New(asciiSafe(c.ProfileName), props.Text{Top: 0.8, Left: 1, Size: 8, Color: black})),
+					col.New(3).Add(text.New(fmt.Sprintf("%d x %d mm", c.WidthMM, c.HeightMM), props.Text{Top: 0.8, Size: 8, Style: fontstyle.Bold, Color: accent})),
 					col.New(1).Add(text.New(fmt.Sprintf("%d", c.Count), props.Text{Top: 0.8, Size: 8, Style: fontstyle.Bold, Align: align.Center, Color: black})),
 					col.New(2).Add(text.New(formatTR(c.UnitAreaM2), props.Text{Top: 0.8, Size: 8, Align: align.Right, Color: black})),
 					col.New(2).Add(text.New(formatTR(c.TotalAreaM2), props.Text{Top: 0.8, Right: 1, Size: 8, Style: fontstyle.Bold, Align: align.Right, Color: black})),

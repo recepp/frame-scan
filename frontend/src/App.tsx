@@ -7,8 +7,7 @@ import {
   Check,
   ExternalLink,
   LogOut,
-  Box,
-  Layers,
+  ListChecks,
   Shield,
   Home,
   Scissors,
@@ -24,25 +23,22 @@ import {
 } from 'lucide-react';
 import { api, getAuthToken, setAuthToken } from './api/client';
 import type {
+  AccessoryCatalogItem,
   Facade,
+  NewWindowPayload,
   OpeningType,
   Project,
   ProjectStatus,
   ProjectSummary,
   PVCProfile,
   UpsertPozTemplatePayload,
+  UpsertProjectAccessoryPayload,
   User,
   WindowWithCalc,
 } from './types';
-import {
-  DEFAULT_COLOR_CODE,
-  createDraftPozTemplate,
-  payloadFromTemplate,
-  windowLikeFromPozTemplate,
-} from './types';
-import type { FacadeCell } from './types';
-import { FacadeVisualizer } from './components/FacadeVisualizer';
-import { Building3DViewer } from './components/Building3DViewer';
+import type { StarterPresetId } from './utils/layoutEngine';
+import { DEFAULT_COLOR_CODE } from './types';
+import { ProjectListPanel } from './components/ProjectListPanel';
 import { WindowDetailPanel } from './components/WindowDetailPanel';
 import { WindowFormModal } from './components/WindowFormModal';
 import { PozStudio } from './components/PozStudio';
@@ -69,7 +65,7 @@ const PROJECT_TABS: {
   shortLabel: string;
   icon: React.FC<{ className?: string }>;
 }[] = [
-  { id: 'design', label: 'Cephe & 3D Model', shortLabel: 'Cephe & 3D', icon: Layers },
+  { id: 'design', label: 'Doğrama & Aksesuar Listesi', shortLabel: 'Liste', icon: ListChecks },
   { id: 'cutting', label: 'Cam Kesim & Pozlar', shortLabel: 'Kesim & Poz', icon: Scissors },
   { id: 'pricing', label: 'Fiyat & Teklif', shortLabel: 'Teklif', icon: DollarSign },
   { id: 'delivery', label: 'Paylaşım & Teslim', shortLabel: 'Teslim', icon: Send },
@@ -82,37 +78,28 @@ const fmtTL = (v: number) =>
   }).format(v);
 
 const VALID_TABS: ProjectTab[] = ['design', 'cutting', 'pricing', 'delivery'];
-const VALID_FACADES: Facade[] = ['Güney', 'Kuzey', 'Doğu', 'Batı'];
 
 function parseInitialNav(params: URLSearchParams): {
   view: AppView;
   projectId: number | null;
   tab: ProjectTab;
-  facade: Facade;
-  viewMode: '2d' | '3d';
 } {
   const rawView = params.get('view');
   const rawProject = params.get('project');
   const rawTab = params.get('tab');
-  const rawFacade = params.get('facade');
-  const rawMode = params.get('mode');
 
   const tab: ProjectTab = VALID_TABS.includes(rawTab as ProjectTab)
     ? (rawTab as ProjectTab)
     : 'design';
-  const facade: Facade = VALID_FACADES.includes(rawFacade as Facade)
-    ? (rawFacade as Facade)
-    : 'Güney';
-  const viewMode: '2d' | '3d' = rawMode === '3d' ? '3d' : '2d';
 
   const parsedId = rawProject ? Number(rawProject) : NaN;
   if (Number.isInteger(parsedId) && parsedId > 0) {
-    return { view: 'project', projectId: parsedId, tab, facade, viewMode };
+    return { view: 'project', projectId: parsedId, tab };
   }
   if (rawView === 'admin') {
-    return { view: 'admin', projectId: null, tab, facade, viewMode };
+    return { view: 'admin', projectId: null, tab };
   }
-  return { view: 'home', projectId: null, tab, facade, viewMode };
+  return { view: 'home', projectId: null, tab };
 }
 
 const WorkspacePage: React.FC = () => {
@@ -124,6 +111,7 @@ const WorkspacePage: React.FC = () => {
   const [authChecked, setAuthChecked] = useState(false);
 
   const [profiles, setProfiles] = useState<PVCProfile[]>([]);
+  const [accessoryCatalog, setAccessoryCatalog] = useState<AccessoryCatalogItem[]>([]);
   const [projects, setProjects] = useState<Project[]>([]);
 
   // Navigation flow state: Home Dashboard -> Project (with 4 workflow tabs) | Admin
@@ -133,24 +121,13 @@ const WorkspacePage: React.FC = () => {
 
   const [summary, setSummary] = useState<ProjectSummary | null>(null);
   const loadedProjectIdRef = useRef<number | null>(null);
-  const [activeFacade, setActiveFacade] = useState<Facade>(initialNav.facade);
-  const [viewMode, setViewMode] = useState<'3d' | '2d'>(initialNav.viewMode);
   const [selectedWindow, setSelectedWindow] = useState<WindowWithCalc | null>(null);
 
   const [showNewProjectModal, setShowNewProjectModal] = useState(false);
   const [showWindowModal, setShowWindowModal] = useState(false);
   const [showPozStudio, setShowPozStudio] = useState(false);
   const [editingTemplateId, setEditingTemplateId] = useState<number | null>(null);
-  const [draftTemplatesByProject, setDraftTemplatesByProject] = useState<
-    Record<number, WindowWithCalc[]>
-  >(() => {
-    try {
-      const raw = localStorage.getItem('framescan_draft_pozs');
-      return raw ? (JSON.parse(raw) as Record<number, WindowWithCalc[]>) : {};
-    } catch {
-      return {};
-    }
-  });
+  const [studioInitialPreset, setStudioInitialPreset] = useState<StarterPresetId | null>(null);
   const [shareUrl, setShareUrl] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [statusBusy, setStatusBusy] = useState(false);
@@ -182,12 +159,14 @@ const WorkspacePage: React.FC = () => {
   const loadInitial = useCallback(async () => {
     if (!user) return;
     try {
-      const [profs, projs] = await Promise.all([
+      const [profs, projs, accCat] = await Promise.all([
         api.listProfiles(),
         api.listProjects(),
+        api.listAccessoryCatalog().catch(() => [] as AccessoryCatalogItem[]),
       ]);
       setProfiles(profs);
       setProjects(projs);
+      setAccessoryCatalog(accCat);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Veriler yüklenemedi');
     }
@@ -245,17 +224,13 @@ const WorkspacePage: React.FC = () => {
     if (view === 'project' && activeProjectId !== null) {
       next.set('project', String(activeProjectId));
       next.set('tab', projectTab);
-      if (projectTab === 'design') {
-        if (viewMode === '3d') next.set('mode', '3d');
-        if (activeFacade !== 'Güney') next.set('facade', activeFacade);
-      }
     } else if (view === 'admin') {
       next.set('view', 'admin');
     }
     if (next.toString() !== searchParams.toString()) {
       setSearchParams(next, { replace: true });
     }
-  }, [view, activeProjectId, projectTab, viewMode, activeFacade, searchParams, setSearchParams]);
+  }, [view, activeProjectId, projectTab, searchParams, setSearchParams]);
 
   const openProject = (projectId: number, tab: ProjectTab = 'design') => {
     setActiveProjectId(projectId);
@@ -331,22 +306,6 @@ const WorkspacePage: React.FC = () => {
     }
   };
 
-  const updateDraftTemplates = useCallback(
-    (projectId: number, updater: (prev: WindowWithCalc[]) => WindowWithCalc[]) => {
-      setDraftTemplatesByProject((all) => {
-        const nextList = updater(all[projectId] ?? []);
-        const nextAll = { ...all, [projectId]: nextList };
-        try {
-          localStorage.setItem('framescan_draft_pozs', JSON.stringify(nextAll));
-        } catch {
-          // ignore storage quota errors
-        }
-        return nextAll;
-      });
-    },
-    []
-  );
-
   const handleAddWindow = async (payload: {
     label: string;
     floor: number;
@@ -365,21 +324,9 @@ const WorkspacePage: React.FC = () => {
     quantity: number;
   }) => {
     if (!activeProjectId) return;
-    const prof = profiles.find((p) => p.id === payload.profile_id);
-    const draft = createDraftPozTemplate(activeProjectId, payload, prof);
-    updateDraftTemplates(activeProjectId, (prev) => [
-      ...prev.filter((t) => t.label !== draft.label),
-      draft,
-    ]);
-  };
-
-  const handlePlaceWindow = async (template: WindowWithCalc, cell: FacadeCell) => {
-    if (!activeProjectId) throw new Error('Proje seçilmedi');
-    const created = await api.addWindow(activeProjectId, payloadFromTemplate(template, cell));
-    updateDraftTemplates(activeProjectId, (prev) => prev.filter((t) => t.label !== template.label));
+    const created = await api.addWindow(activeProjectId, payload);
     await loadProjectSummary(activeProjectId);
     setSelectedWindow(created);
-    return created;
   };
 
   const handleDeleteWindow = async (windowId: number) => {
@@ -388,19 +335,29 @@ const WorkspacePage: React.FC = () => {
     await loadProjectSummary(activeProjectId);
   };
 
-  const handleBulkDeleteWindows = async (windowIds: number[]) => {
-    if (!activeProjectId || windowIds.length === 0) return;
-    const ok = await confirm({
-      title: `${windowIds.length} pencere silinsin mi?`,
-      message: `Seçilen ${windowIds.length} pencere projeden kalıcı olarak silinecek.`,
-      confirmText: `${windowIds.length} Pencereyi Sil`,
-      danger: true,
-    });
-    if (!ok) return;
-    await api.bulkDeleteWindows(activeProjectId, windowIds);
-    if (selectedWindow && windowIds.includes(selectedWindow.id)) {
-      setSelectedWindow(null);
-    }
+  const handleQuickAddWindowOrDoor = async (payload: NewWindowPayload) => {
+    if (!activeProjectId) return;
+    const created = await api.addWindow(activeProjectId, payload);
+    await loadProjectSummary(activeProjectId);
+    setSelectedWindow(created);
+  };
+
+  const handleUpdateWindow = async (windowId: number, payload: NewWindowPayload) => {
+    if (!activeProjectId) return;
+    const updated = await api.updateWindow(activeProjectId, windowId, payload);
+    await loadProjectSummary(activeProjectId);
+    setSelectedWindow(updated);
+  };
+
+  const handleAddProjectAccessory = async (payload: UpsertProjectAccessoryPayload) => {
+    if (!activeProjectId) return;
+    await api.addProjectAccessory(activeProjectId, payload);
+    await loadProjectSummary(activeProjectId);
+  };
+
+  const handleDeleteProjectAccessory = async (accId: number) => {
+    if (!activeProjectId) return;
+    await api.deleteProjectAccessory(activeProjectId, accId);
     await loadProjectSummary(activeProjectId);
   };
 
@@ -432,6 +389,7 @@ const WorkspacePage: React.FC = () => {
 
   const handleUpdatePricing = async (payload: {
     glass_price_per_m2: number;
+    panel_price_per_m2?: number;
     profile_price_per_mtul: number;
     vat_rate: number;
   }) => {
@@ -479,20 +437,8 @@ const WorkspacePage: React.FC = () => {
     return <LoginView onAuthenticated={(u) => setUser(u)} />;
   }
 
-  const dbPozTemplates = (summary?.poz_templates ?? []).map(windowLikeFromPozTemplate);
-  const placedLabels = new Set([
-    ...(summary?.windows ?? []).map((w) => w.label),
-    ...dbPozTemplates.map((t) => t.label),
-  ]);
-  const draftTemplates = [
-    ...dbPozTemplates,
-    ...(activeProjectId ? draftTemplatesByProject[activeProjectId] ?? [] : []).filter(
-      (t) => !placedLabels.has(t.label)
-    ),
-  ];
-
   const nextWindowLabel = (() => {
-    const maxNo = [...(summary?.windows ?? []), ...draftTemplates].reduce((max, w) => {
+    const maxNo = [...(summary?.windows ?? []), ...(summary?.poz_templates ?? [])].reduce((max, w) => {
       const m = /^P-(\d+)$/i.exec(w.label.trim());
       return m ? Math.max(max, Number(m[1])) : max;
     }, 0);
@@ -665,6 +611,16 @@ const WorkspacePage: React.FC = () => {
                       <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-inset border border-line text-[11px] font-mono text-fg-muted">
                         {summary.project.floor_count} Kat
                       </span>
+                      {(() => {
+                        const projProf =
+                          profiles.find((p) => p.id === summary.project.default_profile_id) ??
+                          profiles[0];
+                        return projProf ? (
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-accent-soft border border-accent/20 text-[11px] font-semibold text-accent">
+                            {projProf.brand} {projProf.model}
+                          </span>
+                        ) : null;
+                      })()}
                     </div>
                   </div>
                 </div>
@@ -699,81 +655,32 @@ const WorkspacePage: React.FC = () => {
                 })}
               </nav>
 
-              {/* TAB 1: CEPHE & 3D MODEL */}
+              {/* TAB 1: DOĞRAMA & AKSESUAR LİSTESİ */}
               {projectTab === 'design' && (
                 <section className="space-y-4">
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div className="w-full sm:w-auto grid grid-cols-2 sm:inline-flex items-center gap-1 bg-surface border border-line p-1 rounded-xl shadow-2xs">
-                      {([
-                        { mode: '2d', icon: Layers, text: '2D Teknik Cephe', shortText: '2D Cephe' },
-                        { mode: '3d', icon: Box, text: '3D Bina Önizleme', shortText: '3D Bina' },
-                      ] as const).map(({ mode, icon: Icon, text, shortText }) => (
-                        <button
-                          key={mode}
-                          type="button"
-                          onClick={() => setViewMode(mode)}
-                          className={`px-2.5 sm:px-3.5 h-8 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer transition-all whitespace-nowrap ${
-                            viewMode === mode
-                              ? 'bg-primary text-primary-fg shadow-xs'
-                              : 'text-fg-muted hover:text-fg hover:bg-hover'
-                          }`}
-                        >
-                          <Icon className="w-3.5 h-3.5 shrink-0" />
-                          <span className="hidden sm:inline">{text}</span>
-                          <span className="sm:hidden">{shortText}</span>
-                        </button>
-                      ))}
-                    </div>
-
-                    <div className="text-xs text-fg-subtle hidden sm:flex items-center gap-2">
-                      <span>Aktif cephe:</span>
-                      <span className="font-semibold text-fg">{activeFacade}</span>
-                    </div>
-                  </div>
-
                   <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-start">
                     <div className="xl:col-span-8 min-w-0">
-                      {viewMode === '3d' ? (
-                        <Building3DViewer
-                          floorCount={summary.project.floor_count}
-                          windows={summary.windows}
-                          selectedWindowId={selectedWindow?.id ?? null}
-                          onSelectWindow={(w) => {
-                            setActiveFacade(w.facade);
-                            setSelectedWindow(w);
-                          }}
-                          onAddWindow={() => {
-                            setEditingTemplateId(null);
-                            setShowPozStudio(true);
-                          }}
-                        />
-                      ) : (
-                        <FacadeVisualizer
-                          floorCount={summary.project.floor_count}
-                          windows={summary.windows}
-                          extraTemplates={draftTemplates}
-                          activeFacade={activeFacade}
-                          onFacadeChange={setActiveFacade}
-                          selectedWindowId={selectedWindow?.id ?? null}
-                          onSelectWindow={(w) => setSelectedWindow(w)}
-                          onAddWindow={() => {
-                            setEditingTemplateId(null);
-                            setShowPozStudio(true);
-                          }}
-                          onEditPoz={(tpl) => {
-                            const found = (summary.poz_templates ?? []).find(
-                              (t) => t.id === tpl.poz_template_id || t.label === tpl.label
-                            );
-                            if (found) {
-                              setEditingTemplateId(found.id);
-                            }
-                            setShowPozStudio(true);
-                          }}
-                          onPlaceWindow={handlePlaceWindow}
-                          onUndoPlace={handleDeleteWindow}
-                          onBulkDeleteWindows={handleBulkDeleteWindows}
-                        />
-                      )}
+                      <ProjectListPanel
+                        summary={summary}
+                        profiles={profiles}
+                        accessoryCatalog={accessoryCatalog}
+                        selectedWindowId={selectedWindow?.id ?? null}
+                        onSelectWindow={(w) => setSelectedWindow(w)}
+                        onOpenPozStudio={(preset) => {
+                          setEditingTemplateId(null);
+                          setStudioInitialPreset(
+                            preset === 'wc_door' || preset === 'bathroom_door' || preset === 'balcony_door'
+                              ? preset
+                              : 'double'
+                          );
+                          setShowPozStudio(true);
+                        }}
+                        onQuickAddWindowOrDoor={handleQuickAddWindowOrDoor}
+                        onUpdateWindow={handleUpdateWindow}
+                        onDeleteWindow={handleDeleteWindow}
+                        onAddProjectAccessory={handleAddProjectAccessory}
+                        onDeleteProjectAccessory={handleDeleteProjectAccessory}
+                      />
                     </div>
 
                     <div className="xl:col-span-4 min-w-0">
@@ -805,10 +712,7 @@ const WorkspacePage: React.FC = () => {
                   <GlassSummaryTable
                     summary={summary}
                     selectedWindowId={selectedWindow?.id ?? null}
-                    onSelectWindow={(w) => {
-                      setActiveFacade(w.facade);
-                      setSelectedWindow(w);
-                    }}
+                    onSelectWindow={(w) => setSelectedWindow(w)}
                   />
                 </section>
               )}
@@ -888,9 +792,9 @@ const WorkspacePage: React.FC = () => {
                           <h3 className="text-sm font-semibold text-fg">Canlı Müşteri Rapor Linki</h3>
                           <p className="text-xs text-fg-muted mt-0.5">
                             <span className="hidden sm:inline">
-                              Giriş gerektirmeyen salt-okunur 3D önizleme, cam ölçüleri ve teklif görünümü
+                              Giriş gerektirmeyen salt-okunur doğrama listesi, cam/panel ölçüleri ve teklif görünümü
                             </span>
-                            <span className="sm:hidden">Girişsiz 3D ve teklif paylaşımı</span>
+                            <span className="sm:hidden">Girişsiz liste ve teklif paylaşımı</span>
                           </p>
                         </div>
                       </div>
@@ -1000,6 +904,7 @@ const WorkspacePage: React.FC = () => {
 
       {showNewProjectModal && (
         <NewProjectModal
+          profiles={profiles}
           onClose={() => setShowNewProjectModal(false)}
           onCreate={handleCreateProject}
         />
@@ -1008,7 +913,7 @@ const WorkspacePage: React.FC = () => {
       {showWindowModal && summary && (
         <WindowFormModal
           profiles={profiles}
-          defaultFacade={activeFacade}
+          defaultFacade="Güney"
           nextLabel={nextWindowLabel}
           defaultProfileId={summary.project.default_profile_id ?? null}
           defaultColor={summary.project.default_color || DEFAULT_COLOR_CODE}
@@ -1057,16 +962,21 @@ const WorkspacePage: React.FC = () => {
             <PozStudio
               profiles={profiles}
               pozTemplates={summary.poz_templates ?? []}
+              accessoryCatalog={accessoryCatalog}
+              floorCount={summary.project.floor_count}
               defaultProfileId={summary.project.default_profile_id}
               defaultColor={summary.project.default_color}
               nextLabel={nextWindowLabel}
               initialEditTemplateId={editingTemplateId}
+              initialPreset={studioInitialPreset}
               onClearInitialEdit={() => setEditingTemplateId(null)}
               onSaveTemplate={handleSavePozTemplate}
+              onAddDirectToList={handleQuickAddWindowOrDoor}
               onDeleteTemplate={handleDeletePozTemplate}
               onGoToFacade={() => {
                 setShowPozStudio(false);
                 setEditingTemplateId(null);
+                setStudioInitialPreset(null);
                 setProjectTab('design');
               }}
             />

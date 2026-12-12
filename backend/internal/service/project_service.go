@@ -66,6 +66,7 @@ type CreateProjectInput struct {
 	Address             string   `json:"address"`
 	FloorCount          int      `json:"floor_count"`
 	GlassPricePerM2     *float64 `json:"glass_price_per_m2"`
+	PanelPricePerM2     *float64 `json:"panel_price_per_m2"`
 	ProfilePricePerMtul *float64 `json:"profile_price_per_mtul"`
 	VATRate             *float64 `json:"vat_rate"`
 	Notes               string   `json:"notes"`
@@ -86,9 +87,10 @@ type UpdateProjectDefaultsInput struct {
 }
 
 type UpdateProjectPricingInput struct {
-	GlassPricePerM2     float64 `json:"glass_price_per_m2"`
-	ProfilePricePerMtul float64 `json:"profile_price_per_mtul"`
-	VATRate             float64 `json:"vat_rate"`
+	GlassPricePerM2     float64  `json:"glass_price_per_m2"`
+	PanelPricePerM2     *float64 `json:"panel_price_per_m2,omitempty"`
+	ProfilePricePerMtul float64  `json:"profile_price_per_mtul"`
+	VATRate             float64  `json:"vat_rate"`
 }
 
 func (s *ProjectService) CreateProject(ownerID uint, in CreateProjectInput) (domain.Project, error) {
@@ -107,6 +109,10 @@ func (s *ProjectService) CreateProject(ownerID uint, in CreateProjectInput) (dom
 	glassPrice := 1200.0
 	if in.GlassPricePerM2 != nil && *in.GlassPricePerM2 >= 0 {
 		glassPrice = *in.GlassPricePerM2
+	}
+	panelPrice := 650.0
+	if in.PanelPricePerM2 != nil && *in.PanelPricePerM2 >= 0 {
+		panelPrice = *in.PanelPricePerM2
 	}
 	profilePrice := 550.0
 	if in.ProfilePricePerMtul != nil && *in.ProfilePricePerMtul >= 0 {
@@ -138,6 +144,7 @@ func (s *ProjectService) CreateProject(ownerID uint, in CreateProjectInput) (dom
 		Address:             strings.TrimSpace(in.Address),
 		FloorCount:          floors,
 		GlassPricePerM2:     glassPrice,
+		PanelPricePerM2:     panelPrice,
 		ProfilePricePerMtul: profilePrice,
 		VATRate:             vatRate,
 		Notes:               strings.TrimSpace(in.Notes),
@@ -165,11 +172,16 @@ func (s *ProjectService) UpdateProjectPricing(id, userID uint, isAdmin bool, in 
 	if err := s.checkAccess(project, userID, isAdmin); err != nil {
 		return domain.Project{}, err
 	}
-	if err := s.store.DB.Model(&project).Updates(map[string]any{
+	updates := map[string]any{
 		"glass_price_per_m2":     in.GlassPricePerM2,
 		"profile_price_per_mtul": in.ProfilePricePerMtul,
 		"vat_rate":               in.VATRate,
-	}).Error; err != nil {
+	}
+	if in.PanelPricePerM2 != nil && *in.PanelPricePerM2 >= 0 {
+		updates["panel_price_per_m2"] = *in.PanelPricePerM2
+		project.PanelPricePerM2 = *in.PanelPricePerM2
+	}
+	if err := s.store.DB.Model(&project).Updates(updates).Error; err != nil {
 		return domain.Project{}, err
 	}
 	project.GlassPricePerM2 = in.GlassPricePerM2
@@ -277,8 +289,12 @@ type UpsertWindowInput struct {
 	BayConfig       string             `json:"bay_config"`
 	HingeSide       string             `json:"hinge_side"`
 	Color           string             `json:"color"`
+	UnitType        string             `json:"unit_type"`
+	DoorSubtype     string             `json:"door_subtype"`
+	ThresholdType   string             `json:"threshold_type"`
 	SashTypes       string             `json:"sash_types"`
 	LayoutJSON      string             `json:"layout_json"`
+	AccessoriesJSON string             `json:"accessories_json"`
 	PozTemplateID   *uint              `json:"poz_template_id,omitempty"`
 	Quantity        int                `json:"quantity"`
 }
@@ -294,9 +310,54 @@ type UpsertPozTemplateInput struct {
 	BayConfig       string             `json:"bay_config"`
 	HingeSide       string             `json:"hinge_side"`
 	Color           string             `json:"color"`
+	UnitType        string             `json:"unit_type"`
+	DoorSubtype     string             `json:"door_subtype"`
+	ThresholdType   string             `json:"threshold_type"`
 	SashTypes       string             `json:"sash_types"`
 	LayoutJSON      string             `json:"layout_json"`
+	AccessoriesJSON string             `json:"accessories_json"`
 	SyncWindows     bool               `json:"sync_windows"`
+}
+
+type UpsertProjectAccessoryInput struct {
+	Code      string  `json:"code"`
+	Name      string  `json:"name"`
+	Category  string  `json:"category"`
+	Unit      string  `json:"unit"`
+	Quantity  float64 `json:"quantity"`
+	UnitPrice float64 `json:"unit_price"`
+	Notes     string  `json:"notes"`
+}
+
+func normalizeUnitFields(unitType, doorSubtype, thresholdType, accessoriesJSON string) (string, string, string, string, error) {
+	ut := strings.TrimSpace(unitType)
+	if ut == "" {
+		ut = domain.UnitTypeWindow
+	}
+	if !domain.ValidUnitType(ut) {
+		return "", "", "", "", fmt.Errorf("%w: geçersiz ürün türü (%s)", ErrBadRequest, ut)
+	}
+	ds := strings.TrimSpace(doorSubtype)
+	if !domain.ValidDoorSubtype(ds) {
+		return "", "", "", "", fmt.Errorf("%w: geçersiz kapı tipi (%s)", ErrBadRequest, ds)
+	}
+	if ut != domain.UnitTypeDoor {
+		ds = ""
+	}
+	tt := strings.TrimSpace(thresholdType)
+	if tt == "" {
+		tt = domain.ThresholdFrame
+	}
+	if !domain.ValidThresholdType(tt) {
+		return "", "", "", "", fmt.Errorf("%w: geçersiz eşik tipi (%s)", ErrBadRequest, tt)
+	}
+	accRaw := strings.TrimSpace(accessoriesJSON)
+	if accRaw != "" {
+		if _, err := domain.ParseAccessoriesJSON(accRaw); err != nil {
+			return "", "", "", "", fmt.Errorf("%w: %v", ErrBadRequest, err)
+		}
+	}
+	return ut, ds, tt, accRaw, nil
 }
 
 func (s *ProjectService) AddWindow(projectID, userID uint, isAdmin bool, in UpsertWindowInput) (domain.WindowWithCalc, error) {
@@ -311,6 +372,9 @@ func (s *ProjectService) AddWindow(projectID, userID uint, isAdmin bool, in Upse
 		return domain.WindowWithCalc{}, err
 	}
 
+	if project.DefaultProfileID != nil && *project.DefaultProfileID > 0 {
+		in.ProfileID = *project.DefaultProfileID
+	}
 	var profile domain.PVCProfile
 	if err := s.store.DB.First(&profile, in.ProfileID).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -353,11 +417,19 @@ func (s *ProjectService) AddWindow(projectID, userID uint, isAdmin bool, in Upse
 			}
 		}
 	}
+	unitType, doorSubtype, thresholdType, accessoriesJSON, err := normalizeUnitFields(in.UnitType, in.DoorSubtype, in.ThresholdType, in.AccessoriesJSON)
+	if err != nil {
+		return domain.WindowWithCalc{}, err
+	}
 	label := strings.TrimSpace(in.Label)
 	if label == "" {
 		var count int64
 		s.store.DB.Model(&domain.Window{}).Where("project_id = ?", projectID).Count(&count)
-		label = fmt.Sprintf("P-%02d", count+1)
+		prefix := "P"
+		if unitType == domain.UnitTypeDoor {
+			prefix = "K"
+		}
+		label = fmt.Sprintf("%s-%02d", prefix, count+1)
 	}
 
 	win := domain.Window{
@@ -375,8 +447,12 @@ func (s *ProjectService) AddWindow(projectID, userID uint, isAdmin bool, in Upse
 		BayConfig:       strings.TrimSpace(in.BayConfig),
 		HingeSide:       in.HingeSide,
 		Color:           in.Color,
+		UnitType:        unitType,
+		DoorSubtype:     doorSubtype,
+		ThresholdType:   thresholdType,
 		SashTypes:       in.SashTypes,
 		LayoutJSON:      strings.TrimSpace(in.LayoutJSON),
+		AccessoriesJSON: accessoriesJSON,
 		PozTemplateID:   in.PozTemplateID,
 		Quantity:        in.Quantity,
 	}
@@ -414,6 +490,9 @@ func (s *ProjectService) UpdateWindow(projectID, windowID, userID uint, isAdmin 
 		return domain.WindowWithCalc{}, err
 	}
 
+	if project.DefaultProfileID != nil && *project.DefaultProfileID > 0 {
+		in.ProfileID = *project.DefaultProfileID
+	}
 	var profile domain.PVCProfile
 	if err := s.store.DB.First(&profile, in.ProfileID).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -443,6 +522,10 @@ func (s *ProjectService) UpdateWindow(projectID, windowID, userID uint, isAdmin 
 	if !domain.ValidColor(in.Color) {
 		return domain.WindowWithCalc{}, fmt.Errorf("%w: geçersiz profil rengi (%s)", ErrBadRequest, in.Color)
 	}
+	unitType, doorSubtype, thresholdType, accessoriesJSON, err := normalizeUnitFields(in.UnitType, in.DoorSubtype, in.ThresholdType, in.AccessoriesJSON)
+	if err != nil {
+		return domain.WindowWithCalc{}, err
+	}
 	label := strings.TrimSpace(in.Label)
 	if label == "" {
 		label = existing.Label
@@ -461,8 +544,12 @@ func (s *ProjectService) UpdateWindow(projectID, windowID, userID uint, isAdmin 
 	existing.BayConfig = strings.TrimSpace(in.BayConfig)
 	existing.HingeSide = in.HingeSide
 	existing.Color = in.Color
+	existing.UnitType = unitType
+	existing.DoorSubtype = doorSubtype
+	existing.ThresholdType = thresholdType
 	existing.SashTypes = strings.TrimSpace(in.SashTypes)
 	existing.LayoutJSON = strings.TrimSpace(in.LayoutJSON)
+	existing.AccessoriesJSON = accessoriesJSON
 	if in.PozTemplateID != nil {
 		existing.PozTemplateID = in.PozTemplateID
 	}
@@ -491,6 +578,9 @@ func (s *ProjectService) CreatePozTemplate(projectID, userID uint, isAdmin bool,
 		return domain.PozTemplateWithCalc{}, err
 	}
 
+	if project.DefaultProfileID != nil && *project.DefaultProfileID > 0 {
+		in.ProfileID = *project.DefaultProfileID
+	}
 	var profile domain.PVCProfile
 	if err := s.store.DB.First(&profile, in.ProfileID).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -517,11 +607,19 @@ func (s *ProjectService) CreatePozTemplate(projectID, userID uint, isAdmin bool,
 	if in.OpeningType == "" {
 		in.OpeningType = domain.OpeningCustomLayout
 	}
+	unitType, doorSubtype, thresholdType, accessoriesJSON, err := normalizeUnitFields(in.UnitType, in.DoorSubtype, in.ThresholdType, in.AccessoriesJSON)
+	if err != nil {
+		return domain.PozTemplateWithCalc{}, err
+	}
 	label := strings.TrimSpace(in.Label)
 	if label == "" {
 		var count int64
 		s.store.DB.Model(&domain.PozTemplate{}).Where("project_id = ?", projectID).Count(&count)
-		label = fmt.Sprintf("P-%02d", count+1)
+		prefix := "P"
+		if unitType == domain.UnitTypeDoor {
+			prefix = "K"
+		}
+		label = fmt.Sprintf("%s-%02d", prefix, count+1)
 	}
 
 	tpl := domain.PozTemplate{
@@ -537,7 +635,11 @@ func (s *ProjectService) CreatePozTemplate(projectID, userID uint, isAdmin bool,
 		HingeSide:       in.HingeSide,
 		SashTypes:       strings.TrimSpace(in.SashTypes),
 		Color:           in.Color,
+		UnitType:        unitType,
+		DoorSubtype:     doorSubtype,
+		ThresholdType:   thresholdType,
 		LayoutJSON:      strings.TrimSpace(in.LayoutJSON),
+		AccessoriesJSON: accessoriesJSON,
 	}
 
 	calc, err := domain.CalculateWindowGlassWithConfig(windowFromPozTemplate(tpl), profile)
@@ -572,6 +674,9 @@ func (s *ProjectService) UpdatePozTemplate(projectID, templateID, userID uint, i
 	}
 	oldLabel := tpl.Label
 
+	if project.DefaultProfileID != nil && *project.DefaultProfileID > 0 {
+		in.ProfileID = *project.DefaultProfileID
+	}
 	var profile domain.PVCProfile
 	if err := s.store.DB.First(&profile, in.ProfileID).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -595,6 +700,10 @@ func (s *ProjectService) UpdatePozTemplate(projectID, templateID, userID uint, i
 	if in.HingeSide == "" {
 		in.HingeSide = "left"
 	}
+	unitType, doorSubtype, thresholdType, accessoriesJSON, err := normalizeUnitFields(in.UnitType, in.DoorSubtype, in.ThresholdType, in.AccessoriesJSON)
+	if err != nil {
+		return domain.PozTemplateWithCalc{}, err
+	}
 	label := strings.TrimSpace(in.Label)
 	if label == "" {
 		label = tpl.Label
@@ -611,7 +720,11 @@ func (s *ProjectService) UpdatePozTemplate(projectID, templateID, userID uint, i
 	tpl.HingeSide = in.HingeSide
 	tpl.SashTypes = strings.TrimSpace(in.SashTypes)
 	tpl.Color = in.Color
+	tpl.UnitType = unitType
+	tpl.DoorSubtype = doorSubtype
+	tpl.ThresholdType = thresholdType
 	tpl.LayoutJSON = strings.TrimSpace(in.LayoutJSON)
+	tpl.AccessoriesJSON = accessoriesJSON
 
 	calc, err := domain.CalculateWindowGlassWithConfig(windowFromPozTemplate(tpl), profile)
 	if err != nil {
@@ -634,7 +747,11 @@ func (s *ProjectService) UpdatePozTemplate(projectID, templateID, userID uint, i
 			"hinge_side":        tpl.HingeSide,
 			"sash_types":        tpl.SashTypes,
 			"color":             tpl.Color,
+			"unit_type":         tpl.UnitType,
+			"door_subtype":      tpl.DoorSubtype,
+			"threshold_type":    tpl.ThresholdType,
 			"layout_json":       tpl.LayoutJSON,
+			"accessories_json":  tpl.AccessoriesJSON,
 			"poz_template_id":   tpl.ID,
 		}
 		if err := s.store.DB.Model(&domain.Window{}).
@@ -689,9 +806,133 @@ func windowFromPozTemplate(t domain.PozTemplate) domain.Window {
 		HingeSide:       t.HingeSide,
 		SashTypes:       t.SashTypes,
 		Color:           t.Color,
+		UnitType:        t.UnitType,
+		DoorSubtype:     t.DoorSubtype,
+		ThresholdType:   t.ThresholdType,
 		LayoutJSON:      t.LayoutJSON,
+		AccessoriesJSON: t.AccessoriesJSON,
 		Quantity:        1,
 	}
+}
+
+func (s *ProjectService) AddProjectAccessory(projectID, userID uint, isAdmin bool, in UpsertProjectAccessoryInput) (domain.ProjectAccessory, error) {
+	var project domain.Project
+	if err := s.store.DB.First(&project, projectID).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return domain.ProjectAccessory{}, ErrNotFound
+		}
+		return domain.ProjectAccessory{}, err
+	}
+	if err := s.checkAccess(project, userID, isAdmin); err != nil {
+		return domain.ProjectAccessory{}, err
+	}
+	name := strings.TrimSpace(in.Name)
+	if name == "" {
+		return domain.ProjectAccessory{}, fmt.Errorf("%w: aksesuar adı zorunludur", ErrBadRequest)
+	}
+	unit := strings.TrimSpace(in.Unit)
+	if !domain.ValidAccessoryUnit(unit) {
+		unit = "adet"
+	}
+	qty := in.Quantity
+	if qty <= 0 {
+		qty = 1
+	}
+	if in.UnitPrice < 0 {
+		return domain.ProjectAccessory{}, fmt.Errorf("%w: birim fiyat negatif olamaz", ErrBadRequest)
+	}
+	cat := strings.TrimSpace(in.Category)
+	if cat == "" {
+		cat = "diger"
+	}
+	code := strings.TrimSpace(in.Code)
+	if code == "" {
+		code = "custom"
+	}
+	acc := domain.ProjectAccessory{
+		ProjectID: projectID,
+		Code:      code,
+		Name:      name,
+		Category:  cat,
+		Unit:      unit,
+		Quantity:  qty,
+		UnitPrice: in.UnitPrice,
+		Notes:     strings.TrimSpace(in.Notes),
+	}
+	if err := s.store.DB.Create(&acc).Error; err != nil {
+		return domain.ProjectAccessory{}, err
+	}
+	return acc, nil
+}
+
+func (s *ProjectService) UpdateProjectAccessory(projectID, accID, userID uint, isAdmin bool, in UpsertProjectAccessoryInput) (domain.ProjectAccessory, error) {
+	var project domain.Project
+	if err := s.store.DB.First(&project, projectID).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return domain.ProjectAccessory{}, ErrNotFound
+		}
+		return domain.ProjectAccessory{}, err
+	}
+	if err := s.checkAccess(project, userID, isAdmin); err != nil {
+		return domain.ProjectAccessory{}, err
+	}
+	var acc domain.ProjectAccessory
+	if err := s.store.DB.Where("id = ? AND project_id = ?", accID, projectID).First(&acc).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return domain.ProjectAccessory{}, ErrNotFound
+		}
+		return domain.ProjectAccessory{}, err
+	}
+	name := strings.TrimSpace(in.Name)
+	if name == "" {
+		return domain.ProjectAccessory{}, fmt.Errorf("%w: aksesuar adı zorunludur", ErrBadRequest)
+	}
+	unit := strings.TrimSpace(in.Unit)
+	if !domain.ValidAccessoryUnit(unit) {
+		unit = "adet"
+	}
+	if in.Quantity <= 0 {
+		return domain.ProjectAccessory{}, fmt.Errorf("%w: miktar pozitif olmalıdır", ErrBadRequest)
+	}
+	if in.UnitPrice < 0 {
+		return domain.ProjectAccessory{}, fmt.Errorf("%w: birim fiyat negatif olamaz", ErrBadRequest)
+	}
+	acc.Name = name
+	if c := strings.TrimSpace(in.Category); c != "" {
+		acc.Category = c
+	}
+	if c := strings.TrimSpace(in.Code); c != "" {
+		acc.Code = c
+	}
+	acc.Unit = unit
+	acc.Quantity = in.Quantity
+	acc.UnitPrice = in.UnitPrice
+	acc.Notes = strings.TrimSpace(in.Notes)
+	if err := s.store.DB.Save(&acc).Error; err != nil {
+		return domain.ProjectAccessory{}, err
+	}
+	return acc, nil
+}
+
+func (s *ProjectService) DeleteProjectAccessory(projectID, accID, userID uint, isAdmin bool) error {
+	var project domain.Project
+	if err := s.store.DB.First(&project, projectID).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return ErrNotFound
+		}
+		return err
+	}
+	if err := s.checkAccess(project, userID, isAdmin); err != nil {
+		return err
+	}
+	res := s.store.DB.Where("id = ? AND project_id = ?", accID, projectID).Delete(&domain.ProjectAccessory{})
+	if res.Error != nil {
+		return res.Error
+	}
+	if res.RowsAffected == 0 {
+		return ErrNotFound
+	}
+	return nil
 }
 
 // Bounds for window input. Keep in sync with WINDOW_LIMITS in frontend/src/components/WindowFormModal.tsx.
@@ -962,8 +1203,37 @@ func (s *ProjectService) buildSummary(project domain.Project) (domain.ProjectSum
 		profileName string
 	}
 	cutMap := make(map[cutKey]*domain.GlassCuttingGroup)
+	panelCutMap := make(map[cutKey]*domain.GlassCuttingGroup)
 
-	var totalGlassM2, totalOpeningM2 float64
+	type accKey struct {
+		name      string
+		unit      string
+		unitPrice float64
+	}
+	accOrder := make([]accKey, 0)
+	accMap := make(map[accKey]*domain.PricingLineItem)
+	addAccLine := func(name, unit string, qty, unitPrice float64) {
+		if qty <= 0 || strings.TrimSpace(name) == "" {
+			return
+		}
+		k := accKey{name: strings.TrimSpace(name), unit: unit, unitPrice: unitPrice}
+		if existing, ok := accMap[k]; ok {
+			existing.Quantity = math.Round((existing.Quantity+qty)*100) / 100
+			existing.TotalPrice = math.Round(existing.Quantity*existing.UnitPrice*100) / 100
+		} else {
+			q := math.Round(qty*100) / 100
+			accOrder = append(accOrder, k)
+			accMap[k] = &domain.PricingLineItem{
+				Description: k.name,
+				Quantity:    q,
+				Unit:        unit,
+				UnitPrice:   unitPrice,
+				TotalPrice:  math.Round(q*unitPrice*100) / 100,
+			}
+		}
+	}
+
+	var totalGlassM2, totalPanelM2, totalOpeningM2 float64
 	var totalFrameMtul, totalMullionMtul, totalSashMtul float64
 	for _, w := range project.Windows {
 		if w.Profile == nil {
@@ -978,8 +1248,12 @@ func (s *ProjectService) buildSummary(project domain.Project) (domain.ProjectSum
 			Calculation: calc,
 		})
 		summary.TotalWindowUnits += w.Quantity
+		if w.UnitType == domain.UnitTypeDoor {
+			summary.TotalDoorUnits += w.Quantity
+		}
 		summary.TotalGlassPanes += calc.TotalPaneCount
 		totalGlassM2 += calc.TotalGlassM2
+		totalPanelM2 += calc.TotalPanelM2
 		totalOpeningM2 += (float64(w.OpeningWidthMM) * float64(w.OpeningHeightMM) / 1_000_000.0) * float64(w.Quantity)
 		totalFrameMtul += calc.FrameMtul
 		totalMullionMtul += calc.MullionMtul
@@ -987,15 +1261,16 @@ func (s *ProjectService) buildSummary(project domain.Project) (domain.ProjectSum
 
 		pName := fmt.Sprintf("%s %s", w.Profile.Brand, w.Profile.Model)
 		for _, pane := range calc.Panes {
-			if pane.BayType == "panel" {
-				continue
-			}
 			k := cutKey{w: pane.WidthMM, h: pane.HeightMM, profileName: pName}
-			if g, ok := cutMap[k]; ok {
+			targetMap := cutMap
+			if domain.IsPanelPane(pane) {
+				targetMap = panelCutMap
+			}
+			if g, ok := targetMap[k]; ok {
 				g.Count += w.Quantity
 				g.TotalAreaM2 = math.Round((g.UnitAreaM2*float64(g.Count))*1000) / 1000
 			} else {
-				cutMap[k] = &domain.GlassCuttingGroup{
+				targetMap[k] = &domain.GlassCuttingGroup{
 					WidthMM:     pane.WidthMM,
 					HeightMM:    pane.HeightMM,
 					Count:       w.Quantity,
@@ -1005,24 +1280,47 @@ func (s *ProjectService) buildSummary(project domain.Project) (domain.ProjectSum
 				}
 			}
 		}
-	}
 
-	cutting := make([]domain.GlassCuttingGroup, 0, len(cutMap))
-	for _, g := range cutMap {
-		cutting = append(cutting, *g)
-	}
-	sort.Slice(cutting, func(i, j int) bool {
-		if cutting[i].WidthMM != cutting[j].WidthMM {
-			return cutting[i].WidthMM > cutting[j].WidthMM
+		// Aggregate per-window/door accessories
+		if accs, err := domain.ParseAccessoriesJSON(w.AccessoriesJSON); err == nil {
+			for _, a := range accs {
+				addAccLine(a.Name, a.Unit, a.Quantity*float64(w.Quantity), a.UnitPrice)
+			}
 		}
-		return cutting[i].HeightMM > cutting[j].HeightMM
-	})
+	}
 
-	summary.CuttingList = cutting
+	sortCutList := func(m map[cutKey]*domain.GlassCuttingGroup) []domain.GlassCuttingGroup {
+		list := make([]domain.GlassCuttingGroup, 0, len(m))
+		for _, g := range m {
+			list = append(list, *g)
+		}
+		sort.Slice(list, func(i, j int) bool {
+			if list[i].WidthMM != list[j].WidthMM {
+				return list[i].WidthMM > list[j].WidthMM
+			}
+			return list[i].HeightMM > list[j].HeightMM
+		})
+		return list
+	}
+
+	summary.CuttingList = sortCutList(cutMap)
+	summary.PanelCuttingList = sortCutList(panelCutMap)
 	summary.TotalGlassAreaM2 = math.Round(totalGlassM2*1000) / 1000
+	summary.TotalPanelAreaM2 = math.Round(totalPanelM2*1000) / 1000
 	summary.TotalOpeningAreaM2 = math.Round(totalOpeningM2*1000) / 1000
 
-	// Build Pricing Summary (mtül + m² + KDV)
+	// Load standalone project accessories
+	var projAccessories []domain.ProjectAccessory
+	if err := s.store.DB.Where("project_id = ?", project.ID).Order("id asc").Find(&projAccessories).Error; err == nil {
+		summary.ProjectAccessories = projAccessories
+		for _, pa := range projAccessories {
+			addAccLine(pa.Name, pa.Unit, pa.Quantity, pa.UnitPrice)
+		}
+	} else {
+		summary.ProjectAccessories = []domain.ProjectAccessory{}
+	}
+
+	// Build Pricing Summary (mtül + cam m² + panel m² + aksesuarlar + KDV)
 	r2 := func(v float64) float64 { return math.Round(v*100) / 100 }
 	fMtul := r2(totalFrameMtul)
 	mMtul := r2(totalMullionMtul)
@@ -1031,9 +1329,13 @@ func (s *ProjectService) buildSummary(project domain.Project) (domain.ProjectSum
 
 	pPrice := project.ProfilePricePerMtul
 	gPrice := project.GlassPricePerM2
+	panelPrice := project.PanelPricePerM2
+	if panelPrice <= 0 {
+		panelPrice = 650
+	}
 	vatRate := project.VATRate
 
-	items := make([]domain.PricingLineItem, 0, 4)
+	items := make([]domain.PricingLineItem, 0, 6)
 	if fMtul > 0 {
 		items = append(items, domain.PricingLineItem{
 			Description: "PVC Kasa Profili",
@@ -1070,22 +1372,45 @@ func (s *ProjectService) buildSummary(project domain.Project) (domain.ProjectSum
 			TotalPrice:  r2(summary.TotalGlassAreaM2 * gPrice),
 		})
 	}
+	if summary.TotalPanelAreaM2 > 0 {
+		items = append(items, domain.PricingLineItem{
+			Description: "Sandviç Panel / Lambri",
+			Quantity:    r2(summary.TotalPanelAreaM2),
+			Unit:        "m²",
+			UnitPrice:   panelPrice,
+			TotalPrice:  r2(summary.TotalPanelAreaM2 * panelPrice),
+		})
+	}
+
+	accItems := make([]domain.PricingLineItem, 0, len(accOrder))
+	accessoryTotal := 0.0
+	for _, k := range accOrder {
+		li := *accMap[k]
+		accItems = append(accItems, li)
+		accessoryTotal += li.TotalPrice
+	}
+	accessoryTotal = r2(accessoryTotal)
 
 	profileTotal := r2(totMtul * pPrice)
 	glassTotal := r2(summary.TotalGlassAreaM2 * gPrice)
-	subtotal := r2(profileTotal + glassTotal)
+	panelTotal := r2(summary.TotalPanelAreaM2 * panelPrice)
+	subtotal := r2(profileTotal + glassTotal + panelTotal + accessoryTotal)
 	vatAmt := r2(subtotal * vatRate / 100.0)
 	grandTotal := r2(subtotal + vatAmt)
-	withoutGlass := r2(profileTotal * (1.0 + vatRate/100.0))
+	withoutGlass := r2((profileTotal + panelTotal + accessoryTotal) * (1.0 + vatRate/100.0))
 
 	summary.Pricing = domain.PricingSummary{
 		Items:               items,
+		AccessoryItems:      accItems,
 		TotalFrameMtul:      fMtul,
 		TotalMullionMtul:    mMtul,
 		TotalSashMtul:       sMtul,
 		TotalProfileMtul:    totMtul,
+		TotalPanelAreaM2:    summary.TotalPanelAreaM2,
 		ProfileTotalTL:      profileTotal,
 		GlassTotalTL:        glassTotal,
+		PanelTotalTL:        panelTotal,
+		AccessoryTotalTL:    accessoryTotal,
 		SubtotalTL:          subtotal,
 		VATRate:             vatRate,
 		VATAmountTL:         vatAmt,
@@ -1094,6 +1419,7 @@ func (s *ProjectService) buildSummary(project domain.Project) (domain.ProjectSum
 	}
 
 	summary.Project.Windows = nil // avoid duplicating raw windows in JSON
+	summary.Project.Accessories = nil
 
 	// Load project-scoped persistent poz templates
 	var rawTemplates []domain.PozTemplate

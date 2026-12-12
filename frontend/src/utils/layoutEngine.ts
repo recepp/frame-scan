@@ -1,7 +1,10 @@
 import type {
+  DoorSubtype,
   LayoutNode,
   LeafOpeningType,
   PVCProfile,
+  ThresholdType,
+  UnitType,
   WindowItem,
 } from '../types';
 
@@ -61,6 +64,7 @@ export interface ComputedLayout {
   panes: ComputedPane[];
   mullions: ComputedMullion[];
   totalGlassM2: number;
+  totalPanelM2: number;
   totalProfileMtul: number;
   warnings: string[];
   error: string | null;
@@ -93,12 +97,16 @@ export function computeLayout(
   root: LayoutNode,
   openingWMM: number,
   openingHMM: number,
-  profile: PVCProfile
+  profile: PVCProfile,
+  thresholdType: ThresholdType = 'frame'
 ): ComputedLayout {
   const frameOuterW = openingWMM - 2 * profile.wall_clearance_mm;
   const frameOuterH = openingHMM - 2 * profile.wall_clearance_mm;
   const frameInnerW = frameOuterW - 2 * profile.frame_width_mm;
-  const frameInnerH = frameOuterH - 2 * profile.frame_width_mm;
+  const bottomDeduct =
+    thresholdType === 'aluminum' ? 20 : thresholdType === 'none' ? 0 : profile.frame_width_mm;
+  const threeSided = thresholdType === 'aluminum' || thresholdType === 'none';
+  const frameInnerH = frameOuterH - profile.frame_width_mm - bottomDeduct;
 
   if (frameInnerW <= 40 || frameInnerH <= 40) {
     return {
@@ -109,6 +117,7 @@ export function computeLayout(
       panes: [],
       mullions: [],
       totalGlassM2: 0,
+      totalPanelM2: 0,
       totalProfileMtul: 0,
       warnings: [],
       error: 'Boşluk ölçüsü seçilen profil serisi için çok küçük.',
@@ -274,11 +283,18 @@ export function computeLayout(
 
   walk(root, 0, 0, frameInnerW, frameInnerH);
 
+  const isPanel = (p: ComputedPane) =>
+    p.openingType === 'panel' ||
+    p.glassType.toLowerCase().includes('panel') ||
+    p.glassType.toLowerCase().includes('lambri');
+
   const totalGlassM2 =
-    Math.round(
-      panes.reduce((sum, p) => sum + (p.openingType === 'panel' ? 0 : p.areaM2), 0) * 1000
-    ) / 1000;
-  const frameMtul = (2 * (frameOuterW + frameOuterH)) / 1000;
+    Math.round(panes.reduce((sum, p) => sum + (isPanel(p) ? 0 : p.areaM2), 0) * 1000) / 1000;
+  const totalPanelM2 =
+    Math.round(panes.reduce((sum, p) => sum + (isPanel(p) ? p.areaM2 : 0), 0) * 1000) / 1000;
+  const frameMtul = threeSided
+    ? (frameOuterW + 2 * frameOuterH) / 1000
+    : (2 * (frameOuterW + frameOuterH)) / 1000;
   const totalProfileMtul = Math.round((frameMtul + mullionMtul + sashMtul) * 100) / 100;
 
   return {
@@ -289,6 +305,7 @@ export function computeLayout(
     panes,
     mullions,
     totalGlassM2,
+    totalPanelM2,
     totalProfileMtul,
     warnings,
     error,
@@ -410,12 +427,18 @@ export type StarterPresetId =
   | 'triple'
   | 'french_double'
   | 'door_window'
-  | 'top_vasistas';
+  | 'top_vasistas'
+  | 'wc_door'
+  | 'bathroom_door'
+  | 'balcony_door';
 
 export function createStarterLayout(preset: StarterPresetId): {
   layout: LayoutNode;
   width: number;
   height: number;
+  unitType?: UnitType;
+  doorSubtype?: DoorSubtype;
+  thresholdType?: ThresholdType;
 } {
   switch (preset) {
     case 'empty':
@@ -546,6 +569,80 @@ export function createStarterLayout(preset: StarterPresetId): {
           children: [
             { id: nextNodeId('leaf'), kind: 'leaf', opening_type: 'vasistas', hinge_side: 'bottom' },
             { id: nextNodeId('leaf'), kind: 'leaf', opening_type: 'fixed' },
+          ],
+        },
+      };
+    case 'wc_door':
+      return {
+        width: 800,
+        height: 2050,
+        unitType: 'door',
+        doorSubtype: 'wc',
+        thresholdType: 'aluminum',
+        layout: {
+          id: nextNodeId('leaf'),
+          kind: 'leaf',
+          opening_type: 'single_casement',
+          hinge_side: 'left',
+          glass_type: 'Sandviç Panel (Lambri)',
+        },
+      };
+    case 'bathroom_door':
+      return {
+        width: 800,
+        height: 2050,
+        unitType: 'door',
+        doorSubtype: 'bathroom',
+        thresholdType: 'aluminum',
+        layout: {
+          id: nextNodeId('split'),
+          kind: 'split',
+          axis: 'horizontal',
+          ratio: 0.42,
+          mullion_type: 'standard',
+          children: [
+            {
+              id: nextNodeId('leaf'),
+              kind: 'leaf',
+              opening_type: 'single_casement',
+              hinge_side: 'left',
+              glass_type: '4+16+4 Buzlu Isıcam',
+            },
+            {
+              id: nextNodeId('leaf'),
+              kind: 'leaf',
+              opening_type: 'panel',
+              glass_type: 'Sandviç Panel (Lambri)',
+            },
+          ],
+        },
+      };
+    case 'balcony_door':
+      return {
+        width: 900,
+        height: 2150,
+        unitType: 'door',
+        doorSubtype: 'balcony',
+        thresholdType: 'frame',
+        layout: {
+          id: nextNodeId('split'),
+          kind: 'split',
+          axis: 'horizontal',
+          ratio: 0.65,
+          mullion_type: 'standard',
+          children: [
+            {
+              id: nextNodeId('leaf'),
+              kind: 'leaf',
+              opening_type: 'tilt_turn',
+              hinge_side: 'left',
+            },
+            {
+              id: nextNodeId('leaf'),
+              kind: 'leaf',
+              opening_type: 'panel',
+              glass_type: 'Sandviç Panel (Lambri)',
+            },
           ],
         },
       };

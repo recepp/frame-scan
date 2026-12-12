@@ -53,10 +53,31 @@ func CalculateWindowGlassWithConfig(win Window, profile PVCProfile) (Calculation
 	frameOuterW := openingWMM - 2*profile.WallClearanceMM
 	frameOuterH := openingHMM - 2*profile.WallClearanceMM
 	frameInnerW := frameOuterW - 2*profile.FrameWidthMM
-	frameInnerH := frameOuterH - 2*profile.FrameWidthMM
+
+	bottomDeduct := profile.FrameWidthMM
+	bottomDeductLabel := "kasa kalınlığı"
+	threeSidedFrame := false
+	thresholdMtulSingle := 0.0
+	switch win.ThresholdType {
+	case ThresholdAluminum:
+		bottomDeduct = 20
+		bottomDeductLabel = "alüminyum eşik (20mm)"
+		threeSidedFrame = true
+		thresholdMtulSingle = float64(frameOuterW) / 1000.0
+	case ThresholdNone:
+		bottomDeduct = 0
+		bottomDeductLabel = "eşiksiz (0mm)"
+		threeSidedFrame = true
+	}
+	frameInnerH := frameOuterH - profile.FrameWidthMM - bottomDeduct
 
 	if frameInnerW <= 0 || frameInnerH <= 0 {
 		return CalculationResult{}, ErrOpeningTooSmall
+	}
+
+	heightInnerExpr := fmt.Sprintf("%d - 2 × %d (kasa kalınlığı)", frameOuterH, profile.FrameWidthMM)
+	if threeSidedFrame {
+		heightInnerExpr = fmt.Sprintf("%d - %d (üst kasa) - %d (%s)", frameOuterH, profile.FrameWidthMM, bottomDeduct, bottomDeductLabel)
 	}
 
 	steps := []FormulaStep{
@@ -77,7 +98,7 @@ func CalculateWindowGlassWithConfig(win Window, profile PVCProfile) (Calculation
 		},
 		{
 			Label:      "Kasa İç Boşluk Boyu",
-			Expression: fmt.Sprintf("%d - 2 × %d (kasa kalınlığı)", frameOuterH, profile.FrameWidthMM),
+			Expression: heightInnerExpr,
 			ResultMM:   frameInnerH,
 		},
 	}
@@ -114,7 +135,7 @@ func CalculateWindowGlassWithConfig(win Window, profile PVCProfile) (Calculation
 		if err != nil {
 			return CalculationResult{}, err
 		}
-		return calculateFromLayoutTree(root, frameOuterW, frameOuterH, frameInnerW, frameInnerH, profile, quantity, steps)
+		return calculateFromLayoutTree(root, frameOuterW, frameOuterH, frameInnerW, frameInnerH, profile, quantity, threeSidedFrame, thresholdMtulSingle, steps)
 	}
 
 	// Parametric multi-bay / custom French balcony path (1..6 columns + optional custom lower transom mm + per-bay types)
@@ -269,9 +290,13 @@ func CalculateWindowGlassWithConfig(win Window, profile PVCProfile) (Calculation
 		}
 		qtyF := float64(quantity)
 		frameMtulSingle := 2.0 * float64(frameOuterW+frameOuterH) / 1000.0
+		if threeSidedFrame {
+			frameMtulSingle = float64(frameOuterW+2*frameOuterH) / 1000.0
+		}
 		res.FrameMtul = round2(frameMtulSingle * qtyF)
 		res.MullionMtul = round2(mullionMtulSingle * qtyF)
 		res.SashMtul = round2(sashMtulSingle * qtyF)
+		res.ThresholdMtul = round2(thresholdMtulSingle * qtyF)
 		res.TotalProfileMtul = round2(res.FrameMtul + res.MullionMtul + res.SashMtul)
 		res.SingleWindowM2 = round3(singleM2)
 		res.TotalGlassM2 = round3(singleM2 * qtyF)
@@ -604,10 +629,14 @@ func CalculateWindowGlassWithConfig(win Window, profile PVCProfile) (Calculation
 	// Calculate PVC profile running meters (mtül) per window × quantity
 	qtyF := float64(quantity)
 	frameMtulSingle := 2.0 * float64(frameOuterW+frameOuterH) / 1000.0
+	if threeSidedFrame {
+		frameMtulSingle = float64(frameOuterW+2*frameOuterH) / 1000.0
+	}
 
 	res.FrameMtul = round2(frameMtulSingle * qtyF)
 	res.MullionMtul = round2(mullionMtulSingle * qtyF)
 	res.SashMtul = round2(sashMtulSingle * qtyF)
+	res.ThresholdMtul = round2(thresholdMtulSingle * qtyF)
 	res.TotalProfileMtul = round2(res.FrameMtul + res.MullionMtul + res.SashMtul)
 
 	res.SingleWindowM2 = round3(singleM2)

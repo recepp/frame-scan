@@ -109,6 +109,16 @@ func leafOpeningLabelTR(bt string) string {
 	}
 }
 
+// IsPanelPane reports whether a GlassPane is filled with an opaque PVC sandwich panel / lambri
+// rather than glass.
+func IsPanelPane(p GlassPane) bool {
+	if p.BayType == "panel" {
+		return true
+	}
+	gt := strings.ToLower(strings.TrimSpace(p.GlassType))
+	return strings.Contains(gt, "panel") || strings.Contains(gt, "lambri")
+}
+
 // calculateFromLayoutTree recursively computes panes, mullions, mtül, and formula steps
 // for a custom Draw.io-style window layout tree.
 func calculateFromLayoutTree(
@@ -116,6 +126,8 @@ func calculateFromLayoutTree(
 	frameOuterW, frameOuterH, frameInnerW, frameInnerH int,
 	profile PVCProfile,
 	quantity int,
+	threeSidedFrame bool,
+	thresholdMtulSingle float64,
 	baseSteps []FormulaStep,
 ) (CalculationResult, error) {
 	glassAllowance := 2*profile.GlassRebateMM - profile.GlassClearanceMM
@@ -316,10 +328,14 @@ func calculateFromLayoutTree(
 		return CalculationResult{}, err
 	}
 
-	var singleM2 float64
+	var singleM2, singlePanelM2 float64
+	glassPaneCount := 0
 	for _, p := range panes {
-		if p.BayType != "panel" {
+		if IsPanelPane(p) {
+			singlePanelM2 += p.AreaM2
+		} else {
 			singleM2 += p.AreaM2
+			glassPaneCount++
 		}
 		steps = append(steps, FormulaStep{
 			Label:      p.Role,
@@ -330,9 +346,13 @@ func calculateFromLayoutTree(
 
 	qtyF := float64(quantity)
 	frameMtulSingle := 2.0 * float64(frameOuterW+frameOuterH) / 1000.0
+	if threeSidedFrame {
+		frameMtulSingle = float64(frameOuterW+2*frameOuterH) / 1000.0
+	}
 	frameMtul := round2(frameMtulSingle * qtyF)
 	mullionMtul := round2(mullionMtulSingle * qtyF)
 	sashMtul := round2(sashMtulSingle * qtyF)
+	thresholdMtul := round2(thresholdMtulSingle * qtyF)
 
 	return CalculationResult{
 		OpeningWidthMM:   frameOuterW + 2*profile.WallClearanceMM,
@@ -349,13 +369,16 @@ func calculateFromLayoutTree(
 		FrameMtul:        frameMtul,
 		MullionMtul:      mullionMtul,
 		SashMtul:         sashMtul,
+		ThresholdMtul:    thresholdMtul,
 		TotalProfileMtul: round2(frameMtul + mullionMtul + sashMtul),
 		Panes:            panes,
 		Mullions:         mullions,
 		HasCustomLayout:  true,
 		SingleWindowM2:   round3(singleM2),
 		TotalGlassM2:     round3(singleM2 * qtyF),
-		TotalPaneCount:   len(panes) * quantity,
+		SinglePanelM2:    round3(singlePanelM2),
+		TotalPanelM2:     round3(singlePanelM2 * qtyF),
+		TotalPaneCount:   glassPaneCount * quantity,
 		FormulaSteps:     steps,
 		OpeningTypeLabel: fmt.Sprintf("Özel Çizim (%d Göz)", len(panes)),
 	}, nil

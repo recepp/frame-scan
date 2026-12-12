@@ -375,7 +375,14 @@ export const ProjectListPanel: React.FC<ProjectListPanelProps> = ({
 
   const handleSaveProjectAcc = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!accName.trim()) return;
+    if (!accName.trim()) {
+      setAccError('Kalem adı giriniz.');
+      return;
+    }
+    if (!Number.isFinite(accQty) || accQty <= 0) {
+      setAccError('Miktar 0’dan büyük olmalıdır.');
+      return;
+    }
     setAccSaving(true);
     setAccError(null);
     try {
@@ -506,6 +513,7 @@ export const ProjectListPanel: React.FC<ProjectListPanelProps> = ({
         {showAccForm && (
           <form
             onSubmit={handleSaveProjectAcc}
+            noValidate
             className="pt-3 border-t border-line grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end bg-inset/40 p-3 rounded-xl"
           >
             {accError && (
@@ -557,8 +565,8 @@ export const ProjectListPanel: React.FC<ProjectListPanelProps> = ({
               </label>
               <input
                 type="number"
-                min={0.1}
-                step="0.1"
+                min={0}
+                step={1}
                 value={accQty}
                 onChange={(e) => setAccQty(Number(e.target.value))}
                 className={`${fieldSm} tabular-nums`}
@@ -1384,8 +1392,8 @@ export const ProjectListPanel: React.FC<ProjectListPanelProps> = ({
                       <span className="col-span-5 font-medium text-fg truncate">{item.name}</span>
                       <input
                         type="number"
-                        min={0.1}
-                        step="0.1"
+                        min={0}
+                        step={1}
                         value={item.quantity}
                         onChange={(e) =>
                           setWinAccDraft((prev) =>

@@ -8,21 +8,33 @@ import (
 	"strings"
 )
 
+// LayoutOverrides optionally overrides per-edge frame thickness, sash width, or mullion width
+// for a single custom poz (e.g. renovation frame, door sash, aluminum threshold, static mullion).
+type LayoutOverrides struct {
+	FrameTopMM    *int `json:"frame_top_mm,omitempty"`
+	FrameBottomMM *int `json:"frame_bottom_mm,omitempty"`
+	FrameLeftMM   *int `json:"frame_left_mm,omitempty"`
+	FrameRightMM  *int `json:"frame_right_mm,omitempty"`
+	SashWidthMM   *int `json:"sash_width_mm,omitempty"`
+	MullionMM     *int `json:"mullion_mm,omitempty"`
+}
+
 // LayoutNode represents a recursive binary-space-partitioning tree for custom Draw.io-style windows.
 // Each node is either a "split" (vertical or horizontal mullion/transom dividing the region into 2 children)
 // or a "leaf" (a single glazing/panel bay with its own opening type, hinge side, and glass type).
 type LayoutNode struct {
-	ID           string        `json:"id"`
-	Kind         string        `json:"kind"` // "split" | "leaf"
-	Axis         string        `json:"axis,omitempty"`         // "vertical" | "horizontal"
-	Ratio        float64       `json:"ratio,omitempty"`        // 0.05..0.95 (first child share when SplitMM <= 0)
-	SplitMM      int           `json:"split_mm,omitempty"`     // exact mm from left/top inner edge for first child (optional)
-	MullionType  string        `json:"mullion_type,omitempty"` // "standard" | "floating" (bini, 0 deduction)
-	Children     []*LayoutNode `json:"children,omitempty"`     // len == 2 when Kind == "split"
-	OpeningType  string        `json:"opening_type,omitempty"` // "fixed" | "single_casement" | "tilt_turn" | "vasistas" | "sliding" | "panel"
-	HingeSide    string        `json:"hinge_side,omitempty"`   // "left" | "right" | "bottom"
-	GlassType    string        `json:"glass_type,omitempty"`   // optional override per bay
-	HasFlyscreen bool          `json:"has_flyscreen,omitempty"`
+	ID           string           `json:"id"`
+	Kind         string           `json:"kind"` // "split" | "leaf"
+	Axis         string           `json:"axis,omitempty"`         // "vertical" | "horizontal"
+	Ratio        float64          `json:"ratio,omitempty"`        // 0.05..0.95 (first child share when SplitMM <= 0)
+	SplitMM      int              `json:"split_mm,omitempty"`     // exact mm from left/top inner edge for first child (optional)
+	MullionType  string           `json:"mullion_type,omitempty"` // "standard" | "floating" (bini, 0 deduction)
+	Children     []*LayoutNode    `json:"children,omitempty"`     // len == 2 when Kind == "split"
+	OpeningType  string           `json:"opening_type,omitempty"` // "fixed" | "single_casement" | "tilt_turn" | "vasistas" | "sliding" | "panel"
+	HingeSide    string           `json:"hinge_side,omitempty"`   // "left" | "right" | "bottom"
+	GlassType    string           `json:"glass_type,omitempty"`   // optional override per bay
+	HasFlyscreen bool             `json:"has_flyscreen,omitempty"`
+	Overrides    *LayoutOverrides `json:"overrides,omitempty"`    // optional root-level profile/edge thickness overrides
 }
 
 // MullionBar describes a calculated vertical or horizontal divider bar for rendering and cutting.
@@ -53,7 +65,43 @@ func ParseLayoutJSON(raw string) (*LayoutNode, error) {
 	if err := validateLayoutNode(&root, 0); err != nil {
 		return nil, err
 	}
+	if root.Overrides != nil {
+		if err := validateLayoutOverrides(root.Overrides); err != nil {
+			return nil, err
+		}
+	}
 	return &root, nil
+}
+
+func validateLayoutOverrides(ov *LayoutOverrides) error {
+	checkRange := func(name string, v *int, min, max int) error {
+		if v == nil {
+			return nil
+		}
+		if *v < min || *v > max {
+			return fmt.Errorf("%w: %s %d ile %d mm arasında olmalıdır", ErrInvalidLayout, name, min, max)
+		}
+		return nil
+	}
+	if err := checkRange("üst kenar", ov.FrameTopMM, 0, 300); err != nil {
+		return err
+	}
+	if err := checkRange("alt kenar", ov.FrameBottomMM, 0, 300); err != nil {
+		return err
+	}
+	if err := checkRange("sol kenar", ov.FrameLeftMM, 0, 300); err != nil {
+		return err
+	}
+	if err := checkRange("sağ kenar", ov.FrameRightMM, 0, 300); err != nil {
+		return err
+	}
+	if err := checkRange("kanat kalınlığı", ov.SashWidthMM, 20, 200); err != nil {
+		return err
+	}
+	if err := checkRange("orta kayıt kalınlığı", ov.MullionMM, 20, 200); err != nil {
+		return err
+	}
+	return nil
 }
 
 func validateLayoutNode(n *LayoutNode, depth int) error {
@@ -130,13 +178,59 @@ func calculateFromLayoutTree(
 	thresholdMtulSingle float64,
 	baseSteps []FormulaStep,
 ) (CalculationResult, error) {
-	glassAllowance := 2*profile.GlassRebateMM - profile.GlassClearanceMM
+	// Apply optional root-level profile/edge thickness overrides.
+	effectiveProfile := profile
+	steps := append([]FormulaStep{}, baseSteps...)
+	if ov := root.Overrides; ov != nil {
+		topF := profile.FrameWidthMM
+		bottomF := frameOuterH - frameInnerH - profile.FrameWidthMM
+		leftF := profile.FrameWidthMM
+		rightF := profile.FrameWidthMM
+		if ov.FrameTopMM != nil {
+			topF = *ov.FrameTopMM
+		}
+		if ov.FrameBottomMM != nil {
+			bottomF = *ov.FrameBottomMM
+		}
+		if ov.FrameLeftMM != nil {
+			leftF = *ov.FrameLeftMM
+		}
+		if ov.FrameRightMM != nil {
+			rightF = *ov.FrameRightMM
+		}
+		frameInnerW = frameOuterW - leftF - rightF
+		frameInnerH = frameOuterH - topF - bottomF
+		if frameInnerW <= 0 || frameInnerH <= 0 {
+			return CalculationResult{}, ErrOpeningTooSmall
+		}
+		if ov.SashWidthMM != nil && *ov.SashWidthMM > 0 {
+			effectiveProfile.SashWidthMM = *ov.SashWidthMM
+		}
+		if ov.MullionMM != nil && *ov.MullionMM > 0 {
+			effectiveProfile.MullionWidthMM = *ov.MullionMM
+		}
+		// Keep formula breakdown consistent with overridden edge thicknesses.
+		if len(steps) >= 4 {
+			steps[2] = FormulaStep{
+				Label:      "Kasa İç Boşluk Eni (Özel Kenar)",
+				Expression: fmt.Sprintf("%d - %d (sol) - %d (sağ)", frameOuterW, leftF, rightF),
+				ResultMM:   frameInnerW,
+			}
+			steps[3] = FormulaStep{
+				Label:      "Kasa İç Boşluk Boyu (Özel Kenar)",
+				Expression: fmt.Sprintf("%d - %d (üst) - %d (alt)", frameOuterH, topF, bottomF),
+				ResultMM:   frameInnerH,
+			}
+		}
+	}
+
+	glassAllowance := 2*effectiveProfile.GlassRebateMM - effectiveProfile.GlassClearanceMM
 
 	sashDims := func(bayW, bayH int) (int, int, int, int) {
-		sw := bayW + 2*profile.SashOverlapMM
-		sh := bayH + 2*profile.SashOverlapMM
-		gw := sw - 2*profile.SashWidthMM + glassAllowance
-		gh := sh - 2*profile.SashWidthMM + glassAllowance
+		sw := bayW + 2*effectiveProfile.SashOverlapMM
+		sh := bayH + 2*effectiveProfile.SashOverlapMM
+		gw := sw - 2*effectiveProfile.SashWidthMM + glassAllowance
+		gh := sh - 2*effectiveProfile.SashWidthMM + glassAllowance
 		return sw, sh, gw, gh
 	}
 
@@ -145,7 +239,6 @@ func calculateFromLayoutTree(
 	var mullionMtulSingle, sashMtulSingle float64
 	vMullions := 0
 	hMullions := 0
-	steps := append([]FormulaStep{}, baseSteps...)
 
 	var walk func(node *LayoutNode, xMM, yMM, wMM, hMM int) error
 	walk = func(node *LayoutNode, xMM, yMM, wMM, hMM int) error {
@@ -219,7 +312,7 @@ func calculateFromLayoutTree(
 		if mType == "" {
 			mType = "standard"
 		}
-		deduct := profile.MullionWidthMM
+		deduct := effectiveProfile.MullionWidthMM
 		if mType == "floating" {
 			deduct = 0
 		}
@@ -365,7 +458,7 @@ func calculateFromLayoutTree(
 		MullionCount:     vMullions,
 		HasTransom:       hMullions > 0,
 		Columns:          len(panes),
-		MullionWidthMM:   profile.MullionWidthMM,
+		MullionWidthMM:   effectiveProfile.MullionWidthMM,
 		FrameMtul:        frameMtul,
 		MullionMtul:      mullionMtul,
 		SashMtul:         sashMtul,

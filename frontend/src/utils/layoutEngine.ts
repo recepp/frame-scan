@@ -61,6 +61,12 @@ export interface ComputedLayout {
   frameOuterH: number;
   frameInnerW: number;
   frameInnerH: number;
+  frameTopMM: number;
+  frameBottomMM: number;
+  frameLeftMM: number;
+  frameRightMM: number;
+  effectiveSashMM: number;
+  effectiveMullionMM: number;
   panes: ComputedPane[];
   mullions: ComputedMullion[];
   totalGlassM2: number;
@@ -100,13 +106,21 @@ export function computeLayout(
   profile: PVCProfile,
   thresholdType: ThresholdType = 'frame'
 ): ComputedLayout {
+  const ov = root.overrides;
   const frameOuterW = openingWMM - 2 * profile.wall_clearance_mm;
   const frameOuterH = openingHMM - 2 * profile.wall_clearance_mm;
-  const frameInnerW = frameOuterW - 2 * profile.frame_width_mm;
-  const bottomDeduct =
+  const defaultBottom =
     thresholdType === 'aluminum' ? 20 : thresholdType === 'none' ? 0 : profile.frame_width_mm;
+  const frameTopMM = ov?.frame_top_mm ?? profile.frame_width_mm;
+  const frameBottomMM = ov?.frame_bottom_mm ?? defaultBottom;
+  const frameLeftMM = ov?.frame_left_mm ?? profile.frame_width_mm;
+  const frameRightMM = ov?.frame_right_mm ?? profile.frame_width_mm;
+  const effectiveSashMM = ov?.sash_width_mm && ov.sash_width_mm > 0 ? ov.sash_width_mm : profile.sash_width_mm;
+  const effectiveMullionMM = ov?.mullion_mm && ov.mullion_mm > 0 ? ov.mullion_mm : profile.mullion_width_mm;
+
+  const frameInnerW = frameOuterW - frameLeftMM - frameRightMM;
   const threeSided = thresholdType === 'aluminum' || thresholdType === 'none';
-  const frameInnerH = frameOuterH - profile.frame_width_mm - bottomDeduct;
+  const frameInnerH = frameOuterH - frameTopMM - frameBottomMM;
 
   if (frameInnerW <= 40 || frameInnerH <= 40) {
     return {
@@ -114,13 +128,19 @@ export function computeLayout(
       frameOuterH,
       frameInnerW,
       frameInnerH,
+      frameTopMM,
+      frameBottomMM,
+      frameLeftMM,
+      frameRightMM,
+      effectiveSashMM,
+      effectiveMullionMM,
       panes: [],
       mullions: [],
       totalGlassM2: 0,
       totalPanelM2: 0,
       totalProfileMtul: 0,
       warnings: [],
-      error: 'Boşluk ölçüsü seçilen profil serisi için çok küçük.',
+      error: 'Boşluk ölçüsü seçilen profil / kenar kalınlıkları için çok küçük.',
     };
   }
 
@@ -156,8 +176,8 @@ export function computeLayout(
         operable = true;
         const sw = wMM + 2 * profile.sash_overlap_mm;
         const sh = hMM + 2 * profile.sash_overlap_mm;
-        gw = sw - 2 * profile.sash_width_mm + glassAllowance;
-        gh = sh - 2 * profile.sash_width_mm + glassAllowance;
+        gw = sw - 2 * effectiveSashMM + glassAllowance;
+        gh = sh - 2 * effectiveSashMM + glassAllowance;
         sashMtul += (2 * (sw + sh)) / 1000;
         if (sw < 380) {
           warnings.push(`Göz ${panes.length + 1}: Kanat eni (${sw} mm) 380 mm altında.`);
@@ -198,7 +218,7 @@ export function computeLayout(
 
     if (!node.children || node.children.length !== 2) return;
     const mType = node.mullion_type ?? 'standard';
-    const deduct = mType === 'floating' ? 0 : profile.mullion_width_mm;
+    const deduct = mType === 'floating' ? 0 : effectiveMullionMM;
 
     if (node.axis === 'vertical') {
       const usableW = wMM - deduct;
@@ -302,6 +322,12 @@ export function computeLayout(
     frameOuterH,
     frameInnerW,
     frameInnerH,
+    frameTopMM,
+    frameBottomMM,
+    frameLeftMM,
+    frameRightMM,
+    effectiveSashMM,
+    effectiveMullionMM,
     panes,
     mullions,
     totalGlassM2,
@@ -351,6 +377,7 @@ export function splitLeafNode(
       ratio,
       mullion_type: mullionType,
       children: [firstLeaf, secondLeaf],
+      ...(root.overrides ? { overrides: root.overrides } : {}),
     };
   }
   if (root.kind === 'split' && root.children) {
@@ -407,7 +434,8 @@ export function updateSplitNode(
 
 export function removeSplitNode(root: LayoutNode, splitId: string, keepIndex: 0 | 1 = 0): LayoutNode {
   if (root.id === splitId && root.kind === 'split' && root.children) {
-    return root.children[keepIndex];
+    const kept = root.children[keepIndex];
+    return root.overrides ? { ...kept, overrides: root.overrides } : kept;
   }
   if (root.kind === 'split' && root.children) {
     return {

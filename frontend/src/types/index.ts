@@ -85,6 +85,15 @@ export type LeafOpeningType =
   | 'sliding'
   | 'panel';
 
+export interface LayoutOverrides {
+  frame_top_mm?: number;
+  frame_bottom_mm?: number;
+  frame_left_mm?: number;
+  frame_right_mm?: number;
+  sash_width_mm?: number;
+  mullion_mm?: number;
+}
+
 export interface LayoutNode {
   id: string;
   kind: 'split' | 'leaf';
@@ -97,6 +106,7 @@ export interface LayoutNode {
   hinge_side?: 'left' | 'right' | 'bottom';
   glass_type?: string;
   has_flyscreen?: boolean;
+  overrides?: LayoutOverrides;
 }
 
 export interface MullionBar {

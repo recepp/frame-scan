@@ -16,12 +16,17 @@ import {
   Layers,
   Grid2x2,
   Sparkles,
+  SlidersHorizontal,
+  ChevronDown,
+  ChevronRight,
+  RotateCcw,
 } from 'lucide-react';
 import type {
   AccessoryCatalogItem,
   AccessoryItem,
   DoorSubtype,
   LayoutNode,
+  LayoutOverrides,
   LeafOpeningType,
   NewWindowPayload,
   PozTemplateWithCalc,
@@ -169,6 +174,7 @@ export const PozStudio: React.FC<PozStudioProps> = ({
 
   const [tool, setTool] = useState<ToolMode>('select');
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [thicknessOpen, setThicknessOpen] = useState(false);
   const [hoverSplit, setHoverSplit] = useState<{
     paneId: string;
     axis: 'vertical' | 'horizontal';
@@ -431,13 +437,50 @@ export const PozStudio: React.FC<PozStudioProps> = ({
   const frameW = Math.max(40, wallW - wallClearPx * 2);
   const frameH = Math.max(40, wallH - wallClearPx * 2);
 
-  const frameThickPx = activeProfile
-    ? Math.max(8, Math.min(28, activeProfile.frame_width_mm * scale))
-    : 14;
-  const ix = frameX + frameThickPx;
-  const iy = frameY + frameThickPx;
-  const iw = Math.max(24, frameW - frameThickPx * 2);
-  const ih = Math.max(24, frameH - frameThickPx * 2);
+  const toEdgePx = (mm: number) =>
+    mm <= 0 ? 0 : Math.max(4, Math.min(48, mm * scale));
+  const defaultFrameMM = activeProfile?.frame_width_mm ?? 64;
+  const frameTopPx = toEdgePx(computed?.frameTopMM ?? defaultFrameMM);
+  const frameBottomPx = toEdgePx(computed?.frameBottomMM ?? defaultFrameMM);
+  const frameLeftPx = toEdgePx(computed?.frameLeftMM ?? defaultFrameMM);
+  const frameRightPx = toEdgePx(computed?.frameRightMM ?? defaultFrameMM);
+  const ix = frameX + frameLeftPx;
+  const iy = frameY + frameTopPx;
+  const iw = Math.max(24, frameW - frameLeftPx - frameRightPx);
+  const ih = Math.max(24, frameH - frameTopPx - frameBottomPx);
+
+  const hasOverrides = Boolean(
+    layout.overrides &&
+      Object.values(layout.overrides).some((v) => v !== undefined && v !== null)
+  );
+
+  const updateOverrides = useCallback(
+    (patch: Partial<LayoutOverrides> | null) => {
+      if (patch === null) {
+        const next: LayoutNode = { ...layout };
+        delete next.overrides;
+        commitLayout(next);
+        return;
+      }
+      const merged: LayoutOverrides = { ...(layout.overrides ?? {}), ...patch };
+      // Strip undefined keys
+      const cleaned: LayoutOverrides = {};
+      (Object.keys(merged) as (keyof LayoutOverrides)[]).forEach((k) => {
+        const v = merged[k];
+        if (typeof v === 'number' && Number.isFinite(v)) {
+          cleaned[k] = v;
+        }
+      });
+      const next: LayoutNode = { ...layout };
+      if (Object.keys(cleaned).length > 0) {
+        next.overrides = cleaned;
+      } else {
+        delete next.overrides;
+      }
+      commitLayout(next);
+    },
+    [layout, commitLayout]
+  );
 
   // Convert client pointer to SVG coordinates
   const toSvgCoords = useCallback((clientX: number, clientY: number) => {
@@ -1096,7 +1139,17 @@ export const PozStudio: React.FC<PozStudioProps> = ({
                 const pw = Math.max(4, pane.rectW * iw);
                 const ph = Math.max(4, pane.rectH * ih);
                 const isSelected = selectedId === pane.nodeId;
-                const sashPad = pane.operable ? Math.max(5, Math.min(14, pw * 0.12, ph * 0.12)) : 0;
+                const sashPad = pane.operable
+                  ? Math.max(
+                      5,
+                      Math.min(
+                        24,
+                        pw * 0.22,
+                        ph * 0.22,
+                        (computed.effectiveSashMM || activeProfile?.sash_width_mm || 76) * scale * 0.45
+                      )
+                    )
+                  : 0;
                 const gx = px + sashPad;
                 const gy = py + sashPad;
                 const gw = Math.max(4, pw - sashPad * 2);
@@ -1761,6 +1814,192 @@ export const PozStudio: React.FC<PozStudioProps> = ({
                   {computed.warnings.map((w, i) => (
                     <div key={i}>• {w}</div>
                   ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Collapsible Advanced Profile & Edge Thickness Overrides */}
+          {activeProfile && (
+            <div className={`${card} overflow-hidden`}>
+              <button
+                type="button"
+                onClick={() => setThicknessOpen((v) => !v)}
+                aria-expanded={thicknessOpen}
+                className="w-full px-3.5 py-2.5 flex items-center justify-between gap-2 text-left hover:bg-hover/50 cursor-pointer transition-colors"
+              >
+                <span className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.06em] text-fg-subtle">
+                  <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
+                  <span>Kenar / Profil Kalınlıkları</span>
+                  {hasOverrides && (
+                    <span className="px-1.5 py-0.5 rounded-md bg-blue-600/12 text-blue-600 dark:text-blue-400 text-[9px] font-bold normal-case tracking-normal">
+                      Özel
+                    </span>
+                  )}
+                </span>
+                {thicknessOpen ? (
+                  <ChevronDown className="w-3.5 h-3.5 text-fg-subtle shrink-0" />
+                ) : (
+                  <ChevronRight className="w-3.5 h-3.5 text-fg-subtle shrink-0" />
+                )}
+              </button>
+
+              {thicknessOpen && (
+                <div className="px-3.5 pb-3.5 pt-2 border-t border-line/70 space-y-3">
+                  <div className="flex flex-wrap gap-1">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updateOverrides({
+                          frame_top_mm: 80,
+                          frame_bottom_mm: 80,
+                          frame_left_mm: 80,
+                          frame_right_mm: 80,
+                        })
+                      }
+                      className="px-2 py-1 rounded-lg border border-line bg-inset/60 hover:bg-hover text-[10px] font-semibold text-fg-muted hover:text-fg cursor-pointer"
+                    >
+                      Tadilat (80mm)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => updateOverrides({ frame_bottom_mm: 20 })}
+                      className="px-2 py-1 rounded-lg border border-line bg-inset/60 hover:bg-hover text-[10px] font-semibold text-fg-muted hover:text-fg cursor-pointer"
+                    >
+                      Alü. Eşik (Alt 20)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => updateOverrides({ sash_width_mm: 105 })}
+                      className="px-2 py-1 rounded-lg border border-line bg-inset/60 hover:bg-hover text-[10px] font-semibold text-fg-muted hover:text-fg cursor-pointer"
+                    >
+                      Kapı Kanadı (105)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => updateOverrides({ mullion_mm: 105 })}
+                      className="px-2 py-1 rounded-lg border border-line bg-inset/60 hover:bg-hover text-[10px] font-semibold text-fg-muted hover:text-fg cursor-pointer"
+                    >
+                      Statik Kayıt (105)
+                    </button>
+                  </div>
+
+                  <div>
+                    <div className="flex items-center justify-between mb-1.5">
+                      <span className="text-[11px] font-semibold text-fg-subtle">
+                        Kasa Kenarları (mm)
+                      </span>
+                      <span className="text-[10px] font-mono text-fg-subtle">
+                        Seri: {activeProfile.frame_width_mm} mm
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      {(
+                        [
+                          { key: 'frame_top_mm', label: 'Üst', def: activeProfile.frame_width_mm },
+                          {
+                            key: 'frame_bottom_mm',
+                            label: 'Alt',
+                            def:
+                              isDoorMode && thresholdType === 'aluminum'
+                                ? 20
+                                : isDoorMode && thresholdType === 'none'
+                                ? 0
+                                : activeProfile.frame_width_mm,
+                          },
+                          { key: 'frame_left_mm', label: 'Sol', def: activeProfile.frame_width_mm },
+                          { key: 'frame_right_mm', label: 'Sağ', def: activeProfile.frame_width_mm },
+                        ] as { key: keyof LayoutOverrides; label: string; def: number }[]
+                      ).map(({ key, label, def }) => (
+                        <div key={key}>
+                          <label className="block text-[10px] text-fg-subtle mb-0.5">{label}</label>
+                          <input
+                            type="number"
+                            min={0}
+                            max={300}
+                            step={2}
+                            placeholder={String(def)}
+                            value={layout.overrides?.[key] ?? ''}
+                            onChange={(e) => {
+                              const raw = e.target.value.trim();
+                              if (raw === '') {
+                                updateOverrides({ [key]: undefined });
+                                return;
+                              }
+                              const num = Number(raw);
+                              if (Number.isFinite(num) && num >= 0 && num <= 300) {
+                                updateOverrides({ [key]: Math.round(num) });
+                              }
+                            }}
+                            className={`${fieldSm} h-8 font-mono tabular-nums`}
+                          />
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-1.5 pt-1 border-t border-line/60">
+                    <div>
+                      <label className="block text-[10px] text-fg-subtle mb-0.5">
+                        Kanat (mm)
+                      </label>
+                      <input
+                        type="number"
+                        min={20}
+                        max={200}
+                        step={2}
+                        placeholder={String(activeProfile.sash_width_mm)}
+                        value={layout.overrides?.sash_width_mm ?? ''}
+                        onChange={(e) => {
+                          const raw = e.target.value.trim();
+                          if (raw === '') {
+                            updateOverrides({ sash_width_mm: undefined });
+                            return;
+                          }
+                          const num = Number(raw);
+                          if (Number.isFinite(num) && num >= 20 && num <= 200) {
+                            updateOverrides({ sash_width_mm: Math.round(num) });
+                          }
+                        }}
+                        className={`${fieldSm} h-8 font-mono tabular-nums`}
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] text-fg-subtle mb-0.5">
+                        Orta Kayıt (mm)
+                      </label>
+                      <input
+                        type="number"
+                        min={20}
+                        max={200}
+                        step={2}
+                        placeholder={String(activeProfile.mullion_width_mm)}
+                        value={layout.overrides?.mullion_mm ?? ''}
+                        onChange={(e) => {
+                          const raw = e.target.value.trim();
+                          if (raw === '') {
+                            updateOverrides({ mullion_mm: undefined });
+                            return;
+                          }
+                          const num = Number(raw);
+                          if (Number.isFinite(num) && num >= 20 && num <= 200) {
+                            updateOverrides({ mullion_mm: Math.round(num) });
+                          }
+                        }}
+                        className={`${fieldSm} h-8 font-mono tabular-nums`}
+                      />
+                    </div>
+                  </div>
+
+                  {hasOverrides && (
+                    <button
+                      type="button"
+                      onClick={() => updateOverrides(null)}
+                      className="w-full h-8 rounded-lg border border-line bg-surface hover:bg-hover text-[11px] font-semibold text-fg-muted hover:text-fg inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                      <RotateCcw className="w-3 h-3" /> Seri Varsayılanına Dön
+                    </button>
+                  )}
                 </div>
               )}
             </div>

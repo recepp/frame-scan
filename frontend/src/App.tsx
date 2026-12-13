@@ -729,6 +729,25 @@ const WorkspacePage: React.FC = () => {
                             setError(err instanceof Error ? err.message : 'Silme işlemi başarısız');
                           }
                         }}
+                        onBulkDeleteWindows={async (windowIds) => {
+                          if (!activeProjectId || windowIds.length === 0) return;
+                          const ok = await confirm({
+                            title: `${windowIds.length} kayıt silinsin mi?`,
+                            message: `Seçilen ${windowIds.length} doğrama listeden kalıcı olarak silinecek.`,
+                            confirmText: `${windowIds.length} Kaydı Sil`,
+                            danger: true,
+                          });
+                          if (!ok) return;
+                          try {
+                            await api.bulkDeleteWindows(activeProjectId, windowIds);
+                            if (selectedWindow && windowIds.includes(selectedWindow.id)) {
+                              setSelectedWindow(null);
+                            }
+                            await loadProjectSummary(activeProjectId);
+                          } catch (err) {
+                            setError(err instanceof Error ? err.message : 'Toplu silme başarısız');
+                          }
+                        }}
                         onAddProjectAccessory={handleAddProjectAccessory}
                         onDeleteProjectAccessory={async (accId) => {
                           const acc = (summary.project_accessories ?? []).find((a) => a.id === accId);

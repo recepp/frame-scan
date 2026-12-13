@@ -162,4 +162,45 @@ func TestPozStudio_CustomLayoutSyncBulkDeleteAndPDF(t *testing.T) {
 	if len(summary2.Windows) != 1 || len(summary2.PozTemplates) != 0 {
 		t.Fatalf("expected 1 remaining window and 0 templates, got windows=%d templates=%d", len(summary2.Windows), len(summary2.PozTemplates))
 	}
+
+	// 7. Verify LayoutOverrides validation (out-of-range rejected with 400)
+	badOverrideJSON := `{"id":"r","kind":"leaf","opening_type":"fixed","overrides":{"frame_top_mm":999}}`
+	badPayload, _ := json.Marshal(map[string]any{
+		"label":             "P-BAD",
+		"opening_width_mm":  1400,
+		"opening_height_mm": 1500,
+		"profile_id":        profID,
+		"opening_type":      "custom_layout",
+		"hinge_side":        "left",
+		"color":             "beyaz",
+		"layout_json":       badOverrideJSON,
+	})
+	badRec := doReq(router, http.MethodPost, fmt.Sprintf("/api/projects/%d/poz-templates", project.ID), bytes.NewReader(badPayload), token)
+	if badRec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for out-of-range frame_top_mm override, got %d (%s)", badRec.Code, badRec.Body.String())
+	}
+
+	// 8. Verify valid LayoutOverrides persistence and effective calculation via API
+	goodOverrideJSON := `{"id":"r","kind":"split","axis":"vertical","ratio":0.5,"overrides":{"frame_top_mm":80,"frame_bottom_mm":20,"frame_left_mm":80,"frame_right_mm":80,"sash_width_mm":105,"mullion_mm":105},"children":[{"id":"l","kind":"leaf","opening_type":"fixed"},{"id":"rt","kind":"leaf","opening_type":"tilt_turn","hinge_side":"right"}]}`
+	goodPayload, _ := json.Marshal(map[string]any{
+		"label":             "P-OV",
+		"opening_width_mm":  1600,
+		"opening_height_mm": 1500,
+		"profile_id":        profID,
+		"opening_type":      "custom_layout",
+		"hinge_side":        "left",
+		"color":             "beyaz",
+		"layout_json":       goodOverrideJSON,
+	})
+	goodRec := doReq(router, http.MethodPost, fmt.Sprintf("/api/projects/%d/poz-templates", project.ID), bytes.NewReader(goodPayload), token)
+	if goodRec.Code != http.StatusCreated {
+		t.Fatalf("expected 201 for valid layout overrides, got %d (%s)", goodRec.Code, goodRec.Body.String())
+	}
+	var ovTpl domain.PozTemplateWithCalc
+	if err := json.Unmarshal(goodRec.Body.Bytes(), &ovTpl); err != nil {
+		t.Fatalf("decode ovTpl: %v", err)
+	}
+	if ovTpl.Calculation.MullionWidthMM != 105 {
+		t.Fatalf("expected overridden MullionWidthMM=105, got %d", ovTpl.Calculation.MullionWidthMM)
+	}
 }

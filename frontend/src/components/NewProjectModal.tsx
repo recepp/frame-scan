@@ -1,12 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { X, FolderPlus } from 'lucide-react';
-import type { PVCProfile } from '../types';
+import type { PricingDefaults, PVCProfile } from '../types';
 import { DEFAULT_COLOR_CODE, profileColor } from '../types';
 import { ColorSwatches, ProfileSelect } from './ProfileFields';
 import { btn, field, label, modal } from '../ui';
 
 interface NewProjectModalProps {
   profiles: PVCProfile[];
+  pricingDefaults?: PricingDefaults | null;
   onClose: () => void;
   onCreate: (payload: {
     name: string;
@@ -14,6 +15,7 @@ interface NewProjectModalProps {
     address: string;
     profile_price_per_mtul: number;
     glass_price_per_m2: number;
+    panel_price_per_m2: number;
     vat_rate: number;
     default_profile_id: number | null;
     default_color: string;
@@ -22,13 +24,18 @@ interface NewProjectModalProps {
 
 export const NewProjectModal: React.FC<NewProjectModalProps> = ({
   profiles,
+  pricingDefaults,
   onClose,
   onCreate,
 }) => {
   const [customer, setCustomer] = useState('');
   const [address, setAddress] = useState('');
-  const [profilePrice, setProfilePrice] = useState(550);
-  const [glassPrice, setGlassPrice] = useState(1200);
+  const [profilePrice, setProfilePrice] = useState(
+    pricingDefaults?.profile_price_per_mtul ?? 550
+  );
+  const [glassPrice, setGlassPrice] = useState(
+    pricingDefaults?.glass_price_per_m2 ?? 1200
+  );
   const [selectedProfileId, setSelectedProfileId] = useState<number>(profiles[0]?.id ?? 1);
   const [selectedColor, setSelectedColor] = useState<string>(DEFAULT_COLOR_CODE);
   const [submitting, setSubmitting] = useState(false);
@@ -53,7 +60,8 @@ export const NewProjectModal: React.FC<NewProjectModalProps> = ({
         address: address.trim(),
         profile_price_per_mtul: Math.max(0, Number(profilePrice) || 0),
         glass_price_per_m2: Math.max(0, Number(glassPrice) || 0),
-        vat_rate: 20,
+        panel_price_per_m2: pricingDefaults?.panel_price_per_m2 ?? 650,
+        vat_rate: pricingDefaults?.vat_rate ?? 20,
         default_profile_id: selectedProfileId || profiles[0]?.id || null,
         default_color: selectedColor,
       });
@@ -155,7 +163,7 @@ export const NewProjectModal: React.FC<NewProjectModalProps> = ({
               <input
                 type="number"
                 min={0}
-                step="10"
+                step="any"
                 value={profilePrice}
                 onChange={(e) => setProfilePrice(Number(e.target.value))}
                 className={`${field} font-mono tabular-nums`}
@@ -166,7 +174,7 @@ export const NewProjectModal: React.FC<NewProjectModalProps> = ({
               <input
                 type="number"
                 min={0}
-                step="10"
+                step="any"
                 value={glassPrice}
                 onChange={(e) => setGlassPrice(Number(e.target.value))}
                 className={`${field} font-mono tabular-nums`}

@@ -11,8 +11,18 @@ interface PricingSummaryCardProps {
     panel_price_per_m2?: number;
     profile_price_per_mtul: number;
     vat_rate: number;
+    accessory_prices?: { name: string; unit: string; unit_price: number }[];
   }) => Promise<void>;
 }
+
+const accKey = (desc: string, unit: string, unitPrice: number) =>
+  `${desc}|||${unit}|||${unitPrice}`;
+
+const unitLabel = (u: string) => {
+  if (u === 'mtul') return 'mtül';
+  if (u === 'm2') return 'm²';
+  return u;
+};
 
 const fmtTL = (v: number) =>
   new Intl.NumberFormat('tr-TR', {
@@ -29,8 +39,16 @@ export const PricingSummaryCard: React.FC<PricingSummaryCardProps> = ({
   const [glassPrice, setGlassPrice] = useState(summary.project.glass_price_per_m2);
   const [panelPrice, setPanelPrice] = useState(summary.project.panel_price_per_m2 ?? 650);
   const [vatRate, setVatRate] = useState(summary.project.vat_rate);
+  const [accPrices, setAccPrices] = useState<Record<string, number>>(() => {
+    const map: Record<string, number> = {};
+    for (const item of summary.pricing.accessory_items ?? []) {
+      map[accKey(item.description, item.unit, item.unit_price)] = item.unit_price;
+    }
+    return map;
+  });
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   useEffect(() => {
     setProfilePrice(summary.project.profile_price_per_mtul);
@@ -45,25 +63,104 @@ export const PricingSummaryCard: React.FC<PricingSummaryCardProps> = ({
     summary.project.vat_rate,
   ]);
 
-  const handleSave = async (e: React.FormEvent) => {
-    e.preventDefault();
+  useEffect(() => {
+    const map: Record<string, number> = {};
+    for (const item of summary.pricing.accessory_items ?? []) {
+      map[accKey(item.description, item.unit, item.unit_price)] = item.unit_price;
+    }
+    setAccPrices(map);
+  }, [summary.project.id, summary.pricing.accessory_items]);
+
+  const savePricing = async () => {
     if (!onUpdatePricing) return;
     setSaving(true);
+    setSaveError(null);
     try {
+      const accessory_prices = (summary.pricing.accessory_items ?? [])
+        .map((item) => {
+          const key = accKey(item.description, item.unit, item.unit_price);
+          const nextPrice = Math.max(0, Number(accPrices[key] ?? item.unit_price) || 0);
+          return {
+            name: item.description,
+            unit: item.unit,
+            unit_price: nextPrice,
+            changed: nextPrice !== item.unit_price,
+          };
+        })
+        .filter((x) => x.changed)
+        .map(({ name, unit, unit_price }) => ({ name, unit, unit_price }));
       await onUpdatePricing({
-        profile_price_per_mtul: Number(profilePrice) || 0,
-        glass_price_per_m2: Number(glassPrice) || 0,
-        panel_price_per_m2: Number(panelPrice) || 0,
-        vat_rate: Number(vatRate) || 0,
+        profile_price_per_mtul: Math.max(0, Number(profilePrice) || 0),
+        glass_price_per_m2: Math.max(0, Number(glassPrice) || 0),
+        panel_price_per_m2: Math.max(0, Number(panelPrice) || 0),
+        vat_rate: Math.min(100, Math.max(0, Number(vatRate) || 0)),
+        accessory_prices,
       });
       setSaved(true);
       setTimeout(() => setSaved(false), 2000);
+    } catch (err) {
+      setSaveError(err instanceof Error ? err.message : 'Fiyatlar güncellenemedi');
     } finally {
       setSaving(false);
     }
   };
 
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await savePricing();
+  };
+
   const { pricing } = summary;
+  const r2 = (v: number) => Math.round(v * 100) / 100;
+
+  const liveItems = pricing.items.map((item) => {
+    if (readOnly || !onUpdatePricing) return item;
+    let unitPrice = item.unit_price;
+    if (item.unit === 'mtül') {
+      unitPrice = Math.max(0, Number(profilePrice) || 0);
+    } else if (item.description.includes('Cam')) {
+      unitPrice = Math.max(0, Number(glassPrice) || 0);
+    } else if (item.description.includes('Panel')) {
+      unitPrice = Math.max(0, Number(panelPrice) || 0);
+    }
+    return {
+      ...item,
+      unit_price: unitPrice,
+      total_price: r2(item.quantity * unitPrice),
+    };
+  });
+
+  const liveBaseSubtotal = r2(liveItems.reduce((s, it) => s + it.total_price, 0));
+  const liveAccSubtotal = r2(
+    (pricing.accessory_items ?? []).reduce((s, item) => {
+      const key = accKey(item.description, item.unit, item.unit_price);
+      const uPrice =
+        !readOnly && onUpdatePricing
+          ? Math.max(0, Number(accPrices[key] ?? item.unit_price) || 0)
+          : item.unit_price;
+      return s + r2(item.quantity * uPrice);
+    }, 0)
+  );
+  const liveSubtotal = r2(liveBaseSubtotal + liveAccSubtotal);
+  const effectiveVatRate =
+    !readOnly && onUpdatePricing
+      ? Math.min(100, Math.max(0, Number(vatRate) || 0))
+      : pricing.vat_rate;
+  const liveVatAmount = r2((liveSubtotal * effectiveVatRate) / 100);
+  const liveGrandTotal = r2(liveSubtotal + liveVatAmount);
+
+  const isDirty =
+    !readOnly &&
+    Boolean(onUpdatePricing) &&
+    (Number(profilePrice) !== summary.project.profile_price_per_mtul ||
+      Number(glassPrice) !== summary.project.glass_price_per_m2 ||
+      Number(panelPrice) !== (summary.project.panel_price_per_m2 ?? 650) ||
+      Number(vatRate) !== summary.project.vat_rate ||
+      (pricing.accessory_items ?? []).some(
+        (item) =>
+          (accPrices[accKey(item.description, item.unit, item.unit_price)] ?? item.unit_price) !==
+          item.unit_price
+      ));
 
   return (
     <div className={`${card} overflow-hidden`}>
@@ -96,7 +193,7 @@ export const PricingSummaryCard: React.FC<PricingSummaryCardProps> = ({
               <input
                 type="number"
                 min={0}
-                step="10"
+                step="any"
                 value={profilePrice}
                 onChange={(e) => setProfilePrice(Number(e.target.value))}
                 className={`${fieldSm} sm:w-28 tabular-nums`}
@@ -109,7 +206,7 @@ export const PricingSummaryCard: React.FC<PricingSummaryCardProps> = ({
               <input
                 type="number"
                 min={0}
-                step="10"
+                step="any"
                 value={glassPrice}
                 onChange={(e) => setGlassPrice(Number(e.target.value))}
                 className={`${fieldSm} sm:w-28 tabular-nums`}
@@ -122,7 +219,7 @@ export const PricingSummaryCard: React.FC<PricingSummaryCardProps> = ({
               <input
                 type="number"
                 min={0}
-                step="10"
+                step="any"
                 value={panelPrice}
                 onChange={(e) => setPanelPrice(Number(e.target.value))}
                 className={`${fieldSm} sm:w-24 tabular-nums`}
@@ -136,7 +233,7 @@ export const PricingSummaryCard: React.FC<PricingSummaryCardProps> = ({
                 type="number"
                 min={0}
                 max={100}
-                step="1"
+                step="any"
                 value={vatRate}
                 onChange={(e) => setVatRate(Number(e.target.value))}
                 className={`${fieldSm} tabular-nums`}
@@ -145,7 +242,13 @@ export const PricingSummaryCard: React.FC<PricingSummaryCardProps> = ({
             <button
               type="submit"
               disabled={saving}
-              className={`w-full sm:w-auto ${saved ? `${btn.secondary} border-emerald-500/40 text-emerald-700 dark:text-emerald-300` : btn.secondary}`}
+              className={`w-full sm:w-auto ${
+                saved
+                  ? `${btn.secondary} border-emerald-500/40 text-emerald-700 dark:text-emerald-300`
+                  : isDirty
+                  ? btn.accent
+                  : btn.secondary
+              }`}
             >
               {saved ? (
                 <>
@@ -161,6 +264,12 @@ export const PricingSummaryCard: React.FC<PricingSummaryCardProps> = ({
         )}
       </div>
 
+      {saveError && (
+        <div className="mx-4 sm:mx-5 mt-3 px-3 py-2 rounded-xl bg-red-500/10 border border-red-500/30 text-red-700 dark:text-red-300 text-xs">
+          {saveError}
+        </div>
+      )}
+
       {/* Pricing Line Items — compact list on phones so the total stays visible */}
       <ul className="sm:hidden divide-y divide-line/70 text-xs">
         {pricing.items.length === 0 && (pricing.accessory_items?.length ?? 0) === 0 ? (
@@ -169,7 +278,7 @@ export const PricingSummaryCard: React.FC<PricingSummaryCardProps> = ({
           </li>
         ) : (
           <>
-            {pricing.items.map((item, idx) => (
+            {liveItems.map((item, idx) => (
               <li key={`m-i-${idx}`} className="px-4 py-3 flex items-start justify-between gap-3">
                 <div className="min-w-0">
                   <div className="text-fg font-semibold">{item.description}</div>
@@ -182,19 +291,47 @@ export const PricingSummaryCard: React.FC<PricingSummaryCardProps> = ({
                 </div>
               </li>
             ))}
-            {(pricing.accessory_items ?? []).map((item, idx) => (
-              <li key={`m-a-${idx}`} className="px-4 py-3 flex items-start justify-between gap-3 bg-inset/25">
-                <div className="min-w-0">
-                  <div className="text-fg font-semibold">{item.description}</div>
-                  <div className="mt-0.5 font-mono text-[11px] text-fg-muted">
-                    Aksesuar · {fmtTL(item.quantity)} {item.unit} × {fmtTL(item.unit_price)} TL
+            {(pricing.accessory_items ?? []).map((item, idx) => {
+              const key = accKey(item.description, item.unit, item.unit_price);
+              const currentUnitPrice = accPrices[key] ?? item.unit_price;
+              const liveTotal = Math.round(item.quantity * currentUnitPrice * 100) / 100;
+              return (
+                <li key={`m-a-${idx}`} className="px-4 py-3 flex items-start justify-between gap-3 bg-inset/25">
+                  <div className="min-w-0 flex-1">
+                    <div className="text-fg font-semibold">{item.description}</div>
+                    {!readOnly && onUpdatePricing ? (
+                      <div className="mt-1.5 flex items-center gap-1.5 font-mono text-[11px] text-fg-muted">
+                        <span>{fmtTL(item.quantity)} {unitLabel(item.unit)} ×</span>
+                        <input
+                          type="number"
+                          min={0}
+                          step="any"
+                          value={currentUnitPrice}
+                          onChange={(e) =>
+                            setAccPrices((prev) => ({ ...prev, [key]: Number(e.target.value) }))
+                          }
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              void savePricing();
+                            }
+                          }}
+                          className={`${fieldSm} w-24 h-7 text-right font-mono tabular-nums`}
+                        />
+                        <span>TL</span>
+                      </div>
+                    ) : (
+                      <div className="mt-0.5 font-mono text-[11px] text-fg-muted">
+                        Aksesuar · {fmtTL(item.quantity)} {unitLabel(item.unit)} × {fmtTL(item.unit_price)} TL
+                      </div>
+                    )}
                   </div>
-                </div>
-                <div className="shrink-0 text-right font-mono font-semibold text-fg">
-                  {fmtTL(item.total_price)} TL
-                </div>
-              </li>
-            ))}
+                  <div className="shrink-0 text-right font-mono font-semibold text-fg">
+                    {fmtTL(liveTotal)} TL
+                  </div>
+                </li>
+              );
+            })}
           </>
         )}
       </ul>
@@ -220,7 +357,7 @@ export const PricingSummaryCard: React.FC<PricingSummaryCardProps> = ({
               </tr>
             ) : (
               <>
-                {pricing.items.map((item, idx) => (
+                {liveItems.map((item, idx) => (
                   <tr key={`i-${idx}`} className="hover:bg-hover/40 transition-colors">
                     <td className="px-5 py-3 text-fg font-medium">
                       {item.description}
@@ -249,25 +386,55 @@ export const PricingSummaryCard: React.FC<PricingSummaryCardProps> = ({
                         Aksesuar &amp; Ek Kalemler
                       </td>
                     </tr>
-                    {(pricing.accessory_items ?? []).map((item, idx) => (
-                      <tr key={`a-${idx}`} className="hover:bg-hover/40 transition-colors">
-                        <td className="px-5 py-2.5 text-fg font-medium">
-                          {item.description}
-                        </td>
-                        <td className="px-4 py-2.5 text-right font-mono text-fg tabular-nums">
-                          {fmtTL(item.quantity)}
-                        </td>
-                        <td className="px-3 py-2.5 text-center text-fg-muted">
-                          {item.unit}
-                        </td>
-                        <td className="px-4 py-2.5 text-right font-mono text-fg-muted tabular-nums">
-                          {fmtTL(item.unit_price)} TL
-                        </td>
-                        <td className="px-5 py-2.5 text-right font-mono font-semibold text-fg tabular-nums">
-                          {fmtTL(item.total_price)} TL
-                        </td>
-                      </tr>
-                    ))}
+                    {(pricing.accessory_items ?? []).map((item, idx) => {
+                      const key = accKey(item.description, item.unit, item.unit_price);
+                      const currentUnitPrice = accPrices[key] ?? item.unit_price;
+                      const liveTotal = Math.round(item.quantity * currentUnitPrice * 100) / 100;
+                      return (
+                        <tr key={`a-${idx}`} className="hover:bg-hover/40 transition-colors">
+                          <td className="px-5 py-2.5 text-fg font-medium">
+                            {item.description}
+                          </td>
+                          <td className="px-4 py-2.5 text-right font-mono text-fg tabular-nums">
+                            {fmtTL(item.quantity)}
+                          </td>
+                          <td className="px-3 py-2.5 text-center text-fg-muted">
+                            {unitLabel(item.unit)}
+                          </td>
+                          <td className="px-4 py-2 text-right font-mono text-fg-muted tabular-nums">
+                            {!readOnly && onUpdatePricing ? (
+                              <div className="inline-flex items-center justify-end gap-1.5">
+                                <input
+                                  type="number"
+                                  min={0}
+                                  step="any"
+                                  value={currentUnitPrice}
+                                  onChange={(e) =>
+                                    setAccPrices((prev) => ({
+                                      ...prev,
+                                      [key]: Number(e.target.value),
+                                    }))
+                                  }
+                                  onKeyDown={(e) => {
+                                    if (e.key === 'Enter') {
+                                      e.preventDefault();
+                                      void savePricing();
+                                    }
+                                  }}
+                                  className={`${fieldSm} w-28 h-8 text-right font-mono tabular-nums`}
+                                />
+                                <span className="text-[11px] text-fg-subtle">TL</span>
+                              </div>
+                            ) : (
+                              `${fmtTL(item.unit_price)} TL`
+                            )}
+                          </td>
+                          <td className="px-5 py-2.5 text-right font-mono font-semibold text-fg tabular-nums">
+                            {fmtTL(liveTotal)} TL
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </>
                 )}
               </>
@@ -285,13 +452,13 @@ export const PricingSummaryCard: React.FC<PricingSummaryCardProps> = ({
               <div className="flex items-center justify-between text-fg-muted">
                 <span>Ara Toplam</span>
                 <span className="font-mono tabular-nums text-fg">
-                  {fmtTL(pricing.subtotal_tl)} TL
+                  {fmtTL(liveSubtotal)} TL
                 </span>
               </div>
               <div className="flex items-center justify-between text-fg-muted">
-                <span>KDV (%{pricing.vat_rate})</span>
+                <span>KDV (%{effectiveVatRate})</span>
                 <span className="font-mono tabular-nums text-fg">
-                  {fmtTL(pricing.vat_amount_tl)} TL
+                  {fmtTL(liveVatAmount)} TL
                 </span>
               </div>
             </div>
@@ -302,7 +469,7 @@ export const PricingSummaryCard: React.FC<PricingSummaryCardProps> = ({
                 <div className="text-[10px] text-fg-subtle">KDV dahil</div>
               </div>
               <div className="text-xl font-bold tabular-nums tracking-tight text-fg">
-                {fmtTL(pricing.grand_total_tl)}{' '}
+                {fmtTL(liveGrandTotal)}{' '}
                 <span className="text-xs font-semibold text-fg-muted">TL</span>
               </div>
             </div>
@@ -312,8 +479,8 @@ export const PricingSummaryCard: React.FC<PricingSummaryCardProps> = ({
           <div className="hidden sm:grid px-5 py-4 bg-gradient-to-r from-inset/90 to-accent-soft/45 border-t border-line sm:grid-cols-2 gap-3 text-xs">
             <div className="flex flex-col justify-center gap-1 text-fg-muted">
               <div className="text-[11px] font-mono">
-                Ara Toplam: {fmtTL(pricing.subtotal_tl)} TL · KDV (%{pricing.vat_rate}):{' '}
-                {fmtTL(pricing.vat_amount_tl)} TL
+                Ara Toplam: {fmtTL(liveSubtotal)} TL · KDV (%{effectiveVatRate}):{' '}
+                {fmtTL(liveVatAmount)} TL
               </div>
             </div>
 
@@ -322,7 +489,7 @@ export const PricingSummaryCard: React.FC<PricingSummaryCardProps> = ({
                 Genel Toplam (KDV Dahil)
               </div>
               <div className="text-[26px] font-bold tabular-nums tracking-tight text-fg mt-0.5">
-                {fmtTL(pricing.grand_total_tl)}{' '}
+                {fmtTL(liveGrandTotal)}{' '}
                 <span className="text-sm font-semibold text-fg-muted">TL</span>
               </div>
             </div>

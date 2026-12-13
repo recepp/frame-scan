@@ -192,15 +192,40 @@ func (PVCProfile) TableName() string { return "fs_pvc_profiles" }
 
 // User represents an authenticated FrameScan user stored in fs_users.
 type User struct {
-	ID           uint      `gorm:"primaryKey" json:"id"`
-	Name         string    `gorm:"size:120;not null" json:"name"`
-	Email        string    `gorm:"uniqueIndex;size:160;not null" json:"email"`
-	PasswordHash string    `gorm:"size:255;not null" json:"-"`
-	Role         string    `gorm:"size:32;not null;default:'user'" json:"role"`
-	CreatedAt    time.Time `json:"created_at"`
+	ID                 uint      `gorm:"primaryKey" json:"id"`
+	Name               string    `gorm:"size:120;not null" json:"name"`
+	Email              string    `gorm:"uniqueIndex;size:160;not null" json:"email"`
+	PasswordHash       string    `gorm:"size:255;not null" json:"-"`
+	Role               string    `gorm:"size:32;not null;default:'user'" json:"role"`
+	DefaultPricingJSON string    `gorm:"type:text" json:"-"`
+	CreatedAt          time.Time `json:"created_at"`
 }
 
 func (User) TableName() string { return "fs_users" }
+
+// PricingDefaults holds per-user default unit prices for new projects and accessories.
+type PricingDefaults struct {
+	ProfilePricePerMtul float64            `json:"profile_price_per_mtul"`
+	GlassPricePerM2     float64            `json:"glass_price_per_m2"`
+	PanelPricePerM2     float64            `json:"panel_price_per_m2"`
+	VATRate             float64            `json:"vat_rate"`
+	AccessoryPrices     map[string]float64 `json:"accessory_prices"`
+}
+
+// SystemPricingDefaults returns the built-in default prices for profiles, glass, panel, VAT, and accessories.
+func SystemPricingDefaults() PricingDefaults {
+	acc := make(map[string]float64)
+	for _, it := range DefaultAccessoryCatalog() {
+		acc[it.Code] = it.DefaultPrice
+	}
+	return PricingDefaults{
+		ProfilePricePerMtul: 550,
+		GlassPricePerM2:     1200,
+		PanelPricePerM2:     650,
+		VATRate:             20,
+		AccessoryPrices:     acc,
+	}
+}
 
 // Project represents a construction site / building project.
 type Project struct {

@@ -6,7 +6,6 @@ import {
   Copy,
   Check,
   ExternalLink,
-  LogOut,
   ListChecks,
   Shield,
   Home,
@@ -27,6 +26,7 @@ import type {
   Facade,
   NewWindowPayload,
   OpeningType,
+  PricingDefaults,
   Project,
   ProjectStatus,
   ProjectSummary,
@@ -49,9 +49,12 @@ import { LoginView } from './components/LoginView';
 import { AdminDashboard } from './components/AdminDashboard';
 import { HomeDashboard } from './components/HomeDashboard';
 import { NewProjectModal } from './components/NewProjectModal';
+import { EditProjectModal, type UpdateProjectPayload } from './components/EditProjectModal';
+import { SettingsMenu } from './components/SettingsMenu';
+import { DefaultPricesModal } from './components/DefaultPricesModal';
 import { ProjectSwitcher } from './components/ProjectSwitcher';
 import { Footer } from './components/Footer';
-import { LogoMark, ThemeToggle } from './components/Brand';
+import { LogoMark } from './components/Brand';
 import { ConfirmProvider, useConfirm } from './components/ConfirmDialog';
 import { fmtM2 } from './utils/format';
 import { btn, card } from './ui';
@@ -112,6 +115,7 @@ const WorkspacePage: React.FC = () => {
 
   const [profiles, setProfiles] = useState<PVCProfile[]>([]);
   const [accessoryCatalog, setAccessoryCatalog] = useState<AccessoryCatalogItem[]>([]);
+  const [pricingDefaults, setPricingDefaults] = useState<PricingDefaults | null>(null);
   const [projects, setProjects] = useState<Project[]>([]);
 
   // Navigation flow state: Home Dashboard -> Project (with 4 workflow tabs) | Admin
@@ -124,6 +128,8 @@ const WorkspacePage: React.FC = () => {
   const [selectedWindow, setSelectedWindow] = useState<WindowWithCalc | null>(null);
 
   const [showNewProjectModal, setShowNewProjectModal] = useState(false);
+  const [showDefaultPricesModal, setShowDefaultPricesModal] = useState(false);
+  const [editingProject, setEditingProject] = useState<Project | null>(null);
   const [showWindowModal, setShowWindowModal] = useState(false);
   const [showPozStudio, setShowPozStudio] = useState(false);
   const [studioMode, setStudioMode] = useState<'window' | 'door'>('window');
@@ -162,14 +168,16 @@ const WorkspacePage: React.FC = () => {
   const loadInitial = useCallback(async () => {
     if (!user) return;
     try {
-      const [profs, projs, accCat] = await Promise.all([
+      const [profs, projs, accCat, defaults] = await Promise.all([
         api.listProfiles(),
         api.listProjects(),
         api.listAccessoryCatalog().catch(() => [] as AccessoryCatalogItem[]),
+        api.getPricingDefaults().catch(() => null),
       ]);
       setProfiles(profs);
       setProjects(projs);
       setAccessoryCatalog(accCat);
+      if (defaults) setPricingDefaults(defaults);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Veriler yüklenemedi');
     }
@@ -255,6 +263,7 @@ const WorkspacePage: React.FC = () => {
     address: string;
     profile_price_per_mtul: number;
     glass_price_per_m2: number;
+    panel_price_per_m2: number;
     vat_rate: number;
     default_profile_id: number | null;
     default_color: string;
@@ -262,6 +271,15 @@ const WorkspacePage: React.FC = () => {
     const created = await api.createProject(payload);
     setProjects((prev) => [created, ...prev]);
     openProject(created.id, 'design');
+  };
+
+  const handleSavePricingDefaults = async (payload: PricingDefaults) => {
+    const updated = await api.updatePricingDefaults(payload);
+    setPricingDefaults(updated);
+    const refreshedCatalog = await api
+      .listAccessoryCatalog()
+      .catch(() => accessoryCatalog);
+    setAccessoryCatalog(refreshedCatalog);
   };
 
   const handleToggleProjectStatus = async (project: Project, nextStatus: ProjectStatus) => {
@@ -284,7 +302,17 @@ const WorkspacePage: React.FC = () => {
     }
   };
 
-  const handleDeleteProject = async (project: Project) => {
+  const handleUpdateProject = async (projectId: number, payload: UpdateProjectPayload) => {
+    const updated = await api.updateProject(projectId, payload);
+    setProjects((prev) =>
+      prev.map((p) => (p.id === updated.id ? { ...p, ...updated, windows: p.windows } : p))
+    );
+    if (summary && summary.project.id === updated.id) {
+      await loadProjectSummary(updated.id);
+    }
+  };
+
+  const handleDeleteProject = async (project: Project): Promise<boolean> => {
     const ok = await confirm({
       title: 'Şantiye silinsin mi?',
       message: (
@@ -295,7 +323,7 @@ const WorkspacePage: React.FC = () => {
       confirmText: 'Sil',
       danger: true,
     });
-    if (!ok) return;
+    if (!ok) return false;
     try {
       await api.deleteProject(project.id);
       setProjects((prev) => prev.filter((p) => p.id !== project.id));
@@ -303,8 +331,10 @@ const WorkspacePage: React.FC = () => {
         setActiveProjectId(null);
         setView('home');
       }
+      return true;
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Proje silinemedi');
+      return false;
     }
   };
 
@@ -391,6 +421,7 @@ const WorkspacePage: React.FC = () => {
     panel_price_per_m2?: number;
     profile_price_per_mtul: number;
     vat_rate: number;
+    accessory_prices?: { name: string; unit: string; unit_price: number }[];
   }) => {
     if (!activeProjectId) return;
     await api.updateProjectPricing(activeProjectId, payload);
@@ -524,10 +555,11 @@ const WorkspacePage: React.FC = () => {
                 user.role === 'admin' ? 'sm:pl-2.5 sm:ml-1 sm:border-l border-line' : ''
               }`}
             >
-              <ThemeToggle />
-              <button type="button" onClick={handleLogout} title="Çıkış Yap" className={btn.icon}>
-                <LogOut className="w-3.5 h-3.5" />
-              </button>
+              <SettingsMenu
+                user={user}
+                onOpenDefaultPrices={() => setShowDefaultPricesModal(true)}
+                onLogout={handleLogout}
+              />
             </div>
           </div>
         </div>
@@ -564,7 +596,7 @@ const WorkspacePage: React.FC = () => {
             onOpenProject={(id) => openProject(id, 'design')}
             onNewProject={() => setShowNewProjectModal(true)}
             onToggleStatus={handleToggleProjectStatus}
-            onDeleteProject={handleDeleteProject}
+            onEditProject={(p) => setEditingProject(p)}
           />
         )}
 
@@ -584,45 +616,6 @@ const WorkspacePage: React.FC = () => {
                       <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-fg truncate">
                         {summary.project.name}
                       </h1>
-
-                      <button
-                        type="button"
-                        disabled={statusBusy}
-                        onClick={() =>
-                          void handleToggleProjectStatus(
-                            summary.project,
-                            projectCompleted ? 'active' : 'completed'
-                          )
-                        }
-                        title={projectCompleted ? 'Devam Edene Al' : 'Tamamlandı Olarak İşaretle'}
-                        className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold border cursor-pointer transition-all ${
-                          projectCompleted
-                            ? 'bg-emerald-500/12 border-emerald-500/30 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20'
-                            : 'bg-accent-soft border-accent/25 text-accent hover:bg-accent/15'
-                        }`}
-                      >
-                        <span
-                          className={`w-1.5 h-1.5 rounded-full ${
-                            projectCompleted ? 'bg-emerald-500' : 'bg-accent animate-pulse'
-                          }`}
-                        />
-                        {projectCompleted ? 'Tamamlanan' : 'Devam Eden'}
-                      </button>
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-fg-muted mt-1.5">
-                      {summary.project.customer && summary.project.customer !== summary.project.name && (
-                        <span className="inline-flex items-center gap-1.5">
-                          <UserIcon className="w-3.5 h-3.5 text-fg-subtle" />
-                          {summary.project.customer}
-                        </span>
-                      )}
-                      {summary.project.address && (
-                        <span className="inline-flex items-center gap-1.5">
-                          <MapPin className="w-3.5 h-3.5 text-fg-subtle" />
-                          {summary.project.address}
-                        </span>
-                      )}
                       {(() => {
                         const projProf =
                           profiles.find((p) => p.id === summary.project.default_profile_id) ??
@@ -634,6 +627,25 @@ const WorkspacePage: React.FC = () => {
                         ) : null;
                       })()}
                     </div>
+
+                    {(summary.project.address ||
+                      (summary.project.customer &&
+                        summary.project.customer !== summary.project.name)) && (
+                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-fg-muted mt-1.5">
+                        {summary.project.customer && summary.project.customer !== summary.project.name && (
+                          <span className="inline-flex items-center gap-1.5">
+                            <UserIcon className="w-3.5 h-3.5 text-fg-subtle" />
+                            {summary.project.customer}
+                          </span>
+                        )}
+                        {summary.project.address && (
+                          <span className="inline-flex items-center gap-1.5">
+                            <MapPin className="w-3.5 h-3.5 text-fg-subtle" />
+                            {summary.project.address}
+                          </span>
+                        )}
+                      </div>
+                    )}
                   </div>
                 </div>
               </section>
@@ -955,8 +967,36 @@ const WorkspacePage: React.FC = () => {
       {showNewProjectModal && (
         <NewProjectModal
           profiles={profiles}
+          pricingDefaults={pricingDefaults}
           onClose={() => setShowNewProjectModal(false)}
           onCreate={handleCreateProject}
+        />
+      )}
+
+      {showDefaultPricesModal && (
+        <DefaultPricesModal
+          defaults={
+            pricingDefaults ?? {
+              profile_price_per_mtul: 550,
+              glass_price_per_m2: 1200,
+              panel_price_per_m2: 650,
+              vat_rate: 20,
+              accessory_prices: {},
+            }
+          }
+          accessoryCatalog={accessoryCatalog}
+          onClose={() => setShowDefaultPricesModal(false)}
+          onSave={handleSavePricingDefaults}
+        />
+      )}
+
+      {editingProject && (
+        <EditProjectModal
+          project={editingProject}
+          profiles={profiles}
+          onClose={() => setEditingProject(null)}
+          onSave={handleUpdateProject}
+          onDelete={handleDeleteProject}
         />
       )}
 

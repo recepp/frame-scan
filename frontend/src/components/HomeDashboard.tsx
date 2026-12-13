@@ -4,7 +4,7 @@ import {
   Search,
   Building2,
   ArrowRight,
-  Trash2,
+  Pencil,
   FileDown,
   RotateCcw,
   Check,
@@ -22,7 +22,7 @@ interface HomeDashboardProps {
   onOpenProject: (projectId: number) => void;
   onNewProject: () => void;
   onToggleStatus: (project: Project, nextStatus: ProjectStatus) => Promise<void>;
-  onDeleteProject: (project: Project) => void;
+  onEditProject: (project: Project) => void;
 }
 
 type StatusFilter = 'all' | 'active' | 'completed';
@@ -36,7 +36,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
   onOpenProject,
   onNewProject,
   onToggleStatus,
-  onDeleteProject,
+  onEditProject,
 }) => {
   const [filter, setFilter] = useState<StatusFilter>('all');
   const [search, setSearch] = useState('');
@@ -230,11 +230,11 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
                         </a>
                         <button
                           type="button"
-                          onClick={() => onDeleteProject(p)}
-                          title="Projeyi Sil"
-                          className="w-7 h-7 sm:w-7.5 sm:h-7.5 rounded-lg inline-flex items-center justify-center text-fg-muted hover:text-red-600 dark:hover:text-red-400 hover:bg-red-500/10 transition-colors cursor-pointer"
+                          onClick={() => onEditProject(p)}
+                          title="Proje Ayarlarını Düzenle"
+                          className="w-7 h-7 sm:w-7.5 sm:h-7.5 rounded-lg inline-flex items-center justify-center text-fg-muted hover:text-fg hover:bg-hover transition-colors cursor-pointer"
                         >
-                          <Trash2 className="w-3.5 h-3.5" />
+                          <Pencil className="w-3.5 h-3.5" />
                         </button>
                       </div>
                     </div>

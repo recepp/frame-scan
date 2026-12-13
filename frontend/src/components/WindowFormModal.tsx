@@ -385,7 +385,7 @@ export const WindowFormModal: React.FC<WindowFormModalProps> = ({
                     type="number"
                     min={0}
                     max={WINDOW_LIMITS.maxLowerTransomMM}
-                    step={50}
+                    step={1}
                     value={lowerTransomMM}
                     onChange={(e) => setLowerTransomMM(Number(e.target.value))}
                     className="w-full bg-surface border border-line-strong rounded-lg px-2.5 py-1.5 text-xs text-fg font-mono focus:outline-none focus:border-accent"

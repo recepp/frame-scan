@@ -353,6 +353,14 @@ export interface ShareResponse {
   short_url: string;
 }
 
+export interface PricingDefaults {
+  profile_price_per_mtul: number;
+  glass_price_per_m2: number;
+  panel_price_per_m2: number;
+  vat_rate: number;
+  accessory_prices: Record<string, number>;
+}
+
 export interface AdminUserRow extends User {
   project_count: number;
 }

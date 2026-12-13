@@ -3,6 +3,7 @@ package service
 import (
 	"crypto/rand"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
@@ -34,6 +35,94 @@ func (s *ProjectService) ListProfiles() ([]domain.PVCProfile, error) {
 		return nil, err
 	}
 	return profiles, nil
+}
+
+func mergePricingDefaults(raw string) domain.PricingDefaults {
+	defaults := domain.SystemPricingDefaults()
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return defaults
+	}
+	var saved struct {
+		ProfilePricePerMtul *float64           `json:"profile_price_per_mtul"`
+		GlassPricePerM2     *float64           `json:"glass_price_per_m2"`
+		PanelPricePerM2     *float64           `json:"panel_price_per_m2"`
+		VATRate             *float64           `json:"vat_rate"`
+		AccessoryPrices     map[string]float64 `json:"accessory_prices"`
+	}
+	if err := json.Unmarshal([]byte(raw), &saved); err != nil {
+		return defaults
+	}
+	if saved.ProfilePricePerMtul != nil && *saved.ProfilePricePerMtul >= 0 {
+		defaults.ProfilePricePerMtul = *saved.ProfilePricePerMtul
+	}
+	if saved.GlassPricePerM2 != nil && *saved.GlassPricePerM2 >= 0 {
+		defaults.GlassPricePerM2 = *saved.GlassPricePerM2
+	}
+	if saved.PanelPricePerM2 != nil && *saved.PanelPricePerM2 >= 0 {
+		defaults.PanelPricePerM2 = *saved.PanelPricePerM2
+	}
+	if saved.VATRate != nil && *saved.VATRate >= 0 && *saved.VATRate <= 100 {
+		defaults.VATRate = *saved.VATRate
+	}
+	for code, price := range saved.AccessoryPrices {
+		if _, ok := defaults.AccessoryPrices[code]; ok && price >= 0 {
+			defaults.AccessoryPrices[code] = price
+		}
+	}
+	return defaults
+}
+
+func (s *ProjectService) GetUserPricingDefaults(userID uint) (domain.PricingDefaults, error) {
+	var u domain.User
+	if err := s.store.DB.Select("id, default_pricing_json").First(&u, userID).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return domain.SystemPricingDefaults(), nil
+		}
+		return domain.PricingDefaults{}, err
+	}
+	return mergePricingDefaults(u.DefaultPricingJSON), nil
+}
+
+func (s *ProjectService) UpdateUserPricingDefaults(userID uint, in domain.PricingDefaults) (domain.PricingDefaults, error) {
+	if in.ProfilePricePerMtul < 0 || in.GlassPricePerM2 < 0 || in.PanelPricePerM2 < 0 || in.VATRate < 0 || in.VATRate > 100 {
+		return domain.PricingDefaults{}, fmt.Errorf("%w: geçersiz varsayılan fiyat veya KDV oranı", ErrBadRequest)
+	}
+	cleaned := domain.SystemPricingDefaults()
+	cleaned.ProfilePricePerMtul = in.ProfilePricePerMtul
+	cleaned.GlassPricePerM2 = in.GlassPricePerM2
+	cleaned.PanelPricePerM2 = in.PanelPricePerM2
+	cleaned.VATRate = in.VATRate
+	for code, price := range in.AccessoryPrices {
+		if _, ok := cleaned.AccessoryPrices[code]; ok {
+			if price < 0 {
+				return domain.PricingDefaults{}, fmt.Errorf("%w: aksesuar fiyatı negatif olamaz", ErrBadRequest)
+			}
+			cleaned.AccessoryPrices[code] = price
+		}
+	}
+	raw, err := json.Marshal(cleaned)
+	if err != nil {
+		return domain.PricingDefaults{}, err
+	}
+	if err := s.store.DB.Model(&domain.User{}).Where("id = ?", userID).Update("default_pricing_json", string(raw)).Error; err != nil {
+		return domain.PricingDefaults{}, err
+	}
+	return cleaned, nil
+}
+
+func (s *ProjectService) ListAccessoryCatalogForUser(userID uint) ([]domain.AccessoryCatalogItem, error) {
+	catalog := domain.DefaultAccessoryCatalog()
+	defaults, err := s.GetUserPricingDefaults(userID)
+	if err != nil {
+		return catalog, nil
+	}
+	for i := range catalog {
+		if customPrice, ok := defaults.AccessoryPrices[catalog[i].Code]; ok && customPrice >= 0 {
+			catalog[i].DefaultPrice = customPrice
+		}
+	}
+	return catalog, nil
 }
 
 func (s *ProjectService) ListProjects(userID uint, isAdmin bool, filterUserID *uint) ([]domain.Project, error) {
@@ -86,11 +175,31 @@ type UpdateProjectDefaultsInput struct {
 	DefaultColor     string `json:"default_color"`
 }
 
+type AccessoryPriceUpdate struct {
+	Name      string  `json:"name"`
+	Unit      string  `json:"unit"`
+	UnitPrice float64 `json:"unit_price"`
+}
+
 type UpdateProjectPricingInput struct {
-	GlassPricePerM2     float64  `json:"glass_price_per_m2"`
-	PanelPricePerM2     *float64 `json:"panel_price_per_m2,omitempty"`
-	ProfilePricePerMtul float64  `json:"profile_price_per_mtul"`
-	VATRate             float64  `json:"vat_rate"`
+	GlassPricePerM2     float64                `json:"glass_price_per_m2"`
+	PanelPricePerM2     *float64               `json:"panel_price_per_m2,omitempty"`
+	ProfilePricePerMtul float64                `json:"profile_price_per_mtul"`
+	VATRate             float64                `json:"vat_rate"`
+	AccessoryPrices     []AccessoryPriceUpdate `json:"accessory_prices,omitempty"`
+}
+
+// UpdateProjectInput updates a project's general metadata, defaults, and unit pricing.
+type UpdateProjectInput struct {
+	Name                string   `json:"name"`
+	Customer            string   `json:"customer"`
+	Address             string   `json:"address"`
+	GlassPricePerM2     *float64 `json:"glass_price_per_m2"`
+	PanelPricePerM2     *float64 `json:"panel_price_per_m2"`
+	ProfilePricePerMtul *float64 `json:"profile_price_per_mtul"`
+	VATRate             *float64 `json:"vat_rate"`
+	DefaultProfileID    *uint    `json:"default_profile_id"`
+	DefaultColor        string   `json:"default_color"`
 }
 
 func (s *ProjectService) CreateProject(ownerID uint, in CreateProjectInput) (domain.Project, error) {
@@ -106,20 +215,37 @@ func (s *ProjectService) CreateProject(ownerID uint, in CreateProjectInput) (dom
 		floors = 50
 	}
 
-	glassPrice := 1200.0
-	if in.GlassPricePerM2 != nil && *in.GlassPricePerM2 >= 0 {
+	userDefaults, err := s.GetUserPricingDefaults(ownerID)
+	if err != nil {
+		userDefaults = domain.SystemPricingDefaults()
+	}
+
+	glassPrice := userDefaults.GlassPricePerM2
+	if in.GlassPricePerM2 != nil {
+		if *in.GlassPricePerM2 < 0 {
+			return domain.Project{}, fmt.Errorf("%w: geçersiz cam birim fiyatı", ErrBadRequest)
+		}
 		glassPrice = *in.GlassPricePerM2
 	}
-	panelPrice := 650.0
-	if in.PanelPricePerM2 != nil && *in.PanelPricePerM2 >= 0 {
+	panelPrice := userDefaults.PanelPricePerM2
+	if in.PanelPricePerM2 != nil {
+		if *in.PanelPricePerM2 < 0 {
+			return domain.Project{}, fmt.Errorf("%w: geçersiz panel birim fiyatı", ErrBadRequest)
+		}
 		panelPrice = *in.PanelPricePerM2
 	}
-	profilePrice := 550.0
-	if in.ProfilePricePerMtul != nil && *in.ProfilePricePerMtul >= 0 {
+	profilePrice := userDefaults.ProfilePricePerMtul
+	if in.ProfilePricePerMtul != nil {
+		if *in.ProfilePricePerMtul < 0 {
+			return domain.Project{}, fmt.Errorf("%w: geçersiz profil birim fiyatı", ErrBadRequest)
+		}
 		profilePrice = *in.ProfilePricePerMtul
 	}
-	vatRate := 20.0
-	if in.VATRate != nil && *in.VATRate >= 0 && *in.VATRate <= 100 {
+	vatRate := userDefaults.VATRate
+	if in.VATRate != nil {
+		if *in.VATRate < 0 || *in.VATRate > 100 {
+			return domain.Project{}, fmt.Errorf("%w: geçersiz KDV oranı", ErrBadRequest)
+		}
 		vatRate = *in.VATRate
 	}
 
@@ -158,10 +284,29 @@ func (s *ProjectService) CreateProject(ownerID uint, in CreateProjectInput) (dom
 	return p, nil
 }
 
-func (s *ProjectService) UpdateProjectPricing(id, userID uint, isAdmin bool, in UpdateProjectPricingInput) (domain.Project, error) {
-	if in.GlassPricePerM2 < 0 || in.ProfilePricePerMtul < 0 || in.VATRate < 0 || in.VATRate > 100 {
-		return domain.Project{}, fmt.Errorf("%w: geçersiz fiyat veya KDV oranı", ErrBadRequest)
+func (s *ProjectService) UpdateProject(id, userID uint, isAdmin bool, in UpdateProjectInput) (domain.Project, error) {
+	name := strings.TrimSpace(in.Name)
+	if name == "" {
+		return domain.Project{}, fmt.Errorf("%w: proje adı zorunludur", ErrBadRequest)
 	}
+	if in.GlassPricePerM2 != nil && *in.GlassPricePerM2 < 0 {
+		return domain.Project{}, fmt.Errorf("%w: geçersiz cam birim fiyatı", ErrBadRequest)
+	}
+	if in.PanelPricePerM2 != nil && *in.PanelPricePerM2 < 0 {
+		return domain.Project{}, fmt.Errorf("%w: geçersiz panel birim fiyatı", ErrBadRequest)
+	}
+	if in.ProfilePricePerMtul != nil && *in.ProfilePricePerMtul < 0 {
+		return domain.Project{}, fmt.Errorf("%w: geçersiz profil birim fiyatı", ErrBadRequest)
+	}
+	if in.VATRate != nil && (*in.VATRate < 0 || *in.VATRate > 100) {
+		return domain.Project{}, fmt.Errorf("%w: geçersiz KDV oranı", ErrBadRequest)
+	}
+
+	defaultProfileID, defaultColor, err := s.validateDefaults(in.DefaultProfileID, in.DefaultColor)
+	if err != nil {
+		return domain.Project{}, err
+	}
+
 	var project domain.Project
 	if err := s.store.DB.First(&project, id).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -172,21 +317,148 @@ func (s *ProjectService) UpdateProjectPricing(id, userID uint, isAdmin bool, in 
 	if err := s.checkAccess(project, userID, isAdmin); err != nil {
 		return domain.Project{}, err
 	}
+
+	customer := strings.TrimSpace(in.Customer)
+	address := strings.TrimSpace(in.Address)
+	updates := map[string]any{
+		"name":               name,
+		"customer":           customer,
+		"address":            address,
+		"default_profile_id": defaultProfileID,
+		"default_color":      defaultColor,
+	}
+	project.Name = name
+	project.Customer = customer
+	project.Address = address
+	project.DefaultProfileID = defaultProfileID
+	project.DefaultColor = defaultColor
+
+	if in.GlassPricePerM2 != nil {
+		updates["glass_price_per_m2"] = *in.GlassPricePerM2
+		project.GlassPricePerM2 = *in.GlassPricePerM2
+	}
+	if in.PanelPricePerM2 != nil {
+		updates["panel_price_per_m2"] = *in.PanelPricePerM2
+		project.PanelPricePerM2 = *in.PanelPricePerM2
+	}
+	if in.ProfilePricePerMtul != nil {
+		updates["profile_price_per_mtul"] = *in.ProfilePricePerMtul
+		project.ProfilePricePerMtul = *in.ProfilePricePerMtul
+	}
+	if in.VATRate != nil {
+		updates["vat_rate"] = *in.VATRate
+		project.VATRate = *in.VATRate
+	}
+
+	if err := s.store.DB.Model(&project).Updates(updates).Error; err != nil {
+		return domain.Project{}, err
+	}
+	return project, nil
+}
+
+func (s *ProjectService) UpdateProjectPricing(id, userID uint, isAdmin bool, in UpdateProjectPricingInput) (domain.Project, error) {
+	if in.GlassPricePerM2 < 0 || in.ProfilePricePerMtul < 0 || in.VATRate < 0 || in.VATRate > 100 {
+		return domain.Project{}, fmt.Errorf("%w: geçersiz fiyat veya KDV oranı", ErrBadRequest)
+	}
+	if in.PanelPricePerM2 != nil && *in.PanelPricePerM2 < 0 {
+		return domain.Project{}, fmt.Errorf("%w: geçersiz panel birim fiyatı", ErrBadRequest)
+	}
+
+	type accKey struct {
+		name string
+		unit string
+	}
+	overrideMap := make(map[accKey]float64, len(in.AccessoryPrices))
+	for _, ap := range in.AccessoryPrices {
+		if ap.UnitPrice < 0 {
+			return domain.Project{}, fmt.Errorf("%w: aksesuar birim fiyatı negatif olamaz", ErrBadRequest)
+		}
+		n := strings.TrimSpace(ap.Name)
+		u := strings.TrimSpace(ap.Unit)
+		if n == "" || u == "" {
+			continue
+		}
+		overrideMap[accKey{name: n, unit: u}] = ap.UnitPrice
+	}
+
+	var project domain.Project
+	if err := s.store.DB.First(&project, id).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return domain.Project{}, ErrNotFound
+		}
+		return domain.Project{}, err
+	}
+	if err := s.checkAccess(project, userID, isAdmin); err != nil {
+		return domain.Project{}, err
+	}
+
 	updates := map[string]any{
 		"glass_price_per_m2":     in.GlassPricePerM2,
 		"profile_price_per_mtul": in.ProfilePricePerMtul,
 		"vat_rate":               in.VATRate,
 	}
-	if in.PanelPricePerM2 != nil && *in.PanelPricePerM2 >= 0 {
+	if in.PanelPricePerM2 != nil {
 		updates["panel_price_per_m2"] = *in.PanelPricePerM2
-		project.PanelPricePerM2 = *in.PanelPricePerM2
 	}
-	if err := s.store.DB.Model(&project).Updates(updates).Error; err != nil {
+
+	err := s.store.DB.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Model(&project).Updates(updates).Error; err != nil {
+			return err
+		}
+		if len(overrideMap) == 0 {
+			return nil
+		}
+		// Update standalone project accessories
+		var projAccs []domain.ProjectAccessory
+		if err := tx.Where("project_id = ?", project.ID).Find(&projAccs).Error; err != nil {
+			return err
+		}
+		for _, pa := range projAccs {
+			if newPrice, ok := overrideMap[accKey{name: strings.TrimSpace(pa.Name), unit: strings.TrimSpace(pa.Unit)}]; ok && pa.UnitPrice != newPrice {
+				if err := tx.Model(&domain.ProjectAccessory{}).Where("id = ?", pa.ID).Update("unit_price", newPrice).Error; err != nil {
+					return err
+				}
+			}
+		}
+		// Update per-window / per-door attached accessories
+		var wins []domain.Window
+		if err := tx.Where("project_id = ? AND accessories_json <> ''", project.ID).Find(&wins).Error; err != nil {
+			return err
+		}
+		for _, w := range wins {
+			accs, err := domain.ParseAccessoriesJSON(w.AccessoriesJSON)
+			if err != nil || len(accs) == 0 {
+				continue
+			}
+			changed := false
+			for i := range accs {
+				if newPrice, ok := overrideMap[accKey{name: strings.TrimSpace(accs[i].Name), unit: strings.TrimSpace(accs[i].Unit)}]; ok && accs[i].UnitPrice != newPrice {
+					accs[i].UnitPrice = newPrice
+					changed = true
+				}
+			}
+			if changed {
+				raw, err := json.Marshal(accs)
+				if err != nil {
+					return err
+				}
+				if err := tx.Model(&domain.Window{}).Where("id = ?", w.ID).Update("accessories_json", string(raw)).Error; err != nil {
+					return err
+				}
+			}
+		}
+		return nil
+	})
+	if err != nil {
 		return domain.Project{}, err
 	}
+
 	project.GlassPricePerM2 = in.GlassPricePerM2
 	project.ProfilePricePerMtul = in.ProfilePricePerMtul
 	project.VATRate = in.VATRate
+	if in.PanelPricePerM2 != nil {
+		project.PanelPricePerM2 = *in.PanelPricePerM2
+	}
 	return project, nil
 }
 

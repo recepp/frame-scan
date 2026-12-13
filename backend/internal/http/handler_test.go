@@ -257,3 +257,152 @@ func TestProjectDefaults_CreateAndUpdate(t *testing.T) {
 		}
 	}
 }
+
+func TestUserPricingDefaultsAndProjectInheritance(t *testing.T) {
+	router := setupTestRouter(t)
+
+	loginRec := doReq(router, http.MethodPost, "/api/auth/login", strings.NewReader(`{"email":"admin@framescan.local","password":"framescan123"}`), "")
+	var authRes service.AuthResponse
+	_ = json.Unmarshal(loginRec.Body.Bytes(), &authRes)
+	token := authRes.Token
+
+	// 1. Default pricing should match system defaults initially
+	rec := doReq(router, http.MethodGet, "/api/settings/pricing", nil, token)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /api/settings/pricing: expected 200, got %d", rec.Code)
+	}
+	var initial domain.PricingDefaults
+	if err := json.Unmarshal(rec.Body.Bytes(), &initial); err != nil {
+		t.Fatalf("decode defaults: %v", err)
+	}
+	if initial.ProfilePricePerMtul != 550 || initial.GlassPricePerM2 != 1200 || initial.PanelPricePerM2 != 650 || initial.VATRate != 20 {
+		t.Fatalf("unexpected system defaults: %+v", initial)
+	}
+
+	// 2. Update user pricing defaults including an accessory price
+	updatePayload := `{
+		"profile_price_per_mtul": 680,
+		"glass_price_per_m2": 1450,
+		"panel_price_per_m2": 720,
+		"vat_rate": 10,
+		"accessory_prices": {"plise_sineklik": 1590}
+	}`
+	rec = doReq(router, http.MethodPut, "/api/settings/pricing", strings.NewReader(updatePayload), token)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("PUT /api/settings/pricing: expected 200, got %d (%s)", rec.Code, rec.Body.String())
+	}
+
+	// 3. Accessory catalog should reflect user's custom default price
+	rec = doReq(router, http.MethodGet, "/api/accessories/catalog", nil, token)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /api/accessories/catalog: expected 200, got %d", rec.Code)
+	}
+	var cat []domain.AccessoryCatalogItem
+	_ = json.Unmarshal(rec.Body.Bytes(), &cat)
+	foundPlise := false
+	for _, it := range cat {
+		if it.Code == "plise_sineklik" {
+			foundPlise = true
+			if it.DefaultPrice != 1590 {
+				t.Fatalf("expected plise_sineklik default price 1590, got %v", it.DefaultPrice)
+			}
+		}
+	}
+	if !foundPlise {
+		t.Fatalf("plise_sineklik not found in catalog")
+	}
+
+	// 4. Creating a project without explicit prices should inherit user defaults
+	rec = doReq(router, http.MethodPost, "/api/projects", strings.NewReader(`{"name":"Varsayılan Miras Projesi"}`), token)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create project: expected 201, got %d (%s)", rec.Code, rec.Body.String())
+	}
+	var proj domain.Project
+	_ = json.Unmarshal(rec.Body.Bytes(), &proj)
+	if proj.ProfilePricePerMtul != 680 || proj.GlassPricePerM2 != 1450 || proj.PanelPricePerM2 != 720 || proj.VATRate != 10 {
+		t.Fatalf("project did not inherit user defaults: %+v", proj)
+	}
+
+	// 5. Creating a project with negative price should return 400
+	rec = doReq(router, http.MethodPost, "/api/projects", strings.NewReader(`{"name":"Negatif Fiyat","glass_price_per_m2":-50}`), token)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for negative glass price on create, got %d", rec.Code)
+	}
+}
+
+func TestUpdateProjectAndPricingWithAccessories(t *testing.T) {
+	router := setupTestRouter(t)
+
+	loginRec := doReq(router, http.MethodPost, "/api/auth/login", strings.NewReader(`{"email":"admin@framescan.local","password":"framescan123"}`), "")
+	var authRes service.AuthResponse
+	_ = json.Unmarshal(loginRec.Body.Bytes(), &authRes)
+	token := authRes.Token
+
+	// Create project
+	rec := doReq(router, http.MethodPost, "/api/projects", strings.NewReader(`{"name":"Eski Ad","customer":"Eski Müşteri","address":"Kadıköy"}`), token)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create project: expected 201, got %d", rec.Code)
+	}
+	var proj domain.Project
+	_ = json.Unmarshal(rec.Body.Bytes(), &proj)
+
+	// Update project metadata + pricing via PUT /api/projects/{id}
+	updBody := `{"name":"Yeni Ad","customer":"Yeni Müşteri","address":"Beşiktaş","profile_price_per_mtul":600,"glass_price_per_m2":1300,"panel_price_per_m2":700,"vat_rate":20,"default_profile_id":1,"default_color":"antrasit"}`
+	rec = doReq(router, http.MethodPut, fmt.Sprintf("/api/projects/%d", proj.ID), strings.NewReader(updBody), token)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("PUT /api/projects/%d: expected 200, got %d (%s)", proj.ID, rec.Code, rec.Body.String())
+	}
+	var updated domain.Project
+	_ = json.Unmarshal(rec.Body.Bytes(), &updated)
+	if updated.Name != "Yeni Ad" || updated.Address != "Beşiktaş" || updated.DefaultColor != "antrasit" || updated.PanelPricePerM2 != 700 {
+		t.Fatalf("project not updated properly: %+v", updated)
+	}
+
+	// Add a window with attached accessory AND a standalone project accessory with same name/unit
+	winBody := `{
+		"label":"P-01",
+		"opening_width_mm":1200,
+		"opening_height_mm":1400,
+		"profile_id":1,
+		"opening_type":"single_casement",
+		"quantity":2,
+		"accessories_json":"[{\"code\":\"menteseli_sineklik\",\"name\":\"Menteşeli Sineklik\",\"category\":\"sineklik\",\"unit\":\"adet\",\"quantity\":1,\"unit_price\":750}]"
+	}`
+	rec = doReq(router, http.MethodPost, fmt.Sprintf("/api/projects/%d/windows", proj.ID), strings.NewReader(winBody), token)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("add window: expected 201, got %d (%s)", rec.Code, rec.Body.String())
+	}
+
+	accBody := `{"code":"menteseli_sineklik","name":"Menteşeli Sineklik","category":"sineklik","unit":"adet","quantity":1,"unit_price":750}`
+	rec = doReq(router, http.MethodPost, fmt.Sprintf("/api/projects/%d/accessories", proj.ID), strings.NewReader(accBody), token)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("add project accessory: expected 201, got %d (%s)", rec.Code, rec.Body.String())
+	}
+
+	// Atomicity check: negative accessory price must reject and NOT modify project prices
+	badPricing := `{"profile_price_per_mtul":999,"glass_price_per_m2":1999,"panel_price_per_m2":888,"vat_rate":20,"accessory_prices":[{"name":"Menteşeli Sineklik","unit":"adet","unit_price":-10}]}`
+	rec = doReq(router, http.MethodPut, fmt.Sprintf("/api/projects/%d/pricing", proj.ID), strings.NewReader(badPricing), token)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for negative accessory price, got %d", rec.Code)
+	}
+	rec = doReq(router, http.MethodGet, fmt.Sprintf("/api/projects/%d", proj.ID), nil, token)
+	var sumAfterBad domain.ProjectSummary
+	_ = json.Unmarshal(rec.Body.Bytes(), &sumAfterBad)
+	if sumAfterBad.Project.ProfilePricePerMtul != 600 {
+		t.Fatalf("project price should not have changed after rejected request, got %v", sumAfterBad.Project.ProfilePricePerMtul)
+	}
+
+	// Valid pricing update including accessory price override
+	goodPricing := `{"profile_price_per_mtul":625,"glass_price_per_m2":1350,"panel_price_per_m2":710,"vat_rate":20,"accessory_prices":[{"name":"Menteşeli Sineklik","unit":"adet","unit_price":900}]}`
+	rec = doReq(router, http.MethodPut, fmt.Sprintf("/api/projects/%d/pricing", proj.ID), strings.NewReader(goodPricing), token)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("PUT /api/projects/%d/pricing: expected 200, got %d (%s)", proj.ID, rec.Code, rec.Body.String())
+	}
+
+	rec = doReq(router, http.MethodGet, fmt.Sprintf("/api/projects/%d", proj.ID), nil, token)
+	var sum domain.ProjectSummary
+	_ = json.Unmarshal(rec.Body.Bytes(), &sum)
+	if len(sum.Pricing.AccessoryItems) != 1 || sum.Pricing.AccessoryItems[0].UnitPrice != 900 || sum.Pricing.AccessoryItems[0].Quantity != 3 {
+		t.Fatalf("expected merged accessory line (qty 3 @ 900), got %+v", sum.Pricing.AccessoryItems)
+	}
+}

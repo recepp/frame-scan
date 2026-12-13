@@ -6,6 +6,7 @@ import type {
   Facade,
   OpeningType,
   PozTemplateWithCalc,
+  PricingDefaults,
   Project,
   ProjectAccessory,
   ProjectStatus,
@@ -94,9 +95,15 @@ export const api = {
 
   me: () => request<User>('/api/auth/me'),
 
-  // Catalog & Projects
+  // Catalog & Settings & Projects
   listProfiles: () => request<PVCProfile[]>('/api/profiles'),
   listAccessoryCatalog: () => request<AccessoryCatalogItem[]>('/api/accessories/catalog'),
+  getPricingDefaults: () => request<PricingDefaults>('/api/settings/pricing'),
+  updatePricingDefaults: (payload: PricingDefaults) =>
+    request<PricingDefaults>('/api/settings/pricing', {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
 
   listProjects: () => request<Project[]>('/api/projects'),
 
@@ -106,6 +113,7 @@ export const api = {
     address: string;
     floor_count?: number;
     glass_price_per_m2?: number;
+    panel_price_per_m2?: number;
     profile_price_per_mtul?: number;
     vat_rate?: number;
     notes?: string;
@@ -117,6 +125,25 @@ export const api = {
       body: JSON.stringify(payload),
     }),
 
+  updateProject: (
+    projectId: number,
+    payload: {
+      name: string;
+      customer: string;
+      address: string;
+      glass_price_per_m2: number;
+      panel_price_per_m2: number;
+      profile_price_per_mtul: number;
+      vat_rate: number;
+      default_profile_id: number | null;
+      default_color: string;
+    }
+  ) =>
+    request<Project>(`/api/projects/${projectId}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
+
   updateProjectPricing: (
     projectId: number,
     payload: {
@@ -124,6 +151,7 @@ export const api = {
       panel_price_per_m2?: number;
       profile_price_per_mtul: number;
       vat_rate: number;
+      accessory_prices?: { name: string; unit: string; unit_price: number }[];
     }
   ) =>
     request<Project>(`/api/projects/${projectId}/pricing`, {

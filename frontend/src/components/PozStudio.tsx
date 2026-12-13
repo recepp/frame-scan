@@ -618,7 +618,7 @@ export const PozStudio: React.FC<PozStudioProps> = ({
                 type="number"
                 min={350}
                 max={6000}
-                step={10}
+                step={1}
                 value={openingWidth}
                 onChange={(e) => setOpeningWidth(Number(e.target.value))}
                 className={`${fieldSm} font-mono tabular-nums`}
@@ -634,7 +634,7 @@ export const PozStudio: React.FC<PozStudioProps> = ({
                 type="number"
                 min={350}
                 max={4000}
-                step={10}
+                step={1}
                 value={openingHeight}
                 onChange={(e) => setOpeningHeight(Number(e.target.value))}
                 className={`${fieldSm} font-mono tabular-nums`}
@@ -1606,7 +1606,7 @@ export const PozStudio: React.FC<PozStudioProps> = ({
                     type="number"
                     min={120}
                     max={selectedMullion.usableSpanMM - 120}
-                    step={10}
+                    step={1}
                     value={mullionDraftMM}
                     onChange={(e) => setMullionDraftMM(e.target.value)}
                     onBlur={() => {

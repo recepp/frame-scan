@@ -35,6 +35,7 @@ import { createStarterLayout, type StarterPresetId } from '../utils/layoutEngine
 import type { DoorStudioDraft, WindowStudioDraft } from './PozStudio';
 import { ColorSwatches } from './ProfileFields';
 import { CustomSelect } from './CustomSelect';
+import { AccessoryCombobox } from './AccessoryCombobox';
 import { fmtM2 } from '../utils/format';
 import { btn, card, fieldSm, modal } from '../ui';
 
@@ -177,12 +178,12 @@ export const ProjectListPanel: React.FC<ProjectListPanelProps> = ({
 
   // Quick Project Accessory state
   const [showAccForm, setShowAccForm] = useState(false);
-  const [accCode, setAccCode] = useState<string>(accessoryCatalog[0]?.code ?? 'custom');
-  const [accName, setAccName] = useState<string>(accessoryCatalog[0]?.name ?? '');
-  const [accCategory, setAccCategory] = useState<string>(accessoryCatalog[0]?.category ?? 'diger');
-  const [accUnit, setAccUnit] = useState<AccessoryUnit>(accessoryCatalog[0]?.unit ?? 'adet');
+  const [accCode, setAccCode] = useState<string>('custom');
+  const [accName, setAccName] = useState<string>('');
+  const [accCategory, setAccCategory] = useState<string>('diger');
+  const [accUnit, setAccUnit] = useState<AccessoryUnit>('adet');
   const [accQty, setAccQty] = useState<number>(1);
-  const [accPrice, setAccPrice] = useState<number>(accessoryCatalog[0]?.default_price ?? 0);
+  const [accPrice, setAccPrice] = useState<number>(0);
   const [accNotes, setAccNotes] = useState<string>('');
   const [accSaving, setAccSaving] = useState(false);
   const [accError, setAccError] = useState<string | null>(null);
@@ -355,21 +356,25 @@ export const ProjectListPanel: React.FC<ProjectListPanelProps> = ({
     }
   };
 
-  const handleSelectCatalogAcc = (code: string) => {
-    setAccCode(code);
-    if (code === 'custom') {
-      setAccName('');
+  const handleSelectCatalogAccItem = (item: AccessoryCatalogItem) => {
+    setAccCode(item.code);
+    setAccName(item.name);
+    setAccCategory(item.category);
+    setAccUnit(item.unit);
+    setAccPrice(item.default_price);
+  };
+
+  const handleChangeAccText = (text: string) => {
+    setAccName(text);
+    const exact = accessoryCatalog.find(
+      (c) => c.name.trim().toLocaleLowerCase('tr') === text.trim().toLocaleLowerCase('tr')
+    );
+    if (exact) {
+      setAccCode(exact.code);
+      setAccCategory(exact.category);
+    } else {
+      setAccCode('custom');
       setAccCategory('diger');
-      setAccUnit('adet');
-      setAccPrice(0);
-      return;
-    }
-    const item = accessoryCatalog.find((c) => c.code === code);
-    if (item) {
-      setAccName(item.name);
-      setAccCategory(item.category);
-      setAccUnit(item.unit);
-      setAccPrice(item.default_price);
     }
   };
 
@@ -396,6 +401,11 @@ export const ProjectListPanel: React.FC<ProjectListPanelProps> = ({
         notes: accNotes.trim(),
       });
       setShowAccForm(false);
+      setAccCode('custom');
+      setAccName('');
+      setAccCategory('diger');
+      setAccUnit('adet');
+      setAccPrice(0);
       setAccQty(1);
       setAccNotes('');
     } catch (err) {
@@ -499,9 +509,6 @@ export const ProjectListPanel: React.FC<ProjectListPanelProps> = ({
             onClick={() => {
               setShowAccForm((v) => !v);
               setAccError(null);
-              if (!accName && accessoryCatalog[0]) {
-                handleSelectCatalogAcc(accessoryCatalog[0].code);
-              }
             }}
             className={btn.secondary}
           >
@@ -521,42 +528,17 @@ export const ProjectListPanel: React.FC<ProjectListPanelProps> = ({
                 {accError}
               </div>
             )}
-            <div className="sm:col-span-4">
+            <div className="sm:col-span-7">
               <label className="block text-[11px] font-medium text-fg-subtle mb-1">
                 Aksesuar Kataloğu
               </label>
-              <CustomSelect
-                size="sm"
-                searchable
-                searchPlaceholder="Aksesuar ara..."
-                value={accCode}
-                onChange={handleSelectCatalogAcc}
-                options={[
-                  ...accessoryCatalog.map((c) => ({
-                    value: c.code,
-                    label: c.name,
-                    rightLabel: `${fmtTL(c.default_price)} ₺/${c.unit}`,
-                    group: c.category_label,
-                  })),
-                  {
-                    value: 'custom',
-                    label: 'Özel Aksesuar / Kalem Gir...',
-                    group: 'Diğer',
-                  },
-                ]}
-              />
-            </div>
-            <div className="sm:col-span-3">
-              <label className="block text-[11px] font-medium text-fg-subtle mb-1">
-                Kalem Adı
-              </label>
-              <input
-                type="text"
-                required
+              <AccessoryCombobox
+                catalog={accessoryCatalog}
                 value={accName}
-                onChange={(e) => setAccName(e.target.value)}
-                placeholder="Örn: Plise Sineklik"
-                className={fieldSm}
+                selectedCode={accCode}
+                onChangeText={handleChangeAccText}
+                onSelectCatalog={handleSelectCatalogAccItem}
+                placeholder="Aksesuar seçin veya adını yazın..."
               />
             </div>
             <div className="sm:col-span-1">
@@ -566,7 +548,7 @@ export const ProjectListPanel: React.FC<ProjectListPanelProps> = ({
               <input
                 type="number"
                 min={0}
-                step={1}
+                step={accUnit === 'adet' ? 1 : 'any'}
                 value={accQty}
                 onChange={(e) => setAccQty(Number(e.target.value))}
                 className={`${fieldSm} tabular-nums`}
@@ -594,7 +576,7 @@ export const ProjectListPanel: React.FC<ProjectListPanelProps> = ({
               <input
                 type="number"
                 min={0}
-                step="10"
+                step="any"
                 value={accPrice}
                 onChange={(e) => setAccPrice(Number(e.target.value))}
                 className={`${fieldSm} tabular-nums`}
@@ -819,9 +801,7 @@ export const ProjectListPanel: React.FC<ProjectListPanelProps> = ({
               type="button"
               onClick={() => {
                 setShowAccForm(true);
-                if (!accName && accessoryCatalog[0]) {
-                  handleSelectCatalogAcc(accessoryCatalog[0].code);
-                }
+                setAccError(null);
               }}
               className="text-xs font-semibold text-accent hover:underline cursor-pointer"
             >
@@ -1400,7 +1380,7 @@ export const ProjectListPanel: React.FC<ProjectListPanelProps> = ({
                   <div className="grid grid-cols-12 gap-2 text-[10px] font-semibold uppercase tracking-[0.06em] text-fg-subtle px-0.5">
                     <span className="col-span-5">Aksesuar</span>
                     <span className="col-span-3">Miktar</span>
-                    <span className="col-span-3">Birim Fiyat (₺)</span>
+                    <span className="col-span-3 text-right">Birim Fiyat</span>
                     <span className="col-span-1" />
                   </div>
                   {winAccDraft.map((item, idx) => (
@@ -1412,7 +1392,7 @@ export const ProjectListPanel: React.FC<ProjectListPanelProps> = ({
                       <input
                         type="number"
                         min={0}
-                        step={1}
+                        step={item.unit === 'adet' ? 1 : 'any'}
                         value={item.quantity}
                         onChange={(e) =>
                           setWinAccDraft((prev) =>
@@ -1423,21 +1403,12 @@ export const ProjectListPanel: React.FC<ProjectListPanelProps> = ({
                         }
                         className={`${fieldSm} col-span-2 font-mono tabular-nums`}
                       />
-                      <span className="col-span-1 text-fg-muted text-[11px]">{item.unit}</span>
-                      <input
-                        type="number"
-                        min={0}
-                        step="10"
-                        value={item.unit_price}
-                        onChange={(e) =>
-                          setWinAccDraft((prev) =>
-                            prev.map((x, i) =>
-                              i === idx ? { ...x, unit_price: Number(e.target.value) || 0 } : x
-                            )
-                          )
-                        }
-                        className={`${fieldSm} col-span-3 font-mono tabular-nums`}
-                      />
+                      <span className="col-span-1 text-fg-muted text-[11px]">
+                        {item.unit === 'mtul' ? 'mtül' : item.unit === 'm2' ? 'm²' : item.unit}
+                      </span>
+                      <span className="col-span-3 text-right font-mono tabular-nums text-fg-muted">
+                        {fmtTL(item.unit_price)} ₺
+                      </span>
                       <button
                         type="button"
                         onClick={() =>

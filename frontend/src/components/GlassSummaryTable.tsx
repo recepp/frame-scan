@@ -241,7 +241,7 @@ export const GlassSummaryTable: React.FC<GlassSummaryTableProps> = ({
         </div>
       )}
 
-      {(summary.panel_cutting_list?.length ?? 0) > 0 && (
+      {activeList === 'cutting' && (summary.panel_cutting_list?.length ?? 0) > 0 && (
         <div className="border-t border-line">
           <div className="px-5 py-3 bg-inset/50 flex items-center justify-between">
             <h4 className="text-xs font-bold uppercase tracking-[0.05em] text-fg-muted">

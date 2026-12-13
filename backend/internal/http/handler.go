@@ -80,6 +80,8 @@ func (h *Handler) Router() http.Handler {
 		// PVC Profile & Accessory catalogs
 		r.Get("/api/profiles", h.listProfiles)
 		r.Get("/api/accessories/catalog", h.listAccessoryCatalog)
+		r.Get("/api/settings/pricing", h.getPricingDefaults)
+		r.Put("/api/settings/pricing", h.updatePricingDefaults)
 
 		// Projects & Windows
 		r.Route("/api/projects", func(r chi.Router) {
@@ -87,6 +89,7 @@ func (h *Handler) Router() http.Handler {
 			r.Post("/", h.createProject)
 			r.Route("/{id}", func(r chi.Router) {
 				r.Get("/", h.getProject)
+				r.Put("/", h.updateProject)
 				r.Put("/pricing", h.updateProjectPricing)
 				r.Put("/defaults", h.updateProjectDefaults)
 				r.Put("/status", h.updateProjectStatus)
@@ -341,6 +344,26 @@ func (h *Handler) getProject(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, summary)
 }
 
+func (h *Handler) updateProject(w http.ResponseWriter, r *http.Request) {
+	claims, _ := h.callerClaims(r)
+	id, err := parseUintParam(r, "id")
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "geçersiz proje ID"})
+		return
+	}
+	var in service.UpdateProjectInput
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "geçersiz JSON gövdesi"})
+		return
+	}
+	project, err := h.projects.UpdateProject(id, claims.UserID, claims.Role == "admin", in)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, project)
+}
+
 func (h *Handler) updateProjectPricing(w http.ResponseWriter, r *http.Request) {
 	claims, _ := h.callerClaims(r)
 	id, err := parseUintParam(r, "id")
@@ -589,7 +612,38 @@ func (h *Handler) getProjectPDF(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) listAccessoryCatalog(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, domain.DefaultAccessoryCatalog())
+	claims, _ := h.callerClaims(r)
+	catalog, err := h.projects.ListAccessoryCatalogForUser(claims.UserID)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, catalog)
+}
+
+func (h *Handler) getPricingDefaults(w http.ResponseWriter, r *http.Request) {
+	claims, _ := h.callerClaims(r)
+	defaults, err := h.projects.GetUserPricingDefaults(claims.UserID)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, defaults)
+}
+
+func (h *Handler) updatePricingDefaults(w http.ResponseWriter, r *http.Request) {
+	claims, _ := h.callerClaims(r)
+	var in domain.PricingDefaults
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "geçersiz JSON gövdesi"})
+		return
+	}
+	updated, err := h.projects.UpdateUserPricingDefaults(claims.UserID, in)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, updated)
 }
 
 func (h *Handler) addProjectAccessory(w http.ResponseWriter, r *http.Request) {

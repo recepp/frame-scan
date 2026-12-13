@@ -80,11 +80,19 @@ export const ProjectSwitcher: React.FC<ProjectSwitcherProps> = ({
                   >
                     {p.name}
                   </div>
-                  {(p.customer || p.address) && (
-                    <div className="text-[10px] text-fg-subtle truncate mt-0.5">
-                      {[p.customer, p.address].filter(Boolean).join(' · ')}
-                    </div>
-                  )}
+                  {(() => {
+                    const subtitle = [
+                      p.customer && p.customer !== p.name ? p.customer : null,
+                      p.address || null,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ');
+                    return subtitle ? (
+                      <div className="text-[10px] text-fg-subtle truncate mt-0.5">
+                        {subtitle}
+                      </div>
+                    ) : null;
+                  })()}
                 </div>
               </div>
               {selected && <Check className="w-3.5 h-3.5 text-accent shrink-0" />}

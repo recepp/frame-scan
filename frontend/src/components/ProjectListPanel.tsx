@@ -488,21 +488,25 @@ export const ProjectListPanel: React.FC<ProjectListPanelProps> = ({
   return (
     <div className="space-y-4">
       {/* Quick Add Action Bar */}
-      <div className={`${card} p-3 sm:p-3.5 space-y-3`}>
-        <div className="flex flex-wrap items-center gap-2">
+      <div className={`${card} p-2 sm:p-3.5 space-y-2.5 sm:space-y-3`}>
+        <div className="grid grid-cols-3 sm:flex sm:flex-wrap items-center gap-1.5 sm:gap-2">
           <button
             type="button"
             onClick={() => openQuickWindow('double')}
-            className={btn.secondary}
+            className={`${btn.secondary} max-sm:px-1.5 max-sm:text-[11px] max-sm:gap-1 whitespace-nowrap`}
           >
-            <LayoutGrid className="w-3.5 h-3.5" /> + Pencere Ekle
+            <LayoutGrid className="w-3.5 h-3.5 shrink-0" />
+            <span className="sm:hidden">+ Pencere</span>
+            <span className="hidden sm:inline">+ Pencere Ekle</span>
           </button>
           <button
             type="button"
             onClick={() => openQuickDoor('wc')}
-            className={btn.secondary}
+            className={`${btn.secondary} max-sm:px-1.5 max-sm:text-[11px] max-sm:gap-1 whitespace-nowrap`}
           >
-            <DoorOpen className="w-3.5 h-3.5" /> + PVC Kapı Ekle
+            <DoorOpen className="w-3.5 h-3.5 shrink-0" />
+            <span className="sm:hidden">+ Kapı</span>
+            <span className="hidden sm:inline">+ PVC Kapı Ekle</span>
           </button>
           <button
             type="button"
@@ -510,9 +514,11 @@ export const ProjectListPanel: React.FC<ProjectListPanelProps> = ({
               setShowAccForm((v) => !v);
               setAccError(null);
             }}
-            className={btn.secondary}
+            className={`${btn.secondary} max-sm:px-1.5 max-sm:text-[11px] max-sm:gap-1 whitespace-nowrap`}
           >
-            <Wrench className="w-3.5 h-3.5" /> + Aksesuar Ekle
+            <Wrench className="w-3.5 h-3.5 shrink-0" />
+            <span className="sm:hidden">+ Aksesuar</span>
+            <span className="hidden sm:inline">+ Aksesuar Ekle</span>
           </button>
         </div>
 
@@ -604,31 +610,53 @@ export const ProjectListPanel: React.FC<ProjectListPanelProps> = ({
 
       {/* Filter Bar */}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="inline-flex items-center gap-1 bg-surface border border-line p-1 rounded-xl">
+        <div className="w-full sm:w-auto flex sm:inline-flex items-center gap-0.5 sm:gap-1 bg-surface border border-line p-1 rounded-xl">
           {(
             [
-              { id: 'all', label: `Tümü (${summary.windows.length + projectAccessories.length})` },
-              { id: 'window', label: `Pencereler (${windowsOnly.length})` },
-              { id: 'door', label: `PVC Kapılar (${doorsOnly.length})` },
-              { id: 'accessory', label: `Aksesuarlar (${projectAccessories.length})` },
-            ] as { id: FilterTab; label: string }[]
+              {
+                id: 'all',
+                shortLabel: 'Tümü',
+                count: summary.windows.length + projectAccessories.length,
+                label: `Tümü (${summary.windows.length + projectAccessories.length})`,
+              },
+              {
+                id: 'window',
+                shortLabel: 'Pencere',
+                count: windowsOnly.length,
+                label: `Pencereler (${windowsOnly.length})`,
+              },
+              {
+                id: 'door',
+                shortLabel: 'Kapı',
+                count: doorsOnly.length,
+                label: `PVC Kapılar (${doorsOnly.length})`,
+              },
+              {
+                id: 'accessory',
+                shortLabel: 'Aksesuar',
+                count: projectAccessories.length,
+                label: `Aksesuarlar (${projectAccessories.length})`,
+              },
+            ] as { id: FilterTab; shortLabel: string; count: number; label: string }[]
           ).map((t) => (
             <button
               key={t.id}
               type="button"
               onClick={() => setFilter(t.id)}
-              className={`px-3 h-8 rounded-lg text-xs font-semibold cursor-pointer transition-all ${
+              className={`flex-auto sm:flex-none px-1.5 sm:px-3 h-8 rounded-lg text-[11px] sm:text-xs font-semibold cursor-pointer transition-all whitespace-nowrap inline-flex items-center justify-center gap-1 ${
                 filter === t.id
                   ? 'bg-primary text-primary-fg shadow-xs'
                   : 'text-fg-muted hover:text-fg hover:bg-hover'
               }`}
             >
-              {t.label}
+              <span className="sm:hidden">{t.shortLabel}</span>
+              <span className="sm:hidden text-[10px] opacity-75">{t.count}</span>
+              <span className="hidden sm:inline">{t.label}</span>
             </button>
           ))}
         </div>
 
-        <div className="text-xs text-fg-muted font-mono">
+        <div className="text-[11px] sm:text-xs text-fg-muted font-mono px-0.5 sm:px-0">
           Toplam: <b className="text-fg">{summary.total_window_units}</b> doğrama ·{' '}
           <b className="text-fg">{fmtM2(summary.total_glass_area_m2)}</b> m² cam
           {(summary.total_panel_area_m2 ?? 0) > 0 && (

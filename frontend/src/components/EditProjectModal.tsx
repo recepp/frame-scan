@@ -112,7 +112,7 @@ export const EditProjectModal: React.FC<EditProjectModalProps> = ({
             </span>
             <div className="min-w-0">
               <h3 className="text-[15px] font-bold text-fg leading-tight">Proje Ayarlarını Düzenle</h3>
-              <p className="text-xs text-fg-muted mt-0.5 truncate">
+              <p className="hidden sm:block text-xs text-fg-muted mt-0.5 truncate">
                 Müşteri, profil ve fiyat bilgilerini güncelleyin
               </p>
             </div>
@@ -238,15 +238,23 @@ export const EditProjectModal: React.FC<EditProjectModalProps> = ({
             type="button"
             disabled={busy}
             onClick={handleDeleteClick}
-            className="inline-flex items-center justify-center gap-1.5 rounded-xl text-xs font-medium h-9.5 px-3.5 text-red-600 dark:text-red-400 bg-red-500/8 hover:bg-red-500/15 border border-red-500/20 transition-all duration-150 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+            aria-label={deleting ? 'Siliniyor...' : 'Projeyi Sil'}
+            title={deleting ? 'Siliniyor...' : 'Projeyi Sil'}
+            className="inline-flex items-center justify-center gap-1.5 rounded-xl text-xs font-medium h-9.5 max-sm:w-9.5 max-sm:px-0 sm:px-3.5 text-red-600 dark:text-red-400 bg-red-500/8 hover:bg-red-500/15 border border-red-500/20 transition-all duration-150 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
           >
-            <Trash2 className="w-3.5 h-3.5" />
-            {deleting ? 'Siliniyor...' : 'Projeyi Sil'}
+            <Trash2 className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
+            <span className="hidden sm:inline">{deleting ? 'Siliniyor...' : 'Projeyi Sil'}</span>
           </button>
 
-          <button type="submit" disabled={busy} className={`${btn.accent} h-9.5 px-5`}>
+          <button
+            type="submit"
+            disabled={busy}
+            aria-label={submitting ? 'Kaydediliyor...' : 'Kaydet'}
+            title={submitting ? 'Kaydediliyor...' : 'Kaydet'}
+            className={`${btn.accent} h-9.5 max-sm:w-9.5 max-sm:px-0 sm:px-5`}
+          >
             <Save className="w-4 h-4" />
-            {submitting ? 'Kaydediliyor...' : 'Kaydet'}
+            <span className="hidden sm:inline">{submitting ? 'Kaydediliyor...' : 'Kaydet'}</span>
           </button>
         </div>
       </form>

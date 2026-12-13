@@ -610,10 +610,10 @@ const WorkspacePage: React.FC = () => {
             <div className="space-y-5 animate-[fs-fade_160ms_ease-out]">
               {/* Project Header Card */}
               <section className={`${card} overflow-hidden`}>
-                <div className="p-4 sm:p-5 flex flex-wrap items-start sm:items-center justify-between gap-4">
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2.5">
-                      <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-fg truncate">
+                <div className="px-3 py-2.5 sm:p-5 flex flex-wrap items-start sm:items-center justify-between gap-2 sm:gap-4">
+                  <div className="min-w-0 w-full sm:w-auto">
+                    <div className="flex items-center justify-between sm:justify-start sm:flex-wrap gap-2 sm:gap-2.5">
+                      <h1 className="text-[15px] sm:text-2xl font-bold tracking-tight text-fg truncate">
                         {summary.project.name}
                       </h1>
                       {(() => {
@@ -621,7 +621,7 @@ const WorkspacePage: React.FC = () => {
                           profiles.find((p) => p.id === summary.project.default_profile_id) ??
                           profiles[0];
                         return projProf ? (
-                          <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-accent-soft border border-accent/20 text-[11px] font-semibold text-accent">
+                          <span className="inline-flex items-center px-1.5 sm:px-2 py-0.5 rounded-md bg-accent-soft border border-accent/20 text-[10px] sm:text-[11px] font-semibold text-accent shrink-0 max-w-[48%] sm:max-w-none truncate">
                             {projProf.brand} {projProf.model}
                           </span>
                         ) : null;
@@ -631,17 +631,17 @@ const WorkspacePage: React.FC = () => {
                     {(summary.project.address ||
                       (summary.project.customer &&
                         summary.project.customer !== summary.project.name)) && (
-                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-fg-muted mt-1.5">
+                      <div className="flex flex-wrap items-center gap-x-3 sm:gap-x-4 gap-y-0.5 sm:gap-y-1 text-[11px] sm:text-xs text-fg-muted mt-1 sm:mt-1.5">
                         {summary.project.customer && summary.project.customer !== summary.project.name && (
-                          <span className="inline-flex items-center gap-1.5">
-                            <UserIcon className="w-3.5 h-3.5 text-fg-subtle" />
-                            {summary.project.customer}
+                          <span className="inline-flex items-center gap-1 sm:gap-1.5 truncate">
+                            <UserIcon className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-fg-subtle shrink-0" />
+                            <span className="truncate">{summary.project.customer}</span>
                           </span>
                         )}
                         {summary.project.address && (
-                          <span className="inline-flex items-center gap-1.5">
-                            <MapPin className="w-3.5 h-3.5 text-fg-subtle" />
-                            {summary.project.address}
+                          <span className="inline-flex items-center gap-1 sm:gap-1.5 truncate">
+                            <MapPin className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-fg-subtle shrink-0" />
+                            <span className="truncate">{summary.project.address}</span>
                           </span>
                         )}
                       </div>

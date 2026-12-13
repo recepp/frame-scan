@@ -279,59 +279,84 @@ export const PricingSummaryCard: React.FC<PricingSummaryCardProps> = ({
         ) : (
           <>
             {liveItems.map((item, idx) => (
-              <li key={`m-i-${idx}`} className="px-4 py-3 flex items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <div className="text-fg font-semibold">{item.description}</div>
-                  <div className="mt-0.5 font-mono text-[11px] text-fg-muted">
-                    {fmtTL(item.quantity)} {item.unit} × {fmtTL(item.unit_price)} TL
-                  </div>
+              <li key={`m-i-${idx}`} className="px-3.5 py-2.5 space-y-1">
+                <div className="flex items-baseline justify-between gap-2">
+                  <span className="text-fg font-semibold leading-snug min-w-0">
+                    {item.description}
+                  </span>
+                  <span className="shrink-0 font-mono font-semibold text-fg tabular-nums whitespace-nowrap">
+                    {fmtTL(item.total_price)} TL
+                  </span>
                 </div>
-                <div className="shrink-0 text-right font-mono font-semibold text-fg">
-                  {fmtTL(item.total_price)} TL
+                <div className="flex items-center justify-between gap-2 font-mono text-[11px] text-fg-muted tabular-nums">
+                  <span className="whitespace-nowrap">
+                    {fmtTL(item.quantity)} {item.unit}
+                  </span>
+                  <span className="whitespace-nowrap">
+                    × {fmtTL(item.unit_price)} TL
+                  </span>
                 </div>
               </li>
             ))}
-            {(pricing.accessory_items ?? []).map((item, idx) => {
-              const key = accKey(item.description, item.unit, item.unit_price);
-              const currentUnitPrice = accPrices[key] ?? item.unit_price;
-              const liveTotal = Math.round(item.quantity * currentUnitPrice * 100) / 100;
-              return (
-                <li key={`m-a-${idx}`} className="px-4 py-3 flex items-start justify-between gap-3 bg-inset/25">
-                  <div className="min-w-0 flex-1">
-                    <div className="text-fg font-semibold">{item.description}</div>
-                    {!readOnly && onUpdatePricing ? (
-                      <div className="mt-1.5 flex items-center gap-1.5 font-mono text-[11px] text-fg-muted">
-                        <span>{fmtTL(item.quantity)} {unitLabel(item.unit)} ×</span>
-                        <input
-                          type="number"
-                          min={0}
-                          step="any"
-                          value={currentUnitPrice}
-                          onChange={(e) =>
-                            setAccPrices((prev) => ({ ...prev, [key]: Number(e.target.value) }))
-                          }
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter') {
-                              e.preventDefault();
-                              void savePricing();
-                            }
-                          }}
-                          className={`${fieldSm} w-24 h-7 text-right font-mono tabular-nums`}
-                        />
-                        <span>TL</span>
-                      </div>
-                    ) : (
-                      <div className="mt-0.5 font-mono text-[11px] text-fg-muted">
-                        Aksesuar · {fmtTL(item.quantity)} {unitLabel(item.unit)} × {fmtTL(item.unit_price)} TL
-                      </div>
-                    )}
-                  </div>
-                  <div className="shrink-0 text-right font-mono font-semibold text-fg">
-                    {fmtTL(liveTotal)} TL
-                  </div>
+            {(pricing.accessory_items?.length ?? 0) > 0 && (
+              <>
+                <li className="px-3.5 py-1.5 bg-inset/60 text-[10px] font-bold uppercase tracking-[0.06em] text-fg-subtle">
+                  Aksesuar &amp; Ek Kalemler
                 </li>
-              );
-            })}
+                {(pricing.accessory_items ?? []).map((item, idx) => {
+                  const key = accKey(item.description, item.unit, item.unit_price);
+                  const currentUnitPrice = accPrices[key] ?? item.unit_price;
+                  const liveTotal = Math.round(item.quantity * currentUnitPrice * 100) / 100;
+                  return (
+                    <li key={`m-a-${idx}`} className="px-3.5 py-2.5 space-y-1.5 bg-inset/20">
+                      <div className="flex items-baseline justify-between gap-2">
+                        <span className="text-fg font-semibold leading-snug min-w-0">
+                          {item.description}
+                        </span>
+                        <span className="shrink-0 font-mono font-semibold text-fg tabular-nums whitespace-nowrap">
+                          {fmtTL(liveTotal)} TL
+                        </span>
+                      </div>
+                      {!readOnly && onUpdatePricing ? (
+                        <div className="flex items-center justify-between gap-2 font-mono text-[11px] text-fg-muted tabular-nums">
+                          <span className="whitespace-nowrap">
+                            {fmtTL(item.quantity)} {unitLabel(item.unit)} ×
+                          </span>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <input
+                              type="number"
+                              min={0}
+                              step="any"
+                              value={currentUnitPrice}
+                              onChange={(e) =>
+                                setAccPrices((prev) => ({ ...prev, [key]: Number(e.target.value) }))
+                              }
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                  e.preventDefault();
+                                  void savePricing();
+                                }
+                              }}
+                              className={`${fieldSm} max-w-24 h-7 text-right font-mono tabular-nums`}
+                            />
+                            <span className="whitespace-nowrap">TL</span>
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="flex items-center justify-between gap-2 font-mono text-[11px] text-fg-muted tabular-nums">
+                          <span className="whitespace-nowrap">
+                            {fmtTL(item.quantity)} {unitLabel(item.unit)}
+                          </span>
+                          <span className="whitespace-nowrap">
+                            × {fmtTL(item.unit_price)} TL
+                          </span>
+                        </div>
+                      )}
+                    </li>
+                  );
+                })}
+              </>
+            )}
           </>
         )}
       </ul>

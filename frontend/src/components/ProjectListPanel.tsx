@@ -36,16 +36,18 @@ import type { DoorStudioDraft, WindowStudioDraft } from './PozStudio';
 import { ColorSwatches } from './ProfileFields';
 import { CustomSelect } from './CustomSelect';
 import { AccessoryCombobox } from './AccessoryCombobox';
-import { fmtM2 } from '../utils/format';
+import { fmtM2, fmtNumber } from '../utils/format';
 import { btn, card, fieldSm, modal } from '../ui';
 
-type FilterTab = 'all' | 'window' | 'door' | 'accessory';
+export type FilterTab = 'all' | 'window' | 'door' | 'accessory';
 
 interface ProjectListPanelProps {
   summary: ProjectSummary;
   profiles: PVCProfile[];
   accessoryCatalog: AccessoryCatalogItem[];
   selectedWindowId: number | null;
+  filter?: FilterTab;
+  onFilterChange?: (filter: FilterTab) => void;
   onSelectWindow: (w: WindowWithCalc) => void;
   onOpenPozStudio: (draft?: WindowStudioDraft) => void;
   onOpenDoorStudio: (draft: DoorStudioDraft) => void;
@@ -136,6 +138,8 @@ export const ProjectListPanel: React.FC<ProjectListPanelProps> = ({
   profiles,
   accessoryCatalog,
   selectedWindowId,
+  filter: controlledFilter,
+  onFilterChange,
   onSelectWindow,
   onOpenPozStudio,
   onOpenDoorStudio,
@@ -145,7 +149,12 @@ export const ProjectListPanel: React.FC<ProjectListPanelProps> = ({
   onAddProjectAccessory,
   onDeleteProjectAccessory,
 }) => {
-  const [filter, setFilter] = useState<FilterTab>('all');
+  const [internalFilter, setInternalFilter] = useState<FilterTab>('all');
+  const filter = controlledFilter ?? internalFilter;
+  const setFilter = (next: FilterTab) => {
+    setInternalFilter(next);
+    onFilterChange?.(next);
+  };
   const [busyId, setBusyId] = useState<number | null>(null);
 
   // Quick Window Modal state
@@ -670,10 +679,10 @@ export const ProjectListPanel: React.FC<ProjectListPanelProps> = ({
       {/* Main Windows & Doors List */}
       {filter !== 'accessory' && (
         <div className={`${card} overflow-hidden`}>
-          <div className="px-4 py-3 border-b border-line flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <LayoutGrid className="w-4 h-4 text-accent" />
-              <h3 className="text-sm font-bold text-fg">
+          <div className="px-4 py-3 border-b border-line flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <LayoutGrid className="w-4 h-4 text-accent shrink-0" />
+              <h3 className="text-sm font-bold text-fg truncate">
                 {filter === 'door'
                   ? 'PVC Kapı Listesi'
                   : filter === 'window'
@@ -681,7 +690,9 @@ export const ProjectListPanel: React.FC<ProjectListPanelProps> = ({
                   : 'Pencere & PVC Kapı Listesi'}
               </h3>
             </div>
-            <span className="text-xs text-fg-muted">{filteredUnits.length} kalem</span>
+            <span className="text-xs text-fg-muted whitespace-nowrap shrink-0">
+              {filteredUnits.length} kalem
+            </span>
           </div>
 
           {filteredUnits.length === 0 ? (
@@ -692,126 +703,299 @@ export const ProjectListPanel: React.FC<ProjectListPanelProps> = ({
               </p>
             </div>
           ) : (
-            <div className="divide-y divide-line">
-              {filteredUnits.map((w) => {
-                const isDoor = w.unit_type === 'door';
-                const col = profileColor(w.color);
-                const accs = parseAccessories(w.accessories_json);
-                const selected = selectedWindowId === w.id;
-                const badgeClass = !isDoor
-                  ? 'bg-blue-500/10 text-blue-700 dark:text-blue-300 border-blue-500/20'
-                  : w.door_subtype === 'wc'
-                  ? 'bg-purple-500/12 text-purple-700 dark:text-purple-300 border-purple-500/25'
-                  : w.door_subtype === 'bathroom'
-                  ? 'bg-cyan-500/12 text-cyan-700 dark:text-cyan-300 border-cyan-500/25'
-                  : 'bg-amber-500/12 text-amber-700 dark:text-amber-300 border-amber-500/25';
+            <div>
+              {/* Column Headers (Desktop) */}
+              <div className="hidden md:grid md:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)_minmax(0,1.05fr)_116px_124px] items-center gap-3 px-4 py-2 bg-inset/60 border-b border-line text-[10px] font-semibold uppercase tracking-wider text-fg-muted">
+                <span>Poz & Tip</span>
+                <span>Ölçü & Renk</span>
+                <span>Metraj</span>
+                <span>Aksesuar</span>
+                <span className="text-right">Adet</span>
+              </div>
 
-                return (
-                  <div
-                    key={w.id}
-                    onClick={() => onSelectWindow(w)}
-                    className={`px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 cursor-pointer transition-colors ${
-                      selected ? 'bg-accent-soft/60' : 'hover:bg-hover/60'
-                    }`}
-                  >
-                    <div className="min-w-0 space-y-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-mono text-xs font-bold px-2 py-0.5 rounded-md bg-inset border border-line text-fg">
-                          {w.label}
-                        </span>
-                        <span className={`text-[11px] font-semibold px-2 py-0.5 rounded-full border ${badgeClass}`}>
-                          {unitTypeLabel(w.unit_type, w.door_subtype)}
-                        </span>
-                        <span className="font-mono text-xs font-semibold text-fg">
-                          {w.opening_width_mm} × {w.opening_height_mm} mm
-                        </span>
-                        {isDoor && w.threshold_type && (
-                          <span className="text-[11px] text-fg-muted">
-                            · {thresholdTypeLabel(w.threshold_type)}
-                          </span>
-                        )}
-                      </div>
+              <div className="divide-y divide-line">
+                {filteredUnits.map((w) => {
+                  const isDoor = w.unit_type === 'door';
+                  const col = profileColor(w.color);
+                  const accs = parseAccessories(w.accessories_json);
+                  const selected = selectedWindowId === w.id;
+                  const dotClass = !isDoor
+                    ? 'bg-blue-500'
+                    : w.door_subtype === 'wc'
+                    ? 'bg-purple-500'
+                    : w.door_subtype === 'bathroom'
+                    ? 'bg-cyan-500'
+                    : 'bg-amber-500';
+                  const accTooltip = accs
+                    .map((a) => `${a.name} (${a.quantity} ${a.unit})`)
+                    .join('\n');
 
-                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-fg-muted">
-                        <span className="inline-flex items-center gap-1.5">
-                          <span
-                            className="w-2.5 h-2.5 rounded-full border border-black/20 inline-block"
-                            style={{ backgroundColor: col.hex }}
-                          />
-                          {col.label}
-                        </span>
-                        <span className="font-mono">
-                          {w.calculation.total_profile_mtul.toFixed(2)} mtül
-                          {w.calculation.total_glass_m2 > 0 && ` · ${fmtM2(w.calculation.total_glass_m2)} m² cam`}
-                          {(w.calculation.total_panel_m2 ?? 0) > 0 &&
-                            ` · ${fmtM2(w.calculation.total_panel_m2 ?? 0)} m² panel`}
-                        </span>
-                      </div>
-
-                      {/* Attached accessories */}
-                      <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                        {accs.map((a, idx) => (
-                          <span
-                            key={`${a.code}-${idx}`}
-                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-inset border border-line text-[11px] text-fg-muted"
-                          >
-                            <Wrench className="w-2.5 h-2.5 text-accent" />
-                            {a.name} ({a.quantity} {a.unit})
-                          </span>
-                        ))}
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            openWindowAccModal(w);
-                          }}
-                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-dashed border-line-strong text-[11px] font-medium text-accent hover:bg-accent-soft cursor-pointer"
-                        >
-                          <Plus className="w-2.5 h-2.5" /> Aksesuar
-                        </button>
-                      </div>
-                    </div>
-
-                    {/* Right Controls: Quantity Stepper + Delete */}
-                    <div
-                      className="flex items-center gap-2 shrink-0 self-end sm:self-center"
-                      onClick={(e) => e.stopPropagation()}
+                  const accessoryButton = (
+                    <button
+                      type="button"
+                      title={accTooltip || 'Aksesuar ekle veya düzenle'}
+                      onClick={() => openWindowAccModal(w)}
+                      className={`h-7 px-2.5 rounded-lg text-[11px] font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap ${
+                        accs.length > 0
+                          ? 'bg-inset border border-line text-fg hover:border-accent/40 hover:bg-accent-soft hover:text-accent'
+                          : 'border border-dashed border-line-strong text-fg-muted hover:text-accent hover:border-accent/40 hover:bg-accent-soft'
+                      }`}
                     >
-                      <div className="inline-flex items-center border border-line rounded-lg bg-surface">
-                        <button
-                          type="button"
-                          disabled={busyId === w.id || w.quantity <= 1}
-                          onClick={() => void handleStepQty(w, -1)}
-                          className="w-7 h-7 inline-flex items-center justify-center text-fg-muted hover:text-fg disabled:opacity-35 cursor-pointer"
-                          title="Adet Azalt"
-                        >
-                          <Minus className="w-3.5 h-3.5" />
-                        </button>
-                        <span className="w-8 text-center font-mono text-xs font-bold text-fg tabular-nums">
-                          {w.quantity}
-                        </span>
-                        <button
-                          type="button"
-                          disabled={busyId === w.id}
-                          onClick={() => void handleStepQty(w, 1)}
-                          className="w-7 h-7 inline-flex items-center justify-center text-fg-muted hover:text-fg disabled:opacity-35 cursor-pointer"
-                          title="Adet Artır"
-                        >
-                          <Plus className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
+                      {accs.length > 0 ? (
+                        <>
+                          <Wrench className="w-3 h-3 text-accent shrink-0" />
+                          <span>{accs.length} aksesuar</span>
+                        </>
+                      ) : (
+                        <>
+                          <Plus className="w-3 h-3 shrink-0" />
+                          <span>Aksesuar</span>
+                        </>
+                      )}
+                    </button>
+                  );
+
+                  const qtyStepper = (
+                    <div className="inline-flex items-center border border-line rounded-lg bg-surface">
                       <button
                         type="button"
-                        onClick={() => void onDeleteWindow(w.id)}
-                        className={`${btn.icon} text-red-600 dark:text-red-400 hover:bg-red-500/10`}
-                        title="Sil"
+                        disabled={busyId === w.id || w.quantity <= 1}
+                        onClick={() => void handleStepQty(w, -1)}
+                        className="w-7 h-7 inline-flex items-center justify-center text-fg-muted hover:text-fg disabled:opacity-35 cursor-pointer"
+                        title="Adet Azalt"
                       >
-                        <Trash2 className="w-3.5 h-3.5" />
+                        <Minus className="w-3.5 h-3.5" />
+                      </button>
+                      <span className="w-7 text-center font-mono text-xs font-bold text-fg tabular-nums">
+                        {w.quantity}
+                      </span>
+                      <button
+                        type="button"
+                        disabled={busyId === w.id}
+                        onClick={() => void handleStepQty(w, 1)}
+                        className="w-7 h-7 inline-flex items-center justify-center text-fg-muted hover:text-fg disabled:opacity-35 cursor-pointer"
+                        title="Adet Artır"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
                       </button>
                     </div>
-                  </div>
-                );
-              })}
+                  );
+
+                  const deleteButton = (
+                    <button
+                      type="button"
+                      onClick={() => void onDeleteWindow(w.id)}
+                      className={`${btn.icon} text-red-600 dark:text-red-400 hover:bg-red-500/10 shrink-0`}
+                      title="Sil"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  );
+
+                  return (
+                    <div
+                      key={w.id}
+                      onClick={() => onSelectWindow(w)}
+                      className={`border-l-[3px] cursor-pointer transition-colors ${
+                        selected
+                          ? 'border-l-accent bg-accent-soft/45'
+                          : 'border-l-transparent hover:bg-hover/60'
+                      }`}
+                    >
+                      {/* Mobile Card Layout */}
+                      <div className="md:hidden px-3.5 py-3 space-y-2.5">
+                        {/* Row 1: Poz + Type + Delete */}
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0 flex items-center gap-2">
+                            <span
+                              className={`font-mono text-xs font-bold px-2 py-0.5 rounded-lg border shrink-0 transition-colors ${
+                                selected
+                                  ? 'bg-primary text-primary-fg border-primary'
+                                  : 'bg-inset border-line text-fg'
+                              }`}
+                            >
+                              {w.label}
+                            </span>
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-1.5 min-w-0">
+                                <span className={`w-2 h-2 rounded-full shrink-0 ${dotClass}`} />
+                                <span className="text-xs font-semibold text-fg truncate">
+                                  {unitTypeLabel(w.unit_type, w.door_subtype)}
+                                </span>
+                              </div>
+                              {isDoor && w.threshold_type && (
+                                <div className="text-[11px] text-fg-muted truncate">
+                                  {thresholdTypeLabel(w.threshold_type)}
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                          <div onClick={(e) => e.stopPropagation()}>{deleteButton}</div>
+                        </div>
+
+                        {/* Row 2: Dimensions/Color & Measurements Box */}
+                        <div className="rounded-xl bg-inset/60 border border-line/70 px-3 py-2 flex items-center justify-between gap-3">
+                          <div className="min-w-0 space-y-0.5">
+                            <div className="font-mono text-xs font-semibold text-fg tabular-nums whitespace-nowrap">
+                              {w.opening_width_mm} × {w.opening_height_mm} mm
+                            </div>
+                            <div className="inline-flex items-center gap-1.5 text-[11px] text-fg-muted">
+                              <span
+                                className="w-2.5 h-2.5 rounded-full border border-black/20 shrink-0"
+                                style={{ backgroundColor: col.hex }}
+                              />
+                              <span className="truncate">{col.label}</span>
+                            </div>
+                          </div>
+
+                          <div className="text-right font-mono tabular-nums space-y-0.5 shrink-0">
+                            <div className="text-xs font-medium text-fg whitespace-nowrap">
+                              {fmtNumber(w.calculation.total_profile_mtul)}{' '}
+                              <span className="text-[11px] text-fg-muted font-sans font-normal">mtül</span>
+                            </div>
+                            <div className="text-[11px] text-fg-muted whitespace-nowrap">
+                              {w.calculation.total_glass_m2 > 0 && (
+                                <span>{fmtM2(w.calculation.total_glass_m2)} m² cam</span>
+                              )}
+                              {w.calculation.total_glass_m2 > 0 && (w.calculation.total_panel_m2 ?? 0) > 0 && ' · '}
+                              {(w.calculation.total_panel_m2 ?? 0) > 0 && (
+                                <span>{fmtM2(w.calculation.total_panel_m2 ?? 0)} m² panel</span>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Row 3: Accessories Button + Quantity Stepper */}
+                        <div
+                          className="flex items-center justify-between gap-2"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          {accessoryButton}
+                          {qtyStepper}
+                        </div>
+                      </div>
+
+                      {/* Desktop Table Row Layout */}
+                      <div className="hidden md:grid md:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)_minmax(0,1.05fr)_116px_124px] items-center gap-3 px-4 py-3">
+                        {/* 1. Poz & Tip */}
+                        <div className="min-w-0 flex items-center gap-2.5">
+                          <span
+                            className={`font-mono text-xs font-bold px-2 py-1 rounded-lg border shrink-0 transition-colors ${
+                              selected
+                                ? 'bg-primary text-primary-fg border-primary'
+                                : 'bg-inset border-line text-fg'
+                            }`}
+                          >
+                            {w.label}
+                          </span>
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5 min-w-0">
+                              <span className={`w-2 h-2 rounded-full shrink-0 ${dotClass}`} />
+                              <span className="text-xs font-semibold text-fg truncate">
+                                {unitTypeLabel(w.unit_type, w.door_subtype)}
+                              </span>
+                            </div>
+                            {isDoor && w.threshold_type && (
+                              <div className="text-[11px] text-fg-muted truncate mt-0.5">
+                                {thresholdTypeLabel(w.threshold_type)}
+                              </div>
+                            )}
+                          </div>
+                        </div>
+
+                        {/* 2. Ölçü & Renk */}
+                        <div className="min-w-0">
+                          <div className="font-mono text-xs font-semibold text-fg tabular-nums whitespace-nowrap">
+                            {w.opening_width_mm} × {w.opening_height_mm} mm
+                          </div>
+                          <div className="inline-flex items-center gap-1.5 text-[11px] text-fg-muted mt-0.5">
+                            <span
+                              className="w-2.5 h-2.5 rounded-full border border-black/20 shrink-0"
+                              style={{ backgroundColor: col.hex }}
+                            />
+                            <span className="truncate">{col.label}</span>
+                          </div>
+                        </div>
+
+                        {/* 3. Metraj */}
+                        <div className="min-w-0 font-mono tabular-nums">
+                          <div className="text-xs text-fg whitespace-nowrap">
+                            {fmtNumber(w.calculation.total_profile_mtul)}{' '}
+                            <span className="text-[11px] text-fg-muted font-sans">mtül</span>
+                          </div>
+                          <div className="text-[11px] text-fg-muted flex flex-wrap items-center gap-x-2 mt-0.5">
+                            {w.calculation.total_glass_m2 > 0 && (
+                              <span className="whitespace-nowrap">
+                                {fmtM2(w.calculation.total_glass_m2)} m² cam
+                              </span>
+                            )}
+                            {(w.calculation.total_panel_m2 ?? 0) > 0 && (
+                              <span className="whitespace-nowrap">
+                                {fmtM2(w.calculation.total_panel_m2 ?? 0)} m² panel
+                              </span>
+                            )}
+                          </div>
+                        </div>
+
+                        {/* 4. Aksesuar */}
+                        <div onClick={(e) => e.stopPropagation()}>{accessoryButton}</div>
+
+                        {/* 5. Adet & Sil */}
+                        <div
+                          className="flex items-center justify-end gap-1.5 shrink-0"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          {qtyStepper}
+                          {deleteButton}
+                        </div>
+                      </div>
+
+                      {/* Selected row inline accessory summary */}
+                      {selected && accs.length > 0 && (
+                        <div
+                          className="px-3.5 md:px-4 pb-3 pt-0"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <div className="rounded-lg bg-surface/80 border border-line/70 px-3 py-2 md:bg-transparent md:border-0 md:p-0">
+                            <div className="text-[10px] font-semibold text-fg-subtle uppercase tracking-wider mb-1 md:hidden">
+                              Bağlı Aksesuarlar
+                            </div>
+                            {/* Mobile stacked list */}
+                            <ul className="space-y-1 md:hidden">
+                              {accs.map((a, idx) => (
+                                <li
+                                  key={`${a.code}-${idx}`}
+                                  className="flex items-baseline justify-between gap-2 text-[11px]"
+                                >
+                                  <span className="text-fg truncate">{a.name}</span>
+                                  <span className="font-mono text-fg-muted whitespace-nowrap shrink-0">
+                                    {a.quantity} {a.unit}
+                                  </span>
+                                </li>
+                              ))}
+                            </ul>
+                            {/* Desktop inline summary */}
+                            <div className="hidden md:flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-fg-muted">
+                              <span className="font-semibold text-fg-subtle uppercase tracking-wide text-[10px]">
+                                Bağlı Aksesuarlar:
+                              </span>
+                              {accs.map((a, idx) => (
+                                <span key={`${a.code}-${idx}`} className="inline-flex items-center gap-1">
+                                  {idx > 0 && <span className="text-line-strong mr-1">·</span>}
+                                  <span className="text-fg">{a.name}</span>
+                                  <span className="font-mono text-fg-subtle">
+                                    ({a.quantity} {a.unit})
+                                  </span>
+                                </span>
+                              ))}
+                            </div>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
             </div>
           )}
         </div>

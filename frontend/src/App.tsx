@@ -38,7 +38,7 @@ import type {
 } from './types';
 import type { StarterPresetId } from './utils/layoutEngine';
 import { DEFAULT_COLOR_CODE } from './types';
-import { ProjectListPanel } from './components/ProjectListPanel';
+import { ProjectListPanel, type FilterTab } from './components/ProjectListPanel';
 import { WindowDetailPanel } from './components/WindowDetailPanel';
 import { WindowFormModal } from './components/WindowFormModal';
 import { PozStudio, type DoorStudioDraft, type WindowStudioDraft } from './components/PozStudio';
@@ -126,6 +126,7 @@ const WorkspacePage: React.FC = () => {
   const [summary, setSummary] = useState<ProjectSummary | null>(null);
   const loadedProjectIdRef = useRef<number | null>(null);
   const [selectedWindow, setSelectedWindow] = useState<WindowWithCalc | null>(null);
+  const [listFilter, setListFilter] = useState<FilterTab>('all');
 
   const [showNewProjectModal, setShowNewProjectModal] = useState(false);
   const [showDefaultPricesModal, setShowDefaultPricesModal] = useState(false);
@@ -246,6 +247,7 @@ const WorkspacePage: React.FC = () => {
   const openProject = (projectId: number, tab: ProjectTab = 'design') => {
     setActiveProjectId(projectId);
     setProjectTab(tab);
+    setListFilter('all');
     setView('project');
     setError(null);
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -689,6 +691,8 @@ const WorkspacePage: React.FC = () => {
                         profiles={profiles}
                         accessoryCatalog={accessoryCatalog}
                         selectedWindowId={selectedWindow?.id ?? null}
+                        filter={listFilter}
+                        onFilterChange={setListFilter}
                         onSelectWindow={(w) => setSelectedWindow(w)}
                         onOpenPozStudio={(draft) => {
                           setEditingTemplateId(null);
@@ -743,23 +747,25 @@ const WorkspacePage: React.FC = () => {
                       />
                     </div>
 
-                    <div className="xl:col-span-4 min-w-0">
-                      <WindowDetailPanel
-                        layout="stacked"
-                        windowItem={selectedWindow}
-                        onDelete={async (id) => {
-                          const w = summary.windows.find((x) => x.id === id);
-                          const dim = w ? `${w.opening_width_mm}×${w.opening_height_mm} mm` : '';
-                          const ok = await confirm({
-                            title: `${w?.label ?? 'Pencere'} silinsin mi?`,
-                            message: dim ? `${dim} ölçüsündeki pencere listeden silinecek.` : undefined,
-                            confirmText: 'Sil',
-                            danger: true,
-                          });
-                          if (ok) await handleDeleteWindow(id);
-                        }}
-                      />
-                    </div>
+                    {listFilter !== 'accessory' && (
+                      <div className="xl:col-span-4 min-w-0">
+                        <WindowDetailPanel
+                          layout="stacked"
+                          windowItem={selectedWindow}
+                          onDelete={async (id) => {
+                            const w = summary.windows.find((x) => x.id === id);
+                            const dim = w ? `${w.opening_width_mm}×${w.opening_height_mm} mm` : '';
+                            const ok = await confirm({
+                              title: `${w?.label ?? 'Pencere'} silinsin mi?`,
+                              message: dim ? `${dim} ölçüsündeki pencere listeden silinecek.` : undefined,
+                              confirmText: 'Sil',
+                              danger: true,
+                            });
+                            if (ok) await handleDeleteWindow(id);
+                          }}
+                        />
+                      </div>
+                    )}
                   </div>
                 </section>
               )}
